@@ -1,6 +1,7 @@
 /**
- * The import's side effects: the drives, reading a card file by file, and the plan against an
- * event folder. Reads only — nothing here writes, copies or deletes (that is Task-3 and Task-4).
+ * The import's side effects: the drives, reading a card file by file, the plan against an event
+ * folder, its preflight and the verified copy. Nothing here deletes: the originals stay on the
+ * card (deleting them is a step of its own, Task-4).
  *
  * What a file IS and where it goes is decided in `@photo-culler/image-utils/import`; this module
  * walks, stats and reads tags, and hands the records over.
@@ -8,19 +9,40 @@
 
 import os from 'node:os';
 import path from 'node:path';
-import { readdir, stat, statfs } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import {
+  mkdir,
+  open,
+  readdir,
+  realpath,
+  stat,
+  statfs,
+  unlink,
+  utimes,
+  type FileHandle,
+} from 'node:fs/promises';
 import type {
   CardReadProgress,
   CardReadResult,
+  ImportCheck,
+  ImportCheckResult,
+  ImportCopyResult,
+  ImportCopyStatus,
   ImportDrive,
+  ImportPlanEntry,
   ImportPlanRequest,
   ImportPlanResult,
+  ImportProgress,
+  ImportRunRequest,
+  ImportRunResult,
 } from '@photo-culler/types';
 import {
   PLANNED_DESTINATIONS,
   classifyCard,
   destinationFolder,
   entersDirectory,
+  eventNameProblem,
   isCardMedia,
   isSkippedFile,
   planImport as planImportEntries,
@@ -235,4 +257,452 @@ export async function planImport(request: ImportPlanRequest): Promise<ImportPlan
   } catch (err) {
     return { entries: null, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/* ------------------------------------------------------------------ the run -- */
+
+/** Read and write in 1 MiB blocks, as rename-by-date's `copy_tick` does. */
+const COPY_CHUNK = 1024 * 1024;
+
+/** A pulled card or a full disk would otherwise give one identical failure per remaining file. */
+export const MAX_FAILS_IN_A_ROW = 5;
+
+/** Free space must exceed what the copy needs by this factor. */
+const SPACE_MARGIN = 1.02;
+
+/**
+ * The longest name the planner gives, with its separator: `YYYY-MM-DD HH-MM-SS-fff~hhhh.ext`,
+ * 33 characters as rename-by-date's MAX_PATH budget counts it.
+ */
+const LONGEST_NAME = 33;
+
+/**
+ * A counter-style name, `… 21-15-18-925-2.jpg`: handed out in directory-listing order by the old
+ * shell script, so it can shift on the next run and give one photo another's cull verdict. Such a
+ * folder is not imported into until it is renamed (WINDOWS-SELFTEST.md, "Kein `%-c`-Zähler").
+ */
+const COUNTER_NAME = /^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d-\d{3}-\d+\./;
+
+/** `YYYY-MM-DD - Event`, the only folder an import writes into. */
+const EVENT_FOLDER = /^\d{4}-\d\d-\d\d - ./;
+
+/** The entries a copy writes; `already-there`, `blocked` and `no-date` it never touches. */
+const writes = (e: ImportPlanEntry): boolean => e.status === 'new' || e.status === 'hash-suffix';
+
+/**
+ * A directory's identity as `dev:ino`, or null where the file system gives no inode (FAT reports
+ * 0 on some systems) or the path is not there.
+ */
+async function identity(p: string): Promise<string | null> {
+  try {
+    // BigInt: an NTFS file ID can pass 2^53, and as a Number two folders would compare equal.
+    const s = await stat(p, { bigint: true });
+    return s.ino === 0n ? null : `${s.dev}:${s.ino}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `child` is `parent` or lies below it, by the path strings alone. */
+function below(child: string, parent: string): boolean {
+  const relative = path.relative(path.resolve(parent), path.resolve(child));
+  return (
+    relative === '' ||
+    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
+}
+
+/**
+ * Whether `child` is `parent` or lies below it. By `(dev, ino)`, walking up from the child's real
+ * path, because strings lie here: macOS hands out NFD names on exFAT and NFC on APFS, a drive
+ * letter and a mount point name one folder, and case differs. The strings are asked as well, for a
+ * file system without inodes.
+ */
+async function isInside(child: string, parent: string): Promise<boolean> {
+  const real = async (p: string): Promise<string> => realpath(p).catch(() => path.resolve(p));
+  let dir = await real(child);
+  // The strings on the REAL paths too: a card without inodes has only them, and a link or
+  // junction into it must not pass for a folder of its own.
+  if (below(child, parent) || below(dir, await real(parent))) return true;
+
+  const id = await identity(parent);
+  if (id === null) return false;
+  for (;;) {
+    if ((await identity(dir)) === id) return true;
+    const up = path.dirname(dir);
+    if (up === dir) return false;
+    dir = up;
+  }
+}
+
+/** The nearest folder at or above `p` that exists: where a not-yet-created target is probed. */
+async function existingAncestor(p: string): Promise<string | null> {
+  let dir = path.resolve(p);
+  for (;;) {
+    try {
+      if ((await stat(dir)).isDirectory()) return dir;
+    } catch {
+      // Not there yet; one up.
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return null;
+    dir = up;
+  }
+}
+
+/**
+ * Write a file and remove it again. The mode bits cannot answer "can I write here": exFAT mounted
+ * without owners reports 0700 on a read-only volume, and Windows' Controlled Folder Access refuses
+ * a write into Pictures with nothing in the ACL to show it. A probe finds out before a thousand
+ * files fail one by one.
+ */
+async function writeProbe(dir: string): Promise<string | null> {
+  // Random as well as per process: a probe a crash left behind must not read as "not writable".
+  const probe = path.join(
+    dir,
+    `.photo-culler-probe-${process.pid}-${randomBytes(4).toString('hex')}`,
+  );
+  try {
+    const handle = await open(probe, 'wx');
+    try {
+      await handle.write('x');
+    } finally {
+      // Only once it was created: `wx` never takes a name somebody else holds.
+      await handle.close().finally(() => unlink(probe).catch(() => undefined));
+    }
+    return null;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    const hint =
+      code === 'EROFS'
+        ? ' — das Laufwerk ist schreibgeschützt eingebunden'
+        : process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')
+          ? ' — womöglich sperrt der überwachte Ordnerzugriff von Windows diesen Ordner'
+          : '';
+    return `nicht beschreibbar: ${err instanceof Error ? err.message : String(err)}${hint}`;
+  }
+}
+
+function formatBytes(bytes: number): string {
+  const gb = bytes / 1024 ** 3;
+  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${(bytes / 1024 ** 2).toFixed(0)} MB`;
+}
+
+interface Preflight extends ImportCheckResult {
+  /** Each written entry's source size, read once here and reused for the progress. */
+  sizes: Map<string, number>;
+}
+
+/**
+ * The preconditions of a copy, all of them, each with its reason. Writes nothing but the probe
+ * file, which it removes. Ported from rename-by-date's `preflight` (rename-by-date.pl:1932-2083).
+ *
+ * `platform` is a parameter so the MAX_PATH budget can be tested off Windows.
+ */
+async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): Promise<Preflight> {
+  const { source, eventFolder, entries } = request;
+  const checks: ImportCheck[] = [];
+  const add = (name: string, problem: string | null, detail?: string): void => {
+    checks.push(
+      problem === null ? { name, ok: true, detail } : { name, ok: false, detail: problem },
+    );
+  };
+
+  // An absolute path without `..`: a relative root typed into the field would otherwise land in
+  // whatever folder the app was started from.
+  const eventName = path.basename(eventFolder);
+  const nameProblem = !path.isAbsolute(eventFolder)
+    ? 'die Zielwurzel ist kein absoluter Pfad'
+    : eventFolder.split(/[\\/]/).includes('..')
+      ? 'der Pfad enthält ..'
+      : EVENT_FOLDER.test(eventName)
+        ? eventNameProblem(eventName)
+        : 'kein Ordner der Form JJJJ-MM-TT - Event';
+  add('Eventname', nameProblem === null ? null : `${eventFolder}: ${nameProblem}`, eventName);
+
+  // Main decides what it writes, whatever the renderer sent: only from the card that was read,
+  // only into the event's own folders, and only the folders it names.
+  const copies = entries.filter(writes);
+  const folders = new Set(
+    [...PLANNED_DESTINATIONS].map((d) => path.resolve(destinationFolder(eventFolder, d))),
+  );
+  const stray = copies.find(
+    (e) =>
+      !folders.has(path.resolve(path.dirname(e.targetPath))) ||
+      path.resolve(e.targetFolder) !== path.resolve(path.dirname(e.targetPath)) ||
+      path.basename(e.targetPath) !== e.targetName ||
+      eventNameProblem(e.targetName) !== null,
+  );
+  const foreign = copies.find((e) => !below(e.src, source));
+  add('Ziele im Event-Ordner', stray ? `${stray.targetPath} liegt nicht darin` : null);
+  add('Quellen auf der Karte', foreign ? `${foreign.src} liegt nicht in ${source}` : null);
+
+  // Probed, measured and tested for containment at the deepest folder that exists on the way to
+  // DCIM — that is the event's DCIM itself on a second import, and a DCIM that is a link into the
+  // card is caught there by its real path, which the event folder above it would not show.
+  const anchor = await existingAncestor(destinationFolder(eventFolder, 'DCIM'));
+  add(
+    'Zielpfad erreichbar',
+    anchor ? null : `kein vorhandener Ordner über ${eventFolder}`,
+    anchor ?? undefined,
+  );
+
+  const targetInSource = anchor !== null && (await isInside(anchor, source));
+  const sourceInTarget = await isInside(source, eventFolder);
+  add('Ziel liegt nicht in der Quelle', targetInSource ? `${eventFolder} läge in ${source}` : null);
+  add('Quelle liegt nicht im Ziel', sourceInTarget ? `${source} liegt in ${eventFolder}` : null);
+  // Probed only outside the card: nothing is written onto a card, not even a probe that is
+  // removed again, and a target inside it is refused anyway.
+  if (anchor && !targetInSource && !sourceInTarget) {
+    add('Schreibprobe', await writeProbe(anchor), anchor);
+  }
+
+  const targetFolders = [...new Set(copies.map((e) => e.targetFolder))];
+  if (platform === 'win32') {
+    const deepest = Math.max(
+      destinationFolder(eventFolder, 'DCIM').length,
+      ...targetFolders.map((f) => f.length),
+    );
+    const budget = WINDOWS_MAX_TARGET_PATH - (deepest + 1 + LONGEST_NAME);
+    add(
+      'MAX_PATH-Budget',
+      budget >= 0 ? null : `Zielpfad ist ${-budget} Zeichen zu tief`,
+      `${budget} Zeichen Luft`,
+    );
+  }
+
+  const counters: string[] = [];
+  for (const folder of new Set([destinationFolder(eventFolder, 'DCIM'), ...targetFolders])) {
+    const names = await readdir(folder).catch(() => [] as string[]);
+    counters.push(...names.filter((n) => COUNTER_NAME.test(n)));
+  }
+  add(
+    'keine Zähler-Namen im Ziel',
+    counters.length > 0 ? `${counters.length} Datei(en) mit -N-Suffix, z. B. ${counters[0]}` : null,
+  );
+
+  const sizes = new Map<string, number>();
+  for (const e of copies) {
+    // A source gone since the read counts nothing here and fails on its own in the copy.
+    sizes.set(
+      e.src,
+      await stat(e.src).then(
+        (s) => s.size,
+        () => 0,
+      ),
+    );
+  }
+  const need = [...sizes.values()].reduce((a, b) => a + b, 0);
+  const free = anchor
+    ? await statfs(anchor).then(
+        (s) => s.bavail * s.bsize,
+        () => null,
+      )
+    : null;
+  add(
+    'freier Platz',
+    free !== null && free <= need * SPACE_MARGIN
+      ? `${formatBytes(free)} frei, ${formatBytes(need)} nötig (+2 %)`
+      : null,
+    free === null ? 'nicht ermittelbar' : `${formatBytes(free)} frei, ${formatBytes(need)} nötig`,
+  );
+
+  return {
+    checks,
+    ok: checks.every((c) => c.ok),
+    copyFiles: copies.length,
+    copyBytes: need,
+    sizes,
+  };
+}
+
+/** The preflight of a copy, as the Check button shows it. */
+export async function checkImport(
+  request: ImportRunRequest,
+  platform: NodeJS.Platform = process.platform,
+): Promise<ImportCheckResult> {
+  const { checks, ok, copyFiles, copyBytes } = await preflight(request, platform);
+  return { checks, ok, copyFiles, copyBytes };
+}
+
+/** Write all of `chunk`: a file handle may write less than it was given. */
+async function writeAll(handle: FileHandle, chunk: Buffer): Promise<void> {
+  let offset = 0;
+  while (offset < chunk.length) {
+    const { bytesWritten } = await handle.write(chunk, offset, chunk.length - offset);
+    offset += bytesWritten;
+  }
+}
+
+async function md5Of(file: string): Promise<string> {
+  const hash = createHash('md5');
+  for await (const chunk of createReadStream(file, { highWaterMark: COPY_CHUNK })) {
+    hash.update(chunk as Buffer);
+  }
+  return hash.digest('hex');
+}
+
+/**
+ * Copy one file and prove it: stream the source in 1 MiB blocks, hashing it as it is read; create
+ * the target with `wx`, so a name somebody took since the plan fails loudly instead of being
+ * overwritten; read the target back in full and compare MD5; restore the source's mtime.
+ *
+ * A full read-back, not a sample: a sector error lands in the middle of a file as readily as at
+ * its ends, and a JPEG damaged there still opens. Size plus mtime would prove nothing, because the
+ * mtime is set here. Hashing while copying costs ~8 % (WINDOWS-SELFTEST.md).
+ *
+ * Any failure removes the target — only ever the one this call created — and throws.
+ */
+async function copyVerified(
+  src: string,
+  dest: string,
+  onBytes: (bytes: number) => void,
+): Promise<void> {
+  const source = await open(src, 'r');
+  let target: FileHandle | null = null;
+  let created = false;
+  try {
+    const { atime, mtime } = await source.stat();
+    try {
+      target = await open(dest, 'wx');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new Error('Ziel existiert bereits — nichts überschrieben');
+      }
+      throw err;
+    }
+    created = true;
+
+    const hash = createHash('md5');
+    const buffer = Buffer.allocUnsafe(COPY_CHUNK);
+    for (;;) {
+      const { bytesRead } = await source.read(buffer, 0, COPY_CHUNK, null);
+      if (bytesRead === 0) break;
+      const chunk = buffer.subarray(0, bytesRead);
+      hash.update(chunk);
+      await writeAll(target, chunk);
+      onBytes(bytesRead);
+    }
+    // Flushed before the read-back, so a write the disk refuses after the fact (a full or pulled
+    // drive, a failed network flush) fails this file instead of passing a check of the cache.
+    await target.datasync();
+    const handle = target;
+    target = null;
+    await handle.close();
+
+    if ((await md5Of(dest)) !== hash.digest('hex')) {
+      throw new Error('MD5 der Kopie weicht ab — Kopie verworfen');
+    }
+    // FileModifyDate is the last rung of the naming ladder: a copy stamped "now" would be named
+    // differently by every later rename. Part of the copy, so a failure here fails the file.
+    await utimes(dest, atime, mtime);
+  } catch (err) {
+    await target?.close().catch(() => undefined);
+    if (created) await unlink(dest).catch(() => undefined);
+    throw err;
+  } finally {
+    await source.close();
+  }
+}
+
+/**
+ * Carry out the plan the user checked, unchanged, after the same checks once more — the plan is
+ * moments old and the disk may have filled. One file at a time: the card is the bottleneck.
+ *
+ * Every entry gets a result. Five failures in a row stop the run, and what it did not reach is
+ * reported as such; a failed file leaves nothing in the target.
+ */
+export async function executeImport(
+  request: ImportRunRequest,
+  onProgress: (progress: ImportProgress) => void,
+  platform: NodeJS.Platform = process.platform,
+): Promise<ImportRunResult> {
+  const refused = (error: string, checks?: ImportCheck[]): ImportRunResult => ({
+    results: [],
+    copied: 0,
+    alreadyThere: 0,
+    failed: 0,
+    stopped: false,
+    error,
+    checks,
+  });
+
+  const check = await preflight(request, platform);
+  if (!check.ok) {
+    const failed = check.checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`);
+    return refused(`Prüfung fehlgeschlagen — ${failed.join('; ')}`, check.checks);
+  }
+
+  const copies = request.entries.filter(writes);
+  try {
+    for (const folder of new Set(copies.map((e) => e.targetFolder))) {
+      await mkdir(folder, { recursive: true });
+    }
+  } catch (err) {
+    return refused(err instanceof Error ? err.message : String(err));
+  }
+
+  const progress: ImportProgress = {
+    doneFiles: 0,
+    totalFiles: copies.length,
+    doneBytes: 0,
+    totalBytes: check.copyBytes,
+    current: null,
+  };
+  const results: ImportCopyResult[] = [];
+  let inARow = 0;
+  let stopped = false;
+
+  for (const entry of request.entries) {
+    const result = (status: ImportCopyStatus, reason?: string): void => {
+      results.push({ src: entry.src, targetPath: entry.targetPath, status, reason });
+    };
+    if (entry.status === 'already-there') {
+      // The plan may be older than the target: a holder deleted since is no longer there.
+      const holder = await stat(entry.targetPath).catch(() => null);
+      if (holder) result('already-there');
+      else result('failed', 'nicht mehr im Ziel — neu prüfen und kopieren');
+      continue;
+    }
+    if (!writes(entry)) {
+      result('not-copied', entry.reason ?? entry.status);
+      continue;
+    }
+    if (stopped) {
+      result('not-reached');
+      continue;
+    }
+
+    progress.current = entry.srcName;
+    onProgress({ ...progress });
+    const before = progress.doneBytes;
+    try {
+      await copyVerified(entry.src, entry.targetPath, (bytes) => {
+        progress.doneBytes += bytes;
+        onProgress({ ...progress });
+      });
+      result('copied');
+      inARow = 0;
+    } catch (err) {
+      result('failed', err instanceof Error ? err.message : String(err));
+      // Its bytes count as passed, whatever part was written, so the bar keeps measuring what is
+      // left to do.
+      progress.doneBytes = before + (check.sizes.get(entry.src) ?? 0);
+      inARow += 1;
+      if (inARow >= MAX_FAILS_IN_A_ROW) stopped = true;
+    }
+    progress.doneFiles += 1;
+  }
+  progress.current = null;
+  onProgress({ ...progress });
+
+  const count = (status: ImportCopyStatus): number =>
+    results.filter((r) => r.status === status).length;
+  return {
+    results,
+    copied: count('copied'),
+    alreadyThere: count('already-there'),
+    failed: count('failed'),
+    stopped,
+  };
 }

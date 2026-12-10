@@ -17,6 +17,7 @@ import type {
   CardReadProgress,
   FileOpResult,
   ImportPlanRequest,
+  ImportRunRequest,
   PruneResult,
   RotateDirection,
   RotateResult,
@@ -41,7 +42,7 @@ import { withFileLock } from './file-lock';
 import { planRename, planMove, executeRename, type RenameHooks } from './rename';
 import { startScanPass, adoptScanImages, finishScanPass } from './scan-pass';
 import { createFolder, deleteFolder, statFolder } from './folder-ops';
-import { listDrives, planImport, readCard } from './import';
+import { checkImport, executeImport, listDrives, planImport, readCard } from './import';
 
 const RESULTS_FILENAME = '.photo-culler-results.json';
 /** Pre-1.2.0 name. Read once and migrated to RESULTS_FILENAME on first load. */
@@ -913,6 +914,23 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.PLAN_IMPORT, async (_event, request: ImportPlanRequest) =>
     planImport(request),
   );
+
+  ipcMain.handle(IPC_CHANNELS.CHECK_IMPORT, async (_event, request: ImportRunRequest) =>
+    checkImport(request),
+  );
+
+  /** Progress per block would be a message per MiB; throttled as the card read is. */
+  ipcMain.handle(IPC_CHANNELS.EXECUTE_IMPORT, async (event, request: ImportRunRequest) => {
+    const sender = event.sender;
+    let sentAt = 0;
+    return executeImport(request, (progress) => {
+      const now = Date.now();
+      const last = progress.current === null;
+      if (now - sentAt < PROGRESS_INTERVAL_MS && !last) return;
+      sentAt = now;
+      if (!sender.isDestroyed()) sender.send(IPC_CHANNELS.IMPORT_PROGRESS, progress);
+    });
+  });
 }
 
 const PROGRESS_INTERVAL_MS = 100;
