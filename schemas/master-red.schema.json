@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The base-red mark",
+  "description": "MASTER-RED.json on the coordination branch: the mark of a red base branch, null while it is green (rules/flow/5-worker/16-slot-and-gate.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["red"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "red": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["tip", "base", "at", "machine", "log"],
+      "properties": {
+        "tip": { "type": "string", "pattern": "^[0-9a-f]{40,64}$", "description": "the red commit of the base branch" },
+        "base": { "type": "string", "pattern": "^(?:-|[0-9a-f]{40,64})$", "description": "the commit it was compared with, or -" },
+        "at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$", "description": "when, in ISO form (UTC)" },
+        "machine": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the machine that ran it" },
+        "log": { "type": "string", "minLength": 1, "description": "the run's log" }
+      }
+    }
+  }
+}

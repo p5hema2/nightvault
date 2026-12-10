@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The plan",
+  "description": "PLAN.json on the coordination branch: the blocks in their order, each with its tickets (rules/flow/3-pools/01-plan.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["milestone", "blocks"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "milestone": { "type": "string" },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "about", "tickets"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "description": "the block's name, free text on one line, one per block" },
+          "about": { "type": "string", "description": "the block's scope in a few words" },
+          "tickets": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Z][A-Za-z]+-[1-9][0-9]*$" }, "description": "its tickets in their order" }
+        }
+      }
+    }
+  }
+}

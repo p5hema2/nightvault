@@ -1,0 +1,4 @@
+{
+  "$schema": "./schemas/queue.schema.json",
+  "queue": []
+}
