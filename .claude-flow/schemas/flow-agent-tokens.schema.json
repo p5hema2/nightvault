@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The agent tokens' ledger",
+  "description": "flow-agent-tokens.json in the common git dir: the agent calls already counted per transcripts folder, and the rows a commit added that no commit holds yet; written only under its lock (tickets/record-agent-tokens.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "startedAt", "dirs", "pending"],
+  "$defs": {
+    "ids": {
+      "type": "object",
+      "description": "the call ids by transcript, relative to its folder",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    }
+  },
+  "properties": {
+    "version": { "enum": [2], "description": "the ledger's form" },
+    "startedAt": { "type": "string", "minLength": 1, "description": "when the ledger began, in ISO form; calls before it count as recorded" },
+    "dirs": {
+      "type": "object",
+      "description": "each transcripts folder's counted calls",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["counted"],
+        "properties": { "counted": { "$ref": "#/$defs/ids" } }
+      }
+    },
+    "pending": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dir", "branch", "path", "rows", "ids"],
+        "properties": {
+          "dir": { "type": "string", "minLength": 1, "description": "the transcripts folder" },
+          "branch": { "type": "string", "minLength": 1, "description": "the branch the commit was on" },
+          "path": { "type": "string", "minLength": 1, "description": "the ticket file it wrote" },
+          "rows": { "type": ["string", "null"], "description": "the breakdown's rows it wrote, canonical" },
+          "ids": { "$ref": "#/$defs/ids" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# managed by the flow -- an update replaces this file
+# the flow's own files in this folder, which GitHub's language count leaves out; the project's files here stay in
+/scripts/** linguist-vendored
+/gui/** linguist-vendored
+/rules/flow/** linguist-vendored
+/schemas/** linguist-vendored
+/config.flow.yaml linguist-vendored
+/managed.json linguist-vendored
+/README.md linguist-vendored

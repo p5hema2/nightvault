@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A checkout's lane",
+  "description": "flow-lane.json in a checkout's git dir: the lane a plain terminal works under there, made once by lanes/ticket-start.mjs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "host"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "description": "the lane id: lower case letters and digits, parts joined by single hyphens" },
+    "host": { "type": ["string", "null"], "description": "the machine it was made on" },
+    "gitDir": { "type": ["string", "null"], "description": "an older flow's key, read and ignored" },
+    "parentGitDir": { "type": ["string", "null"], "description": "an older flow's key, read and ignored" },
+    "machine": { "type": ["string", "null"], "description": "an older flow's key, read and ignored" }
+  }
+}

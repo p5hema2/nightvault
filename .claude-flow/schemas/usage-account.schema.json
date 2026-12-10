@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An account's plan and week total",
+  "description": "usage/<id>.json in .claude-flow/runtime/: an account's plan kind and its stated week total, written by noteAccount, adoptWeekTotal and setWeekTotal (lanes/usage.mjs). The measured size, rise and at an older flow kept are read and ignored.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": { "type": "string", "enum": ["max20x", "quarter", "pro"], "description": "the account's plan" },
+    "week": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "total": { "type": "integer", "minimum": 1, "description": "the week's stated total, in weighted tokens" },
+        "totalAt": { "type": "integer", "minimum": 1, "description": "when it was stated, in seconds since the epoch" },
+        "size": { "type": "number", "description": "an older flow's measured size, ignored" },
+        "rise": { "type": "number", "description": "an older flow's measured rise, ignored" },
+        "at": { "type": "number", "description": "when an older flow measured it, ignored" }
+      }
+    },
+    "five": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "an older flow's five-hour measure, ignored",
+      "properties": {
+        "size": { "type": "number", "description": "its measured size" },
+        "rise": { "type": "number", "description": "its measured rise" },
+        "at": { "type": "number", "description": "when it was measured" }
+      }
+    }
+  }
+}

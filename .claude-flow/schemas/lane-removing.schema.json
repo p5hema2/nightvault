@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane being removed",
+  "description": "<lane>.removing.json in .claude-flow/runtime/: worker.mjs remove marked the lane, which goes after its last landing (lanes/lane-remove.mjs markRemoving).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at"],
+  "properties": {
+    "at": { "type": "string", "minLength": 1, "description": "when it was marked, in ISO form" }
+  }
+}

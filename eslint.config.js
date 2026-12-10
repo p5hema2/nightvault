@@ -3,6 +3,7 @@ import tsparser from '@typescript-eslint/parser';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
+  { ignores: ['.claude-flow/', '.claude/commands/flow/', '.claude/agents/flow/'] },
   {
     ignores: ['**/node_modules/**', '**/out/**', '**/dist/**'],
   },

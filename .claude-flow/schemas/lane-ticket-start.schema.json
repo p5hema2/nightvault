@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's start mark",
+  "description": "<lane>.ticket-start.json in .claude-flow/runtime/: which step of a ticket's start runs and since when, written by ticket-start.mjs and lane.mjs (lanes/lane-start.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "pid", "branch", "dir", "phase", "since", "at"],
+  "properties": {
+    "ticket": { "type": "string", "minLength": 1, "description": "the ticket's ID" },
+    "pid": { "type": "integer", "minimum": 1, "description": "the process running the step" },
+    "branch": { "type": ["string", "null"], "description": "the ticket's branch, null until the claim names it" },
+    "dir": { "type": ["string", "null"], "description": "the ticket's worktree, null until the claim names it" },
+    "phase": { "enum": ["claim", "worktree", "setup", "session"], "description": "the step that runs" },
+    "since": { "type": "string", "minLength": 1, "description": "when the phase began, in ISO form" },
+    "at": { "type": "string", "minLength": 1, "description": "when the mark was written, in ISO form" }
+  }
+}

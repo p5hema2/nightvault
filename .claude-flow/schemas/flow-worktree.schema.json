@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A worktree's marker",
+  "description": "flow-worktree.json in a worktree's git dir: the ticket a ticket's worktree works (lanes/ticket-start.mjs), or the walk a walk's worktree holds (lanes/walk.mjs); read and written through lib/worktrees.mjs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["branch", "lane"],
+  "properties": {
+    "branch": { "type": "string", "minLength": 1, "description": "the worktree's branch" },
+    "lane": { "type": ["string", "null"], "description": "the lane that made it; null for a walk a lane did not open" },
+    "ticket": { "type": "string", "minLength": 1, "description": "a ticket's worktree: the ticket's ID" },
+    "startedFrom": { "type": "string", "minLength": 1, "description": "a ticket's worktree: the checkout it was started from" },
+    "base": { "type": "string", "minLength": 1, "description": "a ticket's worktree: the base branch it was started on" },
+    "stackedOn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket", "branch", "tip"],
+      "description": "a ticket's worktree stacked on a parked ticket's branch",
+      "properties": {
+        "ticket": { "type": "string", "minLength": 1, "description": "the ticket it stands on" },
+        "branch": { "type": "string", "minLength": 1, "description": "that ticket's branch" },
+        "tip": { "type": "string", "minLength": 1, "description": "the commit it was stacked on" }
+      }
+    },
+    "walk": { "type": "string", "minLength": 1, "description": "a walk's worktree: the walk" },
+    "subject": { "type": ["string", "null"], "description": "a walk's worktree: the ticket or block it walks" },
+    "session": { "type": ["string", "null"], "description": "a walk's worktree: its Claude session's id" },
+    "name": { "type": ["string", "null"], "description": "a walk's worktree: the session's name" },
+    "window": { "type": ["string", "null"], "description": "a walk's worktree: the tmux window" },
+    "started": { "type": "string", "minLength": 1, "description": "a walk's worktree: when it was opened, in ISO form" }
+  }
+}

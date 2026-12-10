@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's session",
+  "description": "<lane>.session.json in .claude-flow/runtime/ while a lane's session runs, and <lane>.landing.json while a parked ticket's landing session runs (lanes/lane.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "title", "branch", "dir", "session", "pane", "pid", "name", "transcript", "started"],
+  "properties": {
+    "ticket": { "type": "string", "minLength": 1, "description": "the ticket's ID" },
+    "title": { "type": "string", "description": "the ticket's title" },
+    "branch": { "type": "string", "description": "the ticket's branch" },
+    "dir": { "type": "string", "minLength": 1, "description": "the ticket's worktree" },
+    "session": { "type": "string", "minLength": 1, "description": "the Claude session's id" },
+    "pane": { "type": "string", "minLength": 1, "description": "the tmux pane" },
+    "pid": { "type": "integer", "minimum": 1, "description": "the pane's process" },
+    "name": { "type": "string", "description": "the session's name" },
+    "model": { "type": "string", "description": "the session's model; a landing session has none" },
+    "transcript": { "type": "string", "description": "the session's transcript" },
+    "started": { "type": "string", "minLength": 1, "description": "when it was opened, in ISO form" },
+    "log": { "type": ["string", "null"], "description": "the transcript's link in tickets/<ID>/logs/; a landing session has none" },
+    "landing": { "type": "boolean", "description": "true for a landing session" },
+    "fix": { "type": "boolean", "description": "true on a wake to fix a refused take" }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's session to reopen",
+  "description": "<lane>.reopen.json in .claude-flow/runtime/: after a stop, or when a paused session ends, the lane's next run reopens this session with claude --resume and removes the file (lanes/lane.mjs writeReopen, worker.mjs resume).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "title", "session", "dir", "name", "transcript", "note"],
+  "properties": {
+    "ticket": { "type": "string", "minLength": 1, "description": "the ticket's ID" },
+    "title": { "type": "string", "description": "the ticket's title" },
+    "session": { "type": "string", "minLength": 1, "description": "the Claude session's id" },
+    "dir": { "type": "string", "minLength": 1, "description": "the ticket's worktree" },
+    "name": { "type": "string", "description": "the session's name" },
+    "model": { "type": "string", "description": "the session's model" },
+    "transcript": { "type": "string", "description": "the session's transcript" },
+    "note": { "type": "string", "minLength": 1, "description": "why it is reopened, said in its RESUME" }
+  }
+}

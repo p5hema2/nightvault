@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's filing session",
+  "description": "<lane>.filing.<key>.json in .claude-flow/runtime/: the session that lands a filing of new tickets from its worktree, and the process that holds it (lib/filing-records.mjs writeRecord, from lane.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pid", "start", "ticket", "tickets", "dir", "branch"],
+  "properties": {
+    "pid": { "type": "integer", "minimum": 1, "description": "the process that holds the record" },
+    "start": { "type": ["string", "null"], "description": "its start time as /proc gives it, null when it cannot be read" },
+    "ticket": { "type": "string", "minLength": 1, "description": "the filing's first ticket" },
+    "tickets": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "the filing's tickets" },
+    "dir": { "type": "string", "minLength": 1, "description": "the filing's worktree" },
+    "branch": { "type": "string", "minLength": 1, "description": "the filing's branch" },
+    "session": { "type": "string", "description": "the Claude session's id" },
+    "pane": { "type": ["string", "null"], "description": "the session's tmux pane, null before it opens" },
+    "panePid": { "type": "integer", "description": "the pane's process" },
+    "name": { "type": "string", "description": "the session's name" },
+    "started": { "type": "string", "description": "when it was opened, in ISO form" },
+    "owner": { "type": "string", "description": "who opened it: runner" }
+  }
+}

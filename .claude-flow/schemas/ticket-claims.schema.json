@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The ticket claims",
+  "description": "TICKET-CLAIMS.json on the coordination branch: one entry per open claim, - where nothing is known (rules/flow/5-worker/03-claim.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["claims"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "lane", "user", "section", "since", "branch", "size", "status", "pr", "title"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z][A-Za-z]+-[1-9][0-9]*$", "description": "the ticket's ID" },
+          "lane": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the lane, <machine>/<lane id>" },
+          "user": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the git user, folded to lower-case words joined by -" },
+          "section": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the ticket's block, spaces made _" },
+          "since": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$", "description": "when the claim was made, in ISO form (UTC)" },
+          "branch": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the ticket's branch" },
+          "size": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the ticket's effort" },
+          "status": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the ticket's status" },
+          "pr": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the pull request" },
+          "title": { "type": "string", "pattern": "^[^\\s\\p{C}](?:[^\\p{C}\\u2028\\u2029]*[^\\s\\p{C}])?$", "description": "the ticket's title, on one line" },
+          "held": { "type": "string", "pattern": "^[^\\s\\p{C}](?:[^\\p{C}\\u2028\\u2029]*[^\\s\\p{C}])?$", "description": "why the claim is held, on one line" },
+          "heldSince": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$", "description": "since when it is held, in ISO form (UTC)" }
+        }
+      }
+    }
+  }
+}

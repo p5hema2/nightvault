@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "config.flow.yaml, the board's vocabulary",
+  "description": "The flow's own vocabulary: every script of the board and the flow reads it through scripts/lib/board-vocabulary.mjs, which also checks what a schema cannot say (a name named twice, the statuses' roles, the bands' order, the defaults).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["statuses", "feeds", "ticketStates", "modes", "sizeBands", "efforts", "priorities", "types", "defaults"],
+  "properties": {
+    "statuses": {
+      "type": "array",
+      "minItems": 1,
+      "description": "every value of status, in the order the messages and the generated tables list them; a role left out is false",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "description": { "$ref": "#/$defs/text" },
+          "open": { "type": "boolean", "description": "the ticket is still to be worked" },
+          "startable": { "type": "boolean", "description": "a lane may take it; only an open status" },
+          "delivered": { "type": "boolean", "description": "its work is merged; only a record" },
+          "record": { "type": "boolean", "description": "a record of finished work; never open" }
+        }
+      }
+    },
+    "feeds": { "$ref": "#/$defs/described", "description": "the kinds of a lane's feed, which worker.mjs status prints" },
+    "ticketStates": { "$ref": "#/$defs/described", "description": "the states of a ticket on a lane, which worker.mjs status prints" },
+    "modes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["levels", "default"],
+      "description": "the levels a ticket's session runs at, and the one the control report counts a landed ticket at when its run recorded no effort and neither it nor session of config.project.yaml names one",
+      "properties": {
+        "levels": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+        "default": { "$ref": "#/$defs/text" }
+      }
+    },
+    "sizeBands": {
+      "type": "array",
+      "minItems": 1,
+      "description": "the size of an estimate in W: below or up to its bound; the last band has none",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "below": { "type": "integer", "minimum": 1 },
+          "upTo": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "efforts": {
+      "type": "array",
+      "minItems": 1,
+      "description": "every value of effort, the size an estimate's band gives",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": { "name": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "priorities": { "$ref": "#/$defs/described", "description": "every value of prio" },
+    "types": { "$ref": "#/$defs/described", "description": "every value of type" },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "prio", "effort"],
+      "description": "what tasks-new.mjs writes when no option names a type, prio or effort",
+      "properties": {
+        "type": { "$ref": "#/$defs/text" },
+        "prio": { "$ref": "#/$defs/text" },
+        "effort": { "$ref": "#/$defs/text" }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "described": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "description": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  }
+}

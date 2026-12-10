@@ -1,3 +1,4 @@
+node .claude-flow/scripts/gate/flow-hook.mjs pre-push "$@" || exit 1 # flow-hook: runs first; the project's steps follow
 pnpm format:check
 pnpm lint
 pnpm typecheck

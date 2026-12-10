@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The frontmatter of a ticket",
+  "description": "The fields of a ticket, in the order a ticket holds them. The lists of type, status, prio, effort and mode are written from config.flow.yaml by build-board-vocabulary.mjs; never edit them by hand.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "scope",
+    "type",
+    "status",
+    "prio",
+    "target_version",
+    "milestone",
+    "released_in",
+    "effort",
+    "depends",
+    "touches",
+    "created",
+    "statusdate",
+    "touched"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z]+-[1-9][0-9]*$",
+      "description": "the ticket's ID, the project's prefix (config.tickets.yaml) and its number; it never changes"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "what the ticket delivers, free text on one line"
+    },
+    "scope": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+      },
+      "description": "the kinds of work the ticket is, one or more, each once; config.tickets.yaml suggests the values, and a ticket may name another"
+    },
+    "type": {
+      "enum": [
+        "feature",
+        "bug"
+      ]
+    },
+    "status": {
+      "enum": [
+        "todo",
+        "reopened",
+        "wip",
+        "uat",
+        "needs-input",
+        "done",
+        "dropped",
+        "deferred"
+      ]
+    },
+    "statusnote": {
+      "type": "string",
+      "description": "what qualifies the status; left out when there is nothing to note"
+    },
+    "prio": {
+      "enum": [
+        "P0",
+        "P1",
+        "P2",
+        "P3",
+        "—"
+      ]
+    },
+    "target_version": {
+      "$ref": "#/$defs/name",
+      "description": "the version the ticket is meant for, the operator's words verbatim, or empty; it orders nothing"
+    },
+    "milestone": {
+      "$ref": "#/$defs/name",
+      "description": "the milestone the ticket belongs to, the operator's words verbatim, or empty; it orders nothing"
+    },
+    "released_in": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/name"
+      },
+      "description": "the releases the ticket came in with, a hotfix's too, or empty"
+    },
+    "effort": {
+      "enum": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL",
+        "—"
+      ],
+      "description": "the estimate's band by sizeBands of config.flow.yaml, — without an estimate"
+    },
+    "estimate": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "the estimate in weighted tokens (W), priced at the level the ticket runs at"
+    },
+    "mode": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "the effort the ticket's lane session runs at, one of the levels of modes in config.flow.yaml; left out: session of config.project.yaml"
+    },
+    "ultracode": {
+      "type": "boolean",
+      "description": "whether the ticket's session runs with Ultracode; left out: session of config.project.yaml"
+    },
+    "covers": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"
+      },
+      "description": "the requirements of the register the ticket serves, by their IDs; left out when it serves none"
+    },
+    "depends": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Za-z]+-[1-9][0-9]*$"
+      },
+      "description": "the tickets whose work this one stands on, [] when none"
+    },
+    "touches": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "the paths the ticket changes, each a bare path from the repository root"
+    },
+    "created": {
+      "$ref": "#/$defs/time",
+      "description": "when the ticket was made, to the minute with the machine's UTC offset"
+    },
+    "statusdate": {
+      "$ref": "#/$defs/time",
+      "description": "when its status was last set, to the minute with the machine's UTC offset"
+    },
+    "touched": {
+      "$ref": "#/$defs/time",
+      "description": "when it last changed, to the minute with the machine's UTC offset"
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[^\\s\\p{Cc}](?:[^\\p{Cc}]*[^\\s\\p{Cc}])?$"
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"
+    }
+  }
+}

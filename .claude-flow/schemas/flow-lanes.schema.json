@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The sessions' lanes",
+  "description": "flow-lanes.json in the common git dir: the host of each lane a Claude session or a plain terminal took, by its id (lib/lane-store.mjs, written by lanes/ticket-start.mjs under its lock).",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["host"],
+    "properties": {
+      "host": { "type": "string", "minLength": 1, "description": "the machine the lane is on" },
+      "section": { "type": ["string", "null"], "description": "an older flow's key, read and ignored" }
+    }
+  }
+}

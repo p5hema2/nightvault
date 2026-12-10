@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's hand-back",
+  "description": "<lane>.handback-<ID>.json in .claude-flow/runtime/: the first run of end.mjs --waits-for wrote the ticket's update; the second finds it here (lanes/end.mjs handBackRecordOf).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "waitsFor", "session", "line", "branch", "worktree", "at"],
+  "properties": {
+    "ticket": { "type": "string", "minLength": 1, "description": "the ticket handed back" },
+    "waitsFor": { "type": "string", "minLength": 1, "description": "the ticket it waits for" },
+    "session": { "type": ["string", "null"], "description": "the Claude session's id" },
+    "line": { "type": "string", "minLength": 1, "description": "the work-log line of the hand-back" },
+    "branch": { "type": "string", "minLength": 1, "description": "the hand-back's branch" },
+    "worktree": { "type": "string", "minLength": 1, "description": "the hand-back's worktree" },
+    "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" }
+  }
+}

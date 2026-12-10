@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A line of an account's usage store",
+  "description": "One line of usage/<id>/<day>.jsonl in .claude-flow/runtime/, appended by record (lanes/usage.mjs): a reading of the two windows (week, weekAt, five, fiveAt, status; readingOf) or a session's weighted tokens (s, w, k; meterTick).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["t"],
+  "properties": {
+    "t": { "type": "number", "description": "when, in milliseconds since the epoch" },
+    "week": { "type": "number", "description": "a reading: the week window's utilization, 0 to 1" },
+    "weekAt": { "type": ["number", "null"], "description": "a reading: when the week window resets, in seconds since the epoch" },
+    "five": { "type": ["number", "null"], "description": "a reading: the five-hour window's utilization, 0 to 1" },
+    "fiveAt": { "type": ["number", "null"], "description": "a reading: when the five-hour window resets, in seconds since the epoch" },
+    "status": { "type": ["string", "null"], "description": "a reading: the rate limit's status" },
+    "s": { "type": "string", "description": "a token record: the Claude session's id" },
+    "w": { "type": "number", "minimum": 0, "description": "a token record: the session's weighted tokens on this account so far" },
+    "k": { "type": ["string", "null"], "description": "a token record: the ticket's ID" },
+    "shared": { "type": "boolean", "description": "an older flow's key of a reading, read and ignored" }
+  }
+}

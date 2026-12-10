@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's aborted tickets",
+  "description": "<lane>.aborted.json in .claude-flow/runtime/: the tickets worker.mjs ticket-abort aborted while the lane held them, one entry each (lanes/lane-verbs.mjs addAborted).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["ticket", "session", "paused", "at"],
+    "properties": {
+      "ticket": { "type": "string", "minLength": 1, "description": "the aborted ticket's ID" },
+      "session": { "type": ["string", "null"], "description": "its session's id, null when none ran" },
+      "paused": { "type": "boolean", "description": "whether its session was paused" },
+      "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" }
+    }
+  }
+}

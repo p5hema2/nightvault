@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The frontmatter of a command of the flow",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["description"],
+  "properties": {
+    "description": { "type": "string", "minLength": 1, "description": "what the command does and when it is used" },
+    "argument-hint": { "type": "string", "minLength": 1, "description": "its arguments, as the command line shows them" },
+    "disable-model-invocation": { "type": "boolean", "description": "true when only the operator calls it" }
+  }
+}

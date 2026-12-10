@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The frontmatter of a document of the flow",
+  "description": "What a Markdown document declares about itself: its kind, its purpose and its tier, and the fields its kind adds (/flow:doc-release).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "purpose", "tier"],
+  "properties": {
+    "kind": { "enum": ["current", "normative", "history", "proposal", "generated"], "description": "what kind of statement the document makes" },
+    "purpose": { "type": "string", "pattern": "^(?![>|][+-]?[0-9]*$)\\S", "description": "one English sentence on one line" },
+    "tier": { "enum": ["always", "nice", "lookup"], "description": "when a session reads it: always, nice to know, or look up; a project's file without one counts as look up" },
+    "doc-status": { "enum": ["verified", "unverified"], "description": "kind current: unverified until the operator releases it, then verified" },
+    "checked-on": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "kind current, released: the day of the release" },
+    "checked-by": { "type": "string", "minLength": 1, "description": "kind current, released: who signed it, by role: the operator" },
+    "checked-at": { "type": "string", "minLength": 1, "description": "kind current, released: the commit it was checked at, git rev-parse --short HEAD" },
+    "checked-against": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "kind current, released: each file it was read against" },
+    "as-of": { "type": "string", "description": "kind history: the date it records, YYYY-MM-DD" },
+    "describes": { "type": "string", "description": "kind history: <branch>@<commit>" },
+    "ticket": { "type": "array", "items": { "type": "string" }, "description": "kind proposal: the tickets that take it up; empty while undecided, and once filled the ticket holds its status" },
+    "generator": { "type": "string", "description": "kind generated: the script" },
+    "source": { "type": "string", "description": "kind generated: what it reads" }
+  }
+}

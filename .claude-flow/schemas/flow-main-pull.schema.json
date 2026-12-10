@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The main checkout's last pull",
+  "description": "flow-main-pull.json in the common git dir: the last fast-forward of the main checkout to the base branch (lib/main-checkout.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at", "line", "moved", "files", "target"],
+  "properties": {
+    "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" },
+    "line": { "type": "string", "minLength": 1, "description": "what it said" },
+    "moved": { "type": "boolean", "description": "whether the checkout moved" },
+    "files": {
+      "type": "array",
+      "description": "the untracked files that blocked it",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "identical"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "description": "the file" },
+          "identical": { "type": "boolean", "description": "whether it is the base branch's copy byte for byte" }
+        }
+      }
+    },
+    "target": { "type": ["string", "null"], "description": "the commit it would have moved to" }
+  }
+}

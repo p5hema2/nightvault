@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The gate's proofs",
+  "description": "flow-gate-proof.json in a checkout's git dir: the trees a green gate ran on, the newest first, the 20 newest kept (gate/gate-proof.mjs, written by gate/flow-gate.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["proofs"],
+  "properties": {
+    "proofs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tree", "scope", "head", "at"],
+        "properties": {
+          "tree": { "type": "string", "pattern": "^[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?$", "description": "the tree the gate ran on" },
+          "scope": { "enum": ["full", "docs"], "description": "the gate's path" },
+          "suites": { "type": "string", "minLength": 1, "description": "the suite set of a full gate that ran only some (SUITES_PATTERN)" },
+          "head": { "type": "string", "minLength": 1, "description": "the commit HEAD was" },
+          "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" }
+        }
+      }
+    }
+  }
+}

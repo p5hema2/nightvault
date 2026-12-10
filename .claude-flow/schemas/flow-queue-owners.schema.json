@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The owners of the queue lines",
+  "description": "flow-queue-owners.json in the common git dir: one record per take of a merge-queue line, by `<lane> <ticket>`, written under its own lock (lib/queue-owners.mjs).",
+  "type": "object",
+  "additionalProperties": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pid", "start", "session", "sessionPid", "sessionStart", "parentPid", "parentStart", "worktree", "host", "at", "seen"],
+      "properties": {
+        "pid": { "type": "integer", "minimum": 1, "description": "the take's process" },
+        "start": { "type": ["string", "null"], "description": "its start time as /proc gives it, null when it cannot be read" },
+        "session": { "type": ["string", "null"], "description": "the Claude session's id, null outside one" },
+        "sessionPid": { "type": ["integer", "null"], "description": "the Claude process of that session" },
+        "sessionStart": { "type": ["string", "null"], "description": "its start time" },
+        "parentPid": { "type": ["integer", "null"], "description": "the board's server that started the take" },
+        "parentStart": { "type": ["string", "null"], "description": "its start time" },
+        "worktree": { "type": ["string", "null"], "description": "the take's worktree" },
+        "host": { "type": "string", "minLength": 1, "description": "the machine it runs on" },
+        "at": { "type": "string", "minLength": 1, "description": "when the take began, in ISO form" },
+        "seen": { "type": "string", "minLength": 1, "description": "when it was last seen, in ISO form" }
+      }
+    }
+  }
+}

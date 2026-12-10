@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A topic moved to a session of its own",
+  "description": "handovers/<name>.json in .claude-flow/runtime/ of the main checkout: the record of a topic /flow:new-session moved out of its source session, written by `new-session.mjs start` (lanes/new-session.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "window", "windowId", "session", "handover", "transcript", "source", "started"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "description": "the topic's name" },
+    "window": { "type": "string", "minLength": 1, "description": "its tmux window's name" },
+    "windowId": { "type": "string", "description": "its tmux window's id" },
+    "session": { "type": "string", "minLength": 1, "description": "the new session's id" },
+    "handover": { "type": "string", "minLength": 1, "description": "the handover file" },
+    "transcript": { "type": "string", "minLength": 1, "description": "the new session's transcript" },
+    "source": { "type": "string", "minLength": 1, "description": "the source session's id" },
+    "started": { "type": "string", "minLength": 1, "description": "when it started, in ISO form" }
+  }
+}

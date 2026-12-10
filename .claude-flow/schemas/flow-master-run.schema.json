@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The last master run",
+  "description": "flow-master-run.json in the common git dir: the last full gate run on the base branch's tip, each run merging its fields into it (lanes/master-run.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "result": { "enum": ["green", "red", "unrunnable"], "description": "how the last run ended" },
+    "tested": { "type": "string", "minLength": 1, "description": "the tip the last run that ran tested" },
+    "lastGreen": { "type": "string", "minLength": 1, "description": "the last tip a run found green" },
+    "at": { "type": "number", "description": "when the last run that ran ended, in ms since the epoch" },
+    "log": { "type": "string", "minLength": 1, "description": "its log" },
+    "reason": { "type": ["string", "null"], "description": "why a run could not run, or why the base is red without a red gate" },
+    "unrunnableAt": { "type": ["number", "null"], "description": "when the last run that could not run ended, in ms since the epoch" },
+    "unrunnableTip": { "type": ["string", "null"], "description": "the tip it could not run on" },
+    "unrunnableCount": { "type": "integer", "minimum": 0, "description": "how many runs in a row on that tip could not bring the base up" },
+    "unrunnableLog": { "type": "string", "minLength": 1, "description": "its log" }
+  }
+}

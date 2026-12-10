@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The merge queue",
+  "description": "QUEUE.json on the coordination branch: one entry per lane and ticket, in their order; the first holds the merge slot (rules/flow/5-worker/14-queue.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["queue"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "queue": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["lane", "ticket", "since"],
+        "properties": {
+          "lane": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the lane, <machine>/<lane id>" },
+          "ticket": { "type": "string", "pattern": "^(?:-|[A-Z][A-Za-z]+-[1-9][0-9]*)$", "description": "the ticket's ID, or - for a line of no ticket" },
+          "since": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$", "description": "when the line was queued or became first, in ISO form (UTC)" }
+        }
+      }
+    }
+  }
+}

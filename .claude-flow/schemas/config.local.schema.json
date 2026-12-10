@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "config.local.yaml, this machine's settings for this project",
+  "description": "Never committed; the flow reads it in the main checkout only.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "external_reviewers": {
+      "type": "array",
+      "description": "the external reviewers, each `- name: <name>` with `command: <shell string>` under it, which takes the prompt on stdin and prints the answer; none by default",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "command"],
+        "properties": {
+          "name": { "type": "string", "pattern": "\\S", "description": "once per list" },
+          "command": { "type": "string", "pattern": "\\S", "description": "one shell string, run as sh -c at the top of the ticket's worktree with FLOW_ROOT, FLOW_TICKET when known and FLOW_REVIEWER (its name) set, that takes the prompt on stdin and prints the answer on stdout, exit 0" }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "this machine's lane limits for this project; unset keys take the flow's defaults (4-lanes/03-limits.md)",
+      "properties": {
+        "machine_lanes": { "type": "integer", "minimum": 0, "description": "active tickets (working or in their gate) on this machine for this project; unset: 2" },
+        "account_lanes": { "$ref": "#/$defs/byAccount", "description": "the lanes an account of each type runs at once, across machines; unset: pro 1, max5x 3, max20x 4; once set, a type without an entry takes the lowest entry" },
+        "week_stop": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "by account type, the share of the week's usage in percent at which no lane claims a ticket; unset: 96 for max20x, else 90",
+          "properties": {
+            "pro": { "$ref": "#/$defs/percent" },
+            "max5x": { "$ref": "#/$defs/percent" },
+            "max20x": { "$ref": "#/$defs/percent" }
+          }
+        },
+        "tickets_per_lane": {
+          "type": ["integer", "object"],
+          "minimum": 1,
+          "additionalProperties": { "type": "integer", "minimum": 1 },
+          "description": "the tickets a lane holds at once: one number, or a map of lane IDs (and default) to a number; unset: 3"
+        },
+        "load_gb": { "type": "integer", "minimum": 1, "description": "the memory in GB of one ticket at which the board warns; unset: none" },
+        "load_cpu": { "type": "integer", "minimum": 1, "description": "the CPU in % of one core of one ticket at which the board warns; unset: none" }
+      }
+    }
+  },
+  "$defs": {
+    "byAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pro": { "type": "integer", "minimum": 0 },
+        "max5x": { "type": "integer", "minimum": 0 },
+        "max20x": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "percent": { "type": "integer", "minimum": 1, "maximum": 100 }
+  }
+}

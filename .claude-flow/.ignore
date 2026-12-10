@@ -1,0 +1,9 @@
+# managed by the flow -- an update replaces this file
+# the flow's own files in this folder, which ripgrep and fd leave out; the project's files here stay in
+/scripts/
+/gui/
+/rules/flow/
+/schemas/
+/config.flow.yaml
+/managed.json
+/README.md

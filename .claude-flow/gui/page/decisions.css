@@ -1,0 +1,777 @@
+/* managed by the flow -- an update replaces this file */
+:is(#panel-needs-input, #panel-uat) .w-tab {
+  container: wtab / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: 2px;
+}
+:is(#panel-needs-input, #panel-uat) .w-top {
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: 45%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+:is(#panel-needs-input, #panel-uat) .w-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-hs {
+  flex: 0 0 auto;
+}
+:is(#panel-needs-input, #panel-uat) .w-scroll {
+  padding-bottom: 24px;
+}
+:is(#panel-needs-input, #panel-uat) .ah.w-head {
+  margin: 0 0 16px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+:is(#panel-needs-input, #panel-uat) .ah-answer.w-ros {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 2px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+:is(#panel-needs-input, #panel-uat) .w-ro {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+  flex: 1 1 300px;
+  max-width: 600px;
+  min-width: 0;
+  padding: 8px 14px 9px 12px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+}
+:is(#panel-needs-input, #panel-uat) .w-ro > .ic {
+  grid-row: 1 / span 2;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--st, var(--t-icon, var(--muted)));
+}
+:is(#panel-needs-input, #panel-uat) .w-ro > span {
+  grid-column: 2;
+  min-width: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-ro-main {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+:is(#panel-needs-input, #panel-uat) .w-ro-main .ah-big {
+  margin-right: 2px;
+  vertical-align: -2px;
+}
+:is(#panel-needs-input, #panel-uat) .w-ro-key {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+:is(#panel-needs-input, #panel-uat) .w-ro.hot {
+  border-color: var(--status-needs-input);
+  background: color-mix(in srgb, var(--status-needs-input) var(--tint), var(--surface));
+}
+:is(#panel-needs-input, #panel-uat) .w-ro.hot .ah-big {
+  color: var(--status-needs-input);
+}
+:is(#panel-needs-input, #panel-uat) .w-ro.hot .w-ro-key {
+  color: var(--fg);
+}
+:is(#panel-needs-input, #panel-uat) .w-head .ah-facts .btn.lk {
+  min-height: 24px;
+  vertical-align: baseline;
+}
+:is(#panel-needs-input, #panel-uat) .w-openn {
+  color: var(--ok);
+  font-weight: 600;
+}
+:is(#panel-needs-input, #panel-uat) .w-how {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+:is(#panel-needs-input, #panel-uat) .w-how ol {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+:is(#panel-needs-input, #panel-uat) .w-how li + li {
+  margin-top: 3px;
+}
+:is(#panel-needs-input, #panel-uat) .w-how p {
+  margin: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-since,
+:is(#panel-needs-input, #panel-uat) .w-off {
+  margin: 0 0 16px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+}
+:is(#panel-needs-input, #panel-uat) .w-since {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 10px;
+}
+:is(#panel-needs-input, #panel-uat) .w-since > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-since > .ic,
+:is(#panel-needs-input, #panel-uat) .w-off > .ic {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+:is(#panel-needs-input, #panel-uat) .w-since ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:is(#panel-needs-input, #panel-uat) .w-since .btn.lk {
+  min-height: 24px;
+  font-weight: 600;
+}
+:is(#panel-needs-input, #panel-uat) .w-off {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 10px;
+  border-color: var(--t-line);
+  border-left-color: var(--t-line);
+  background: var(--t-bg);
+  color: var(--t-fg);
+}
+:is(#panel-needs-input, #panel-uat) .w-off > .ic {
+  color: var(--t-icon);
+}
+:is(#panel-needs-input, #panel-uat) .w-off p {
+  margin: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-list {
+  margin: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-list .w-hs > .ah {
+  margin: 0 0 8px;
+}
+:is(#panel-needs-input, #panel-uat) .w-list .w-hs > .ah .ah-title {
+  scroll-margin-top: 4px;
+}
+:is(#panel-needs-input, #panel-uat) .w-list .w-hs > .ah .ah-title:focus {
+  outline: none;
+}
+:is(#panel-needs-input, #panel-uat) .w-list .w-hs > .ah .ah-title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+:is(#panel-needs-input, #panel-uat) .w-order {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+:is(#panel-needs-input, #panel-uat) .w-order button {
+  min-height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: none;
+  color: var(--fg);
+  font: 500 12.5px/1.2 var(--font);
+  cursor: pointer;
+}
+:is(#panel-needs-input, #panel-uat) .w-order button:first-child {
+  border-left: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-order button:hover {
+  background: var(--hover);
+}
+:is(#panel-needs-input, #panel-uat) .w-order button[aria-pressed='true'] {
+  background: var(--surface-2);
+  font-weight: 700;
+}
+:is(#panel-needs-input, #panel-uat) .w-order button:focus-visible {
+  outline-offset: -4px;
+}
+:is(#panel-needs-input, #panel-uat) .w-box {
+  container: wlist / inline-size;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+:is(#panel-needs-input, #panel-uat) .w-box.hot {
+  border-left: 4px solid var(--status-needs-input);
+}
+:is(#panel-needs-input, #panel-uat) .w-ni,
+:is(#panel-needs-input, #panel-uat) .w-flat {
+  --cols: 132px 64px minmax(0, 1fr) minmax(180px, 260px) 64px 212px;
+  --areas: 'id marks title sec age walk' '. . more more more more';
+}
+:is(#panel-needs-input, #panel-uat) .w-grp {
+  --cols: 150px 64px minmax(0, 1fr) 84px 212px;
+  --areas: 'id marks title age walk' '. . more more more';
+}
+:is(#panel-needs-input, #panel-uat) .w-colh {
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: 12px;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+:is(#panel-needs-input, #panel-uat) .w-colh .r {
+  text-align: right;
+}
+:is(#panel-needs-input, #panel-uat) .waitlist,
+:is(#panel-needs-input, #panel-uat) .w-glist {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  list-style: none;
+}
+:is(#panel-needs-input, #panel-uat) .waititem {
+  display: grid;
+  grid-template-columns: var(--cols);
+  grid-template-areas: var(--areas);
+  gap: 0 12px;
+  align-items: center;
+  min-height: 40px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  cursor: pointer;
+}
+:is(#panel-needs-input, #panel-uat) .waitlist > .waititem:first-child {
+  border-top: 0;
+}
+:is(#panel-needs-input, #panel-uat) .waititem:hover {
+  background: var(--hover);
+}
+:is(#panel-needs-input, #panel-uat) .waititem:hover .tid {
+  text-decoration: underline;
+}
+:is(#panel-needs-input, #panel-uat) .waititem[aria-current='true'] {
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:is(#panel-needs-input, #panel-uat) .waititem:focus-visible {
+  outline-offset: -2px;
+}
+:is(#panel-needs-input, #panel-uat) .tid {
+  grid-area: id;
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:is(#panel-needs-input, #panel-uat) .w-marks {
+  grid-area: marks;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+:is(#panel-needs-input, #panel-uat) .w-p1,
+:is(#panel-needs-input, #panel-uat) .w-bug,
+:is(#panel-needs-input, #panel-uat) .w-edited,
+:is(#panel-needs-input, #panel-uat) .w-nk {
+  display: inline-block;
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--fg);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+}
+:is(#panel-needs-input, #panel-uat) .w-bug {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+:is(#panel-needs-input, #panel-uat) .w-edited {
+  margin-left: 6px;
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 600;
+}
+:is(#panel-needs-input, #panel-uat) .w-nk {
+  margin-right: 6px;
+  border-color: var(--border);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+  text-transform: uppercase;
+}
+:is(#panel-needs-input, #panel-uat) .w-ttl {
+  grid-area: title;
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-tt {
+  min-width: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-ni .w-ttl {
+  font-weight: 600;
+}
+:is(#panel-needs-input, #panel-uat) .w-grp .w-tt,
+:is(#panel-needs-input, #panel-uat) .w-flat .w-tt {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:is(#panel-needs-input, #panel-uat) .w-sec {
+  grid-area: sec;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:is(#panel-needs-input, #panel-uat) .w-sec b {
+  color: var(--fg);
+  font-weight: 400;
+}
+:is(#panel-needs-input, #panel-uat) .w-age {
+  grid-area: age;
+  justify-self: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:is(#panel-needs-input, #panel-uat) .w-age-k {
+  display: none;
+  color: var(--muted);
+}
+:is(#panel-needs-input, #panel-uat) .w-age.loud time,
+:is(#panel-needs-input, #panel-uat) .w-age.loud .w-lt {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--status-needs-input) var(--tint), var(--surface));
+  color: var(--status-needs-input);
+  font-weight: 700;
+}
+:is(#panel-needs-input, #panel-uat) .w-walk {
+  grid-area: walk;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+:is(#panel-needs-input, #panel-uat) .w-more {
+  grid-area: more;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+:is(#panel-needs-input, #panel-uat) .w-more:empty {
+  display: none;
+}
+:is(#panel-needs-input, #panel-uat) .w-note {
+  margin: 1px 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+:is(#panel-needs-input, #panel-uat) button.verb.w-wb {
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 11px 0 8px;
+  opacity: 1;
+}
+:is(#panel-needs-input, #panel-uat) .w-wb .vb-glyph {
+  width: 16px;
+  height: 16px;
+}
+:is(#panel-needs-input, #panel-uat) .w-wb.st-uat .vb-glyph {
+  color: var(--status-uat);
+}
+:is(#panel-needs-input, #panel-uat) .w-wb.st-uat:hover {
+  border-color: var(--status-uat);
+}
+:is(#panel-needs-input, #panel-uat) .w-wb.w-small {
+  font-weight: 500;
+}
+:is(#panel-needs-input, #panel-uat) .w-wb.fill:hover {
+  border-color: var(--fg);
+}
+:is(#panel-needs-input, #panel-uat) button.verb.w-wb[aria-disabled='true'] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--muted);
+}
+:is(#panel-needs-input, #panel-uat) button.verb.w-wb[aria-disabled='true'] .vb-glyph {
+  color: var(--muted);
+  opacity: 0.5;
+}
+:is(#panel-needs-input, #panel-uat) button.verb.w-wb.w-open {
+  border-color: var(--ok);
+  background: var(--surface);
+  color: var(--ok);
+}
+:is(#panel-needs-input, #panel-uat) button.verb.w-wb.w-open .vb-glyph {
+  color: var(--ok);
+  opacity: 1;
+}
+:is(#panel-needs-input, #panel-uat) button.verb.w-wb.w-open[aria-disabled='true'] {
+  border-color: var(--ok-line);
+  color: var(--ok);
+  cursor: default;
+}
+:is(#panel-needs-input, #panel-uat) .w-offer {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--status-needs-input) var(--tint), var(--surface));
+  color: var(--fg);
+}
+:is(#panel-needs-input, #panel-uat) .w-offer > .ic {
+  color: var(--status-needs-input);
+}
+:is(#panel-needs-input, #panel-uat) .w-offer > .w-walk {
+  grid-area: auto;
+}
+:is(#panel-needs-input, #panel-uat) .w-offer > .cmds {
+  grid-column: 2 / -1;
+}
+:is(#panel-needs-input, #panel-uat) .ug + .ug {
+  border-top: 1px solid var(--border);
+}
+:is(#panel-needs-input, #panel-uat) .ug-head {
+  display: grid;
+  grid-template-columns: var(--cols);
+  grid-template-areas: 'tog tog main old walk' '. . lines lines lines';
+  column-gap: 12px;
+  align-items: center;
+  min-height: 42px;
+  padding: 4px 12px;
+  background: var(--head-bg);
+  cursor: pointer;
+}
+:is(#panel-needs-input, #panel-uat) .ug.open .ug-head {
+  border-bottom: 1px solid var(--line);
+}
+:is(#panel-needs-input, #panel-uat) .ug-tog {
+  grid-area: tog;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font: 600 13px/1.2 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+:is(#panel-needs-input, #panel-uat) .ug-tog:hover {
+  background: var(--hover);
+}
+:is(#panel-needs-input, #panel-uat) .ug-tog .ic {
+  transition: transform 0.15s;
+}
+:is(#panel-needs-input, #panel-uat) .ug-tog[aria-expanded='false'] .ic {
+  transform: rotate(-90deg);
+}
+:is(#panel-needs-input, #panel-uat) .ug-main {
+  grid-area: main;
+  display: flex;
+  align-items: baseline;
+  gap: 2px 14px;
+  min-width: 0;
+}
+:is(#panel-needs-input, #panel-uat) .ug-t {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:is(#panel-needs-input, #panel-uat) .ug-none .ug-t {
+  color: var(--muted);
+}
+:is(#panel-needs-input, #panel-uat) .ug-f {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+:is(#panel-needs-input, #panel-uat) .ug-f > span + span::before {
+  content: '·';
+  margin: 0 6px;
+}
+:is(#panel-needs-input, #panel-uat) .ug-f .ug-done {
+  color: var(--ok);
+  font-weight: 600;
+}
+:is(#panel-needs-input, #panel-uat) .ug-f .ug-done .ic {
+  margin-right: 2px;
+  vertical-align: -2px;
+}
+:is(#panel-needs-input, #panel-uat) .ug-f > .fo {
+  display: none;
+}
+:is(#panel-needs-input, #panel-uat) .ug-f > .fo + span::before {
+  content: none;
+}
+:is(#panel-needs-input, #panel-uat) .ug-old {
+  grid-area: old;
+  justify-self: end;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+:is(#panel-needs-input, #panel-uat) .ug-head > .w-walk {
+  grid-area: walk;
+}
+:is(#panel-needs-input, #panel-uat) .ug-head > .cmds {
+  grid-area: lines;
+  margin: 2px 0;
+}
+:is(#panel-needs-input, #panel-uat) .ug .waitlist .tid {
+  padding-left: 18px;
+}
+:is(#panel-needs-input, #panel-uat) .w-morerow {
+  padding: 6px 12px 8px 34px;
+  border-top: 1px solid var(--line);
+}
+:is(#panel-needs-input, #panel-uat) .w-key {
+  margin-top: 8px;
+}
+:is(#panel-needs-input, #panel-uat) .w-key .w-age {
+  justify-self: auto;
+}
+:is(#panel-needs-input, #panel-uat) .w-empty {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+}
+@container wlist (max-width: 959px) {
+  :is(#panel-needs-input, #panel-uat) .w-ni .waititem,
+  :is(#panel-needs-input, #panel-uat) .w-flat .waititem,
+  :is(#panel-needs-input, #panel-uat) .w-ni .w-colh,
+  :is(#panel-needs-input, #panel-uat) .w-flat .w-colh {
+    --cols: 130px 62px minmax(0, 1fr) 64px auto;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .waititem,
+  :is(#panel-needs-input, #panel-uat) .w-grp .w-colh,
+  :is(#panel-needs-input, #panel-uat) .w-grp .ug-head {
+    --cols: 160px 62px minmax(0, 1fr) 64px auto;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-ni .waititem,
+  :is(#panel-needs-input, #panel-uat) .w-flat .waititem {
+    grid-template-areas: 'id marks title age walk' '. . sec . .' '. . more more more';
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .waititem {
+    grid-template-areas: 'id marks title age walk' '. . more more more';
+  }
+  :is(#panel-needs-input, #panel-uat) .w-colh .c-sec,
+  :is(#panel-needs-input, #panel-uat) .w-colh .c-walk {
+    display: none;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-sec {
+    font-size: 12px;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .ug-head {
+    grid-template-areas: 'tog main main old walk' '. lines lines lines lines';
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .ug-main {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .ug-f {
+    white-space: normal;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-none .ug-t {
+    white-space: normal;
+  }
+}
+@container wlist (max-width: 599px) {
+  :is(#panel-needs-input, #panel-uat) .w-colh {
+    display: none;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-box .waititem {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 8px 12px 9px;
+  }
+  :is(#panel-needs-input, #panel-uat) .waititem .tid {
+    order: 1;
+  }
+  :is(#panel-needs-input, #panel-uat) .waititem .w-marks {
+    order: 2;
+  }
+  :is(#panel-needs-input, #panel-uat) .waititem .w-walk {
+    order: 3;
+    margin-left: auto;
+  }
+  :is(#panel-needs-input, #panel-uat) .waititem .w-ttl {
+    order: 4;
+    flex: 1 1 100%;
+  }
+  :is(#panel-needs-input, #panel-uat) .waititem .w-sec {
+    order: 5;
+    flex: 1 1 0;
+  }
+  :is(#panel-needs-input, #panel-uat) .waititem .w-age {
+    order: 6;
+    margin-left: auto;
+    font-size: 12px;
+  }
+  :is(#panel-needs-input, #panel-uat) .waititem .w-more {
+    order: 7;
+    flex: 1 1 100%;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-age-k {
+    display: inline;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug .waitlist .tid {
+    padding-left: 0;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .w-tt,
+  :is(#panel-needs-input, #panel-uat) .w-flat .w-tt {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .waititem .w-age {
+    margin-left: 0;
+  }
+  :is(#panel-needs-input, #panel-uat) button.verb.w-wb,
+  :is(#panel-needs-input, #panel-uat) .ug-tog {
+    min-height: 32px;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .ug-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    padding: 6px 12px 8px;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-head .ug-tog {
+    order: 1;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-head > .w-walk {
+    order: 2;
+    margin-left: auto;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-grp .ug-main {
+    display: contents;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-head .ug-t {
+    order: 3;
+    flex: 1 1 100%;
+    padding-left: 24px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-head .ug-f {
+    order: 4;
+    flex: 1 1 100%;
+    padding-left: 24px;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-head > .cmds {
+    order: 5;
+    flex: 1 1 100%;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-head .ug-old {
+    display: none;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-f > .fo {
+    display: inline;
+  }
+  :is(#panel-needs-input, #panel-uat) .ug-f > .fo + span::before {
+    content: '·';
+  }
+  :is(#panel-needs-input, #panel-uat) .w-morerow {
+    padding-left: 12px;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-offer {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  :is(#panel-needs-input, #panel-uat) .w-offer > .w-walk {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+@media (pointer: coarse), (max-width: 720px) {
+  :is(#panel-needs-input, #panel-uat) button.verb.w-wb,
+  :is(#panel-needs-input, #panel-uat) .ug-tog,
+  :is(#panel-needs-input, #panel-uat) .w-head .ah-facts .btn.lk,
+  :is(#panel-needs-input, #panel-uat) .w-since .btn.lk {
+    min-height: 32px;
+  }
+}
+@container wtab (max-width: 688px) {
+  :is(#panel-needs-input, #panel-uat) .w-ro {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-list .w-hs > .ah .ah-tools {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-order {
+    display: flex;
+    flex: 1 1 100%;
+  }
+  :is(#panel-needs-input, #panel-uat) .w-order button {
+    flex: 1 1 0;
+    padding: 0 6px;
+  }
+  :is(#panel-needs-input, #panel-uat) button.verb.w-wb,
+  :is(#panel-needs-input, #panel-uat) .ug-tog,
+  :is(#panel-needs-input, #panel-uat) .w-head .ah-facts .btn.lk,
+  :is(#panel-needs-input, #panel-uat) .w-since .btn.lk {
+    min-height: 32px;
+  }
+}
+
+:is(#panel-needs-input, #panel-uat) .w-more:not(:has(.w-note, .cmdl)) {
+  display: none;
+}
+:is(#panel-needs-input, #panel-uat) .w-offer > .cmds .cmdl[data-verb="section-uat"],
+:is(#panel-needs-input, #panel-uat) .ug-head > .cmds .cmdl[data-verb="section-needs-input"] {
+  display: none;
+}
+:is(#panel-needs-input, #panel-uat) .waititem .cmds .cmdl[data-verb]:not([data-verb$="needs-input"]):not([data-verb$="uat"]) {
+  display: none;
+}

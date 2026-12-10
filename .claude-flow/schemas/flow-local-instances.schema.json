@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The slot registry",
+  "description": "flow-local-instances.json in the common git dir: the port slot of each worktree's sandbox, keyed by its git dir (a reservation's key ends in #move while a slot moves), written only under the registry lock (lib/slots.mjs).",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["slot", "project", "root", "gitDir"],
+    "properties": {
+      "slot": { "type": "integer", "minimum": 1, "description": "the port slot" },
+      "project": { "type": "string", "minLength": 1, "description": "the sandbox's project name" },
+      "root": { "type": "string", "minLength": 1, "description": "the worktree" },
+      "gitDir": { "type": "string", "minLength": 1, "description": "the worktree's git dir" },
+      "token": { "type": "string", "minLength": 1, "description": "set while the slot is only reserved" }
+    }
+  }
+}

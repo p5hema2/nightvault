@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The master run's lock",
+  "description": "flow-master-run.lock.json in the common git dir while a master run runs: one run at a time per clone, the file made by a hard link (lanes/master-run.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pid", "at", "log"],
+  "properties": {
+    "pid": { "type": "integer", "minimum": 1, "description": "the run's process" },
+    "at": { "type": "string", "minLength": 1, "description": "when it took the lock, in ISO form" },
+    "log": { "type": "string", "minLength": 1, "description": "the run's log" }
+  }
+}
