@@ -4,6 +4,9 @@
     "nightvault": {
       "items": [
         {
+          "block": "CI"
+        },
+        {
           "block": "Import"
         }
       ]
