@@ -442,31 +442,19 @@ async function planWith(
   };
 
   /**
-   * Which group each companion travels with, by lower-cased path. One file travels once, and with
-   * the RIGHT file: two groups can own one stem — a photo and a voice memo of one stem bound for
-   * DCIM and Audio, or a take's track stem that is also a photo's whole stem. A sidecar named after
-   * a member's whole name (`IMG_1.JPG.xmp`) goes with that member's group; otherwise a group that
-   * is not all audio wins, since a photo's XMP and THM are what a stem companion usually is; then
-   * the first group in the allocation order.
+   * The groups that own each stem of a folder. Two groups can own one stem — a photo and a voice
+   * memo of one stem bound for DCIM and Audio, or a take's track stem that is also a photo's whole
+   * stem — and a companion of that stem must travel ONCE, with the right file (`companionOwner`).
+   * An index rather than a pass over every group's companions, which cost a re-run over a named
+   * JPEG+RAW folder minutes: only a stem with rivals is ever settled.
    */
-  const ownerOf = new Map<string, string>();
-  {
-    const rank = (group: Group, name: string): number => {
-      const lower = name.toLowerCase().replace(/^\._/, '');
-      if (group.members.some((m) => lower.startsWith(m.source.name.toLowerCase() + '.'))) return 0;
-      return group.members.every((m) => isAudioFile(m.source.name)) ? 2 : 1;
-    };
-    const best = new Map<string, { key: string; rank: number }>();
-    for (const key of [...groups.keys()].sort()) {
-      const group = groups.get(key)!;
-      for (const found of companionsOf(group, listing, sourcePaths, stemsByFolder)) {
-        const path = found.path.toLowerCase();
-        const r = rank(group, found.name);
-        const held = best.get(path);
-        if (!held || r < held.rank) best.set(path, { key, rank: r });
-      }
+  const stemOwners = new Map<string, Group[]>();
+  for (const key of [...groups.keys()].sort()) {
+    const group = groups.get(key)!;
+    for (const { stem } of group.stems) {
+      const at = `${group.srcFolder}\u0000${stem.toLowerCase()}`;
+      stemOwners.set(at, [...(stemOwners.get(at) ?? []), group]);
     }
-    for (const [path, { key }] of best) ownerOf.set(path, key);
   }
 
   // --- 3. Allocate, group by group ------------------------------------------
@@ -578,7 +566,8 @@ async function planWith(
     if (!companions || !groupRenames) continue;
 
     for (const found of companionsOf(group, listing, sourcePaths, stemsByFolder)) {
-      if (ownerOf.get(found.path.toLowerCase()) !== group.key) continue;
+      const rivals = stemOwners.get(`${group.srcFolder}\u0000${found.stem.toLowerCase()}`) ?? [];
+      if (rivals.length > 1 && companionOwner(rivals, found.name) !== group) continue;
       const entry = allocate(
         { path: found.path, folder: group.srcFolder, name: found.name, tags: {} },
         found.prefix + stemName + found.label + targetExtension(found.tail),
@@ -706,6 +695,8 @@ function allocate(
 interface Companion {
   path: string;
   name: string;
+  /** The stem of the group it matched: the group's own, or one of its tracks'. */
+  stem: string;
   /** `'._'` for an AppleDouble twin, empty otherwise. Re-attached verbatim. */
   prefix: string;
   /**
@@ -732,6 +723,20 @@ interface Companion {
  * own right and has its own entry. And a candidate is only offered to the group
  * with the LONGEST matching stem, so a sidecar cannot follow the wrong photo.
  */
+/**
+ * Which of several groups owning one stem a companion travels with: the group of the member whose
+ * whole name it carries (`IMG_1.JPG.xmp`); otherwise a group that is not all audio, since a photo's
+ * XMP and THM are what a stem companion usually is; then the first, in allocation order.
+ */
+function companionOwner(rivals: readonly Group[], name: string): Group {
+  const lower = name.toLowerCase().replace(/^\._/, '');
+  const rank = (group: Group): number => {
+    if (group.members.some((m) => lower.startsWith(m.source.name.toLowerCase() + '.'))) return 0;
+    return group.members.every((m) => isAudioFile(m.source.name)) ? 2 : 1;
+  };
+  return rivals.reduce((best, g) => (rank(g) < rank(best) ? g : best));
+}
+
 function companionsOf(
   group: Group,
   listing: ReadonlyMap<string, ReadonlyMap<string, string>>,
@@ -763,7 +768,15 @@ function companionsOf(
         ? 'stem'
         : 'sidecar';
 
-    found.push({ path, name, prefix: apple ? '._' : '', tail, label: mine.label, kind });
+    found.push({
+      path,
+      name,
+      stem: mine.stem,
+      prefix: apple ? '._' : '',
+      tail,
+      label: mine.label,
+      kind,
+    });
   }
 
   // Sorted by name so the plan is a pure function of its inputs — a directory

@@ -353,10 +353,12 @@ database. A `Private` folder anywhere else is an ordinary folder.
   along (on a collision the whole take shares one suffix, after the take stem).
 - **A group's TARGET folder is part of its key**, so a photo and a voice memo of one stem
   (`IMG_1.JPG`, `IMG_1.WAV`) go to `DCIM` and `Audio` each. Two groups can then own one stem, so
-  each companion is given to ONE group first (`ownerOf`): the group of the member whose whole name
-  it carries (`IMG_1.JPG.xmp`), else one that is not all audio, else the first. Without that a
-  companion was planned twice — `assertNoOverlap` checks targets, not sources, and passes it — or
-  the photo's XMP followed the memo into `Audio`.
+  a companion of a stem with rivals goes with ONE (`companionOwner`): the group of the member whose
+  whole name it carries (`IMG_1.JPG.xmp`), else one that is not all audio, else the first. Without
+  that a companion was planned twice — `assertNoOverlap` checks targets, not sources, and passes
+  it — or the photo's XMP followed the memo into `Audio`. Rivals are looked up in a stem index,
+  never by listing every group's companions up front: that turned a re-run over a named 2000-photo
+  JPEG+RAW folder from 16 ms into 412 s.
 - **The delete's `fromTheRead` accepts a non-media file of the audio owner's take stem** — wider
   than the planner, which forms a take only under the conditions above, but only a copy verified by
   MD5 is ever deleted. It refuses any companion that is card media itself, and the import's plan

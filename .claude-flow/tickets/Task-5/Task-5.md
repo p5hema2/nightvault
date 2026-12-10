@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:58+01:00'
-touched: '2026-12-10T16:23+01:00'
+touched: '2026-12-10T16:37+01:00'
 ---
 
 # Task-5 · Import the X8 recorder: WAV takes into Audio, named by the start of each take
@@ -174,13 +174,22 @@ the photos'.
     the source listings; test.
 - Checks green: format, lint, typecheck, test (image-utils 542), build.
 
+### 2026-12-10 — review round 3 of 5462295: security clean, 1 reviewer finding fixed
+
+- `security` on `7a50a88..5462295`: nothing new; the robustness note is closed.
+- `reviewer`: the three round-2 defects closed; `ownerOf` listed every group's companions before allocation, cubic in
+  the folder — a re-run over a named JPEG+RAW folder of 2000 took 412 s (16 ms on the base) → a stem-to-groups index,
+  ownership settled only for a stem with rivals, companions listed again only for a group that renames. Measured with
+  the reviewer's shape: 500 → 13 ms, 2000 → 37 ms.
+- Checks green: format, lint, typecheck, test, build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 122 | 252 | 0 | 330,231 | 30,054,913 | 109,962 | 0 | 0 | 0:15:48.194 | 0:19:00.934 | 2026-12-10 14:58:31 | 2026-12-10 15:23:15 |
-| a280f156951558b55 | reviewer | Review Task-5 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 43 | 88 | 175,159 | 0 | 5,246,115 | 46,902 | 0 | 0 | 0:07:15.264 | 0:07:32.933 | 2026-12-10 15:11:07 | 2026-12-10 15:22:14 |
-| a77142643f3ac5d9b | security | Security review Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 27 | 56 | 235,075 | 0 | 2,546,783 | 22,833 | 0 | 0 | 0:03:42.069 | 0:03:53.407 | 2026-12-10 15:11:15 | 2026-12-10 15:21:34 |
-| **Total** |  |  |  |  |  |  |  | 192 | 396 | 410,234 | 330,231 | 37,847,811 | 179,697 | 0 | 0 | 0:26:45.527 | 0:30:27.274 | 2026-12-10 14:58:31 | 2026-12-10 15:23:15 |
+| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 135 | 282 | 0 | 459,785 | 32,822,897 | 117,501 | 0 | 0 | 0:32:13.161 | 0:37:56.708 | 2026-12-10 14:58:31 | 2026-12-10 15:36:41 |
+| a280f156951558b55 | reviewer | Review Task-5 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 54 | 112 | 193,279 | 0 | 7,320,691 | 55,957 | 0 | 0 | 0:08:37.731 | 0:17:15.972 | 2026-12-10 15:11:07 | 2026-12-10 15:33:40 |
+| a77142643f3ac5d9b | security | Security review Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 66 | 241,672 | 0 | 3,075,615 | 25,020 | 0 | 0 | 0:04:02.895 | 0:04:16.132 | 2026-12-10 15:11:15 | 2026-12-10 15:24:27 |
+| **Total** |  |  |  |  |  |  |  | 220 | 460 | 434,951 | 459,785 | 43,219,203 | 198,478 | 0 | 0 | 0:44:53.787 | 0:59:28.812 | 2026-12-10 14:58:31 | 2026-12-10 15:36:41 |
