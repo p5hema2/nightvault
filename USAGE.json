@@ -1,0 +1,17 @@
+{
+  "$schema": "./schemas/usage.schema.json",
+  "usage": [
+    {
+      "host": "DESKTOP-BFCGO7I",
+      "account": "d89259d46c805f58",
+      "weekAt": 1797199200,
+      "point": {
+        "t": 1796908375,
+        "u": 2
+      },
+      "tickets": {},
+      "total": 640000000,
+      "totalAt": 0
+    }
+  ]
+}
