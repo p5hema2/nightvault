@@ -412,9 +412,9 @@ function nameKey(name: string): string {
 }
 
 /**
- * Whether two event names name one folder: equal once composed (NFC) and lower-cased, as NTFS,
- * exFAT and APFS compare names. exFAT on macOS hands out decomposed names, so a typed `Überschall`
- * and the one on disk can differ in their bytes and still be one folder.
+ * Whether two event names mean one event: equal once composed (NFC) and lower-cased. Not how any
+ * one file system compares — NTFS ignores case but keeps NFC and NFD apart, exFAT on macOS hands
+ * out decomposed names — so the caller takes the matched folder's own spelling for the path.
  */
 export function sameEventName(a: string, b: string): boolean {
   return a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();

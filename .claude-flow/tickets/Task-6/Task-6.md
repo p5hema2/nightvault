@@ -14,7 +14,7 @@ depends: [Task-5]
 touches: []
 created: '2026-12-10T14:10+01:00'
 statusdate: '2026-12-10T16:47+01:00'
-touched: '2026-12-10T16:57+01:00'
+touched: '2026-12-10T16:59+01:00'
 ---
 
 # Task-6 · One event from several cards: sessions of different devices that overlap in time go into the same event folder
@@ -109,13 +109,24 @@ photos and `Audio/` with the takes.
   02:45 (sessions are cut by start times, Task-5). The proposal is the same either way; the UAT names 02:45.
 - Full checks green again: image-utils 552, desktop 473, build (CSS 40.6 kB, no WASI).
 
+### 2026-12-10 — review round 2: one finding fixed, one not needed
+
+- `reviewer` 1, the hint "bestehender Ordner" could claim a folder the path did not name: a folder of the session's
+  date whose name matches (case and NFC aside) but that joins nothing by time was compared loosely and then written
+  under the typed bytes — on NTFS an NFC and an NFD name are two folders. The path now takes that folder's spelling
+  on disk too, and the hint compares exactly (test: a decomposed `Überschall` folder without capture-time names, typed
+  `überschall`, plans into the folder on disk). The `sameEventName` comment no longer claims to be how NTFS compares.
+- `reviewer` 2, a fragment starting inside a folded `ue` (`eberschall`) finds nothing: not needed — the field's hints
+  still match whole names and prefixes.
+- Full checks green: image-utils 552, desktop 474, build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 34af7066-e9fb-421d-8829-5929c9d76040 | main | Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 48 | 100 | 0 | 190,340 | 7,902,600 | 41,551 | 0 | 0 | 0:05:58.340 | 0:07:32.605 | 2026-12-10 15:47:28 | 2026-12-10 15:57:41 |
-| ada6e6f500cc2528d | reviewer | Review Task-6 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 7 | 14 | 85,974 | 0 | 402,251 | 17,352 | 0 | 0 | 0:02:49.532 | 0:02:51.188 | 2026-12-10 15:53:10 | 2026-12-10 15:55:42 |
+| 34af7066-e9fb-421d-8829-5929c9d76040 | main | Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 54 | 114 | 0 | 197,078 | 9,237,346 | 45,290 | 0 | 0 | 0:06:30.688 | 0:08:41.239 | 2026-12-10 15:47:28 | 2026-12-10 15:59:19 |
+| ada6e6f500cc2528d | reviewer | Review Task-6 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 22 | 107,497 | 0 | 686,621 | 23,032 | 0 | 0 | 0:03:45.612 | 0:03:47.870 | 2026-12-10 15:53:10 | 2026-12-10 15:58:48 |
 | a2b0be572ab24fa6d | security | Security review Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 7 | 14 | 69,566 | 0 | 367,082 | 6,016 | 0 | 0 | 0:00:59.612 | 0:01:01.302 | 2026-12-10 15:53:17 | 2026-12-10 15:54:08 |
-| **Total** |  |  |  |  |  |  |  | 62 | 128 | 155,540 | 190,340 | 8,671,933 | 64,919 | 0 | 0 | 0:09:47.484 | 0:11:25.095 | 2026-12-10 15:47:28 | 2026-12-10 15:57:41 |
+| **Total** |  |  |  |  |  |  |  | 71 | 150 | 177,063 | 197,078 | 10,291,049 | 74,338 | 0 | 0 | 0:11:15.912 | 0:13:30.411 | 2026-12-10 15:47:28 | 2026-12-10 15:59:19 |

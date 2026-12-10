@@ -330,18 +330,22 @@ export function ImportView({
   /**
    * The date of the earliest ticked session — sessions are in time order — unless the name joins
    * an existing event: then that folder, by its own date, which a set begun after midnight does
-   * not share, and its own spelling.
+   * not share, and its own spelling. A folder of the session's date and that name which joins
+   * nothing (no capture-time names, beyond the gap) is still taken under its spelling on disk:
+   * NTFS keeps an NFC and an NFD name apart, so the typed bytes would make a second folder.
    */
   const eventDate = joined?.date ?? tickedSessions[0]?.date ?? null;
-  const folderEvent = joined?.event ?? eventName;
+  const folderEvent =
+    joined?.event ??
+    events.find((e) => e.date === eventDate && sameEventName(e.event, eventName))?.event ??
+    eventName;
   const nameProblem = eventName === '' ? null : eventNameProblem(eventName);
   const eventFolder =
     eventDate && eventName !== '' && !nameProblem && root.trim() !== ''
       ? eventFolderPath(root.trim(), eventDate, folderEvent)
       : null;
   const isExistingEvent =
-    eventDate !== null &&
-    events.some((e) => e.date === eventDate && sameEventName(e.event, folderEvent));
+    eventDate !== null && events.some((e) => e.date === eventDate && e.event === folderEvent);
 
   useEffect(() => {
     setPlan(null);

@@ -253,6 +253,20 @@ describe('ImportView', () => {
     expect(view.queryByTestId('import-event-proposal')).toBeNull();
   });
 
+  it('takes a folder of that date and name under its spelling on disk', async () => {
+    // Decomposed, as a Mac writes it, and without capture-time names: it joins nothing by time.
+    events = [existing('2026-10-31 - U\u0308berschall', null, null)];
+    const view = await openAndRead();
+    fireEvent.click(view.getByTestId('import-session-1'));
+    await waitFor(() => expect(window.api.listEvents).toHaveBeenCalled());
+    fireEvent.change(view.getByTestId('import-event-name'), { target: { value: 'überschall' } });
+    await waitFor(() => view.getByTestId('import-target-existing'));
+    await waitFor(() => expect(planImport).toHaveBeenCalled());
+    expect(planImport.mock.calls.at(-1)![0].eventFolder).toBe(
+      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - U\u0308berschall',
+    );
+  });
+
   it('forgets the events of a root once another is typed', async () => {
     events = [existing('2026-11-13 - Test', 398 * H, 399 * H + 1800)];
     const view = await openAndRead();
