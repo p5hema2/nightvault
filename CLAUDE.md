@@ -216,8 +216,8 @@ for ever and read as unfinished work that is in fact finished. `FolderOwnCounts`
 `isVideoFile` / `isPlayableVideo`. Both pairs are clamped: a thumbnail outlives its image until the
 next vacuum, and 41/40 is a bug report.
 
-**The capture-time ladder is read with exifr for stills and exiftool ONLY for videos, and that is
-a 38x difference.** Measured on the user's 22 108-file archive:
+**The capture-time ladder is read with exifr for stills and exiftool ONLY for videos — and, in the
+import, for RAW and HEIC, which exifr's still path does not cover — and that is a 38x difference.** Measured on the user's 22 108-file archive:
 
 | reader | ms per file |
 |---|---|
@@ -1197,9 +1197,11 @@ exist because nothing else in CI packages anything — see the portable traps fo
   Don't bypass with `--no-verify`.
 - **TypeScript:** strict, plus `noUncheckedIndexedAccess` — hence the `!` assertions throughout the
   pixel-loop code. `no-explicit-any` is a warning; don't add new ones.
-- **Tests:** Vitest. Main-process tests run in the `node` environment, renderer tests in `jsdom`
-  (`environmentMatchGlobs` in `apps/desktop/vitest.config.ts`). Pure logic in `packages/image-utils`
-  is the easiest place to test — prefer putting testable logic there.
+- **Tests:** Vitest. `apps/desktop/vitest.config.ts` defaults to `jsdom` and still names `node` for
+  `src/main/**` through `environmentMatchGlobs` — but vitest 4 no longer reads that option, so every
+  desktop suite runs in `jsdom` unless it says `// @vitest-environment node` itself, as
+  `main/__tests__/import.test.ts` does. The other main suites pass in `jsdom` and were left so. Pure logic
+  in `packages/image-utils` is the easiest place to test — prefer putting testable logic there.
 
 ## `.planning/`
 

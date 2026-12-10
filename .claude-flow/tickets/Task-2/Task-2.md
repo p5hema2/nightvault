@@ -14,7 +14,7 @@ depends: [Task-1]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T14:44+01:00'
-touched: '2026-12-10T15:09+01:00'
+touched: '2026-12-10T15:12+01:00'
 ---
 
 # Task-2 · Import plan: read any card file by file, sort each file into DCIM, Audio or Video, and show its sessions with the target folder
@@ -175,13 +175,31 @@ skip `PRIVATE/` and the plan names only AVCHD, so such clips are not read. No su
 
 Gate commands green again: image-utils 500, desktop 438, mock-card 15 tests; lint with the 7 old warnings.
 
+### 2026-12-10 — review round 2 on 4cdf248: 2 defects and 2 document points fixed
+
+The reviewer confirmed round 1's fixes and that the rename path behaves as before, and found:
+
+1. With the RAW a member of its JPEG's stem group, an identical JPEG already in the target made the RAW
+   *already there* too, pointed at the JPEG, and left its XMP behind. `planWith` gained `perMemberDuplicates`,
+   on for the import only: a member is left alone only when its OWN name is held by the same content, the rest
+   of the group is planned under the shared base. The rename and the move keep their pair-stays-together rule.
+   This closes the plan side of the second rename-by-date gap for the import (a RAW beside a JPEG already
+   there); Task-3 keeps its copy-side test. The new test was red with the switch off, green with it on.
+2. ExifTool failing file by file (the too-long portable path) stores `{}` and was not counted: an empty read
+   now counts as unread, so the warning appears.
+3. CLAUDE.md said two things about the test environment: the Conventions line now says what is true (vitest 4
+   ignores `environmentMatchGlobs`; every desktop suite runs in jsdom unless it says otherwise).
+4. The exifr/exiftool trap's heading names the import's RAW and HEIC reads.
+
+Gate commands green: image-utils 501, desktop 438, mock-card 15 tests.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| ad8178b8-3e56-48a3-a608-f75a8a8f45b7 | main | Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 105 | 214 | 0 | 313,498 | 25,519,641 | 119,488 | 0 | 0 | 0:16:53.008 | 0:19:20.426 | 2026-12-10 13:44:32 | 2026-12-10 14:08:52 |
-| aadffb178e23e0a8d | reviewer | Review Task-2 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 26 | 52 | 155,095 | 0 | 2,764,628 | 34,444 | 0 | 0 | 0:05:34.727 | 0:05:41.655 | 2026-12-10 13:59:39 | 2026-12-10 14:04:56 |
+| ad8178b8-3e56-48a3-a608-f75a8a8f45b7 | main | Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 114 | 234 | 0 | 330,929 | 28,686,561 | 129,791 | 0 | 0 | 0:18:24.619 | 0:21:25.452 | 2026-12-10 13:44:32 | 2026-12-10 14:12:48 |
+| aadffb178e23e0a8d | reviewer | Review Task-2 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 33 | 68 | 185,731 | 0 | 3,985,085 | 43,145 | 0 | 0 | 0:06:59.444 | 0:07:08.122 | 2026-12-10 13:59:39 | 2026-12-10 14:10:58 |
 | a6cc082491b2ec7e1 | security | Security review Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 24 | 81,574 | 0 | 772,579 | 10,455 | 0 | 0 | 0:01:45.920 | 0:01:49.040 | 2026-12-10 13:59:47 | 2026-12-10 14:01:26 |
-| **Total** |  |  |  |  |  |  |  | 143 | 290 | 236,669 | 313,498 | 29,056,848 | 164,387 | 0 | 0 | 0:24:13.655 | 0:26:51.121 | 2026-12-10 13:44:32 | 2026-12-10 14:08:52 |
+| **Total** |  |  |  |  |  |  |  | 159 | 326 | 267,305 | 330,929 | 33,444,225 | 183,391 | 0 | 0 | 0:27:09.983 | 0:30:22.614 | 2026-12-10 13:44:32 | 2026-12-10 14:12:48 |

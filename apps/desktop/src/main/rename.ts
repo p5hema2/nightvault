@@ -292,8 +292,11 @@ export async function readCaptureTags(
       extraTags,
     );
     for (const filePath of others) {
+      // Empty is a failed read too: a read that succeeds always carries FileModifyDate, and
+      // `readTimestampTags` stores {} for a file whose read threw — which is how an exiftool
+      // broken by a too-long portable path fails, file by file, without ever latching.
       const tags = read.get(filePath);
-      if (tags) out.set(filePath, { ...tags });
+      if (tags && Object.keys(tags).length > 0) out.set(filePath, { ...tags });
       else unread.push(filePath);
     }
   }

@@ -309,6 +309,35 @@ describe('planImport', () => {
     ]);
   });
 
+  it('reports a RAW as new when only its JPEG is already there, and the other way round', async () => {
+    const pair = classifyCard([
+      record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/P1.RW2', at('2026:10:31 21:00:00')),
+    ]).files;
+    const jpg = `${dcim}/2026-10-31 21-00-00-000.jpg`;
+    const rw2 = `${dcim}/2026-10-31 21-00-00-000.rw2`;
+    const keys: Record<string, string> = {
+      '/c/DCIM/P1.JPG': 'aaaa1111',
+      [jpg]: 'aaaa1111',
+      '/c/DCIM/P1.RW2': 'bbbb2222',
+      [rw2]: 'bbbb2222',
+    };
+    const plan = (existing: string) =>
+      planImport(pair, event, {
+        listing: listingOf([...pair.map((f) => f.path), existing]),
+        contentKey: async (p) => keys[p] ?? 'ffff0000',
+      });
+
+    expect((await plan(jpg)).map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
+      ['P1.JPG', 'already-there', jpg],
+      ['P1.RW2', 'new', rw2],
+    ]);
+    expect((await plan(rw2)).map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
+      ['P1.JPG', 'new', jpg],
+      ['P1.RW2', 'already-there', rw2],
+    ]);
+  });
+
   it('plans only DCIM: audio and video-camera files are listed, not planned', async () => {
     const { files } = classifyCard([
       record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),

@@ -355,6 +355,7 @@ export async function planImport(
     planned.map((f) => ({ path: f.path, folder: f.folder, name: f.name, tags: f.tags })),
     (source) => destinationFolder(eventFolder, destinationOf.get(source.path)!),
     options,
+    true,
   );
   return plan.entries.map(importEntry);
 }
