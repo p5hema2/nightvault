@@ -1,0 +1,22 @@
+{
+  "name": "@photo-culler/mock-card",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Builds mock memory cards from the recorded real ones in fixtures/cards, for tests and acceptance.",
+  "scripts": {
+    "format": "prettier --write \"src/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\"",
+    "lint": "eslint src/",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@photo-culler/tsconfig": "workspace:*",
+    "@types/node": "^22.20.1",
+    "exifr": "^7.1.3",
+    "exiftool-vendored": "^37.2.0",
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.0"
+  }
+}

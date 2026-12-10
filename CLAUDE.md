@@ -38,9 +38,10 @@ Run from the repo root unless noted.
 | `pnpm dev` | Launches the Electron window with HMR |
 | `pnpm build` | Builds the app (only `apps/desktop` has a real build) |
 | `pnpm lint` | ESLint across all packages |
-| `pnpm test` | Vitest in `apps/desktop` + `packages/image-utils` |
+| `pnpm test` | Vitest in `apps/desktop`, `packages/image-utils` and `packages/mock-card` |
 | `pnpm format` / `pnpm format:check` | Prettier |
 | `pnpm typecheck` | `tsc` across all packages — real since 1.5.3, and it can fail |
+| `pnpm mock-card <card> <dir>` | Writes a mock of a recorded camera card for tests and acceptance — `fixtures/cards/README.md` |
 
 Packaging (from `apps/desktop`): `pnpm build && pnpm package:win` (or `package:mac`, or `package`
 for the current platform). Each of those vendors the target's native binaries first — see the
@@ -55,7 +56,8 @@ Two guard scripts, both also wired into `ci.yml` because nothing else there pack
 | `pnpm validate:builder` | Validates `electron-builder.yml` against electron-builder's own `scheme.json` |
 | `pnpm verify:path-order` | Asserts on the BUILT bundle that the userData redirect precedes electron-store; run after `pnpm build` |
 
-Toolchain: pnpm 10.32.1 (`packageManager` field), Node >= 20.19.0 locally, Node 22 in CI.
+Toolchain: pnpm 10.32.1 (`packageManager` field), Node >= 20.19.0 locally, Node 22 in CI; `pnpm mock-card`
+alone needs Node >= 22.18, for type stripping (older fails with `ERR_UNKNOWN_FILE_EXTENSION`).
 
 ## Architecture
 
@@ -73,7 +75,9 @@ renderer/      React. usePhotoStore.ts is the state brain (~1000 lines).
 
 Shared packages: `@photo-culler/types` (IPC contract + domain types), `@photo-culler/image-utils`
 (scanner, metadata, rating, orientation, grouping, sorting), `@photo-culler/tsconfig` (shared TS
-configs), `@photo-culler/ui` (empty placeholder).
+configs), `@photo-culler/ui` (empty placeholder). `@photo-culler/mock-card` is tooling, not part of the
+app: it builds mock cards from `fixtures/cards/`, and Node runs its TypeScript directly (type stripping,
+Node >= 22.18), so its relative imports name their `.ts` files and nothing aliases it.
 
 ## Traps
 
