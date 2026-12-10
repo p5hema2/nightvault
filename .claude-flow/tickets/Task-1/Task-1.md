@@ -11,10 +11,10 @@ released_in:
 effort: S
 estimate: 4000000
 depends: []
-touches: [fixtures/cards, packages/image-utils/src/__tests__]
+touches: [fixtures/cards, packages/mock-card, package.json]
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T14:21+01:00'
-touched: '2026-12-10T14:21+01:00'
+touched: '2026-12-10T14:32+01:00'
 ---
 
 # Task-1 · Mock cards built from the recorded Lumix and X8 cards, for tests and for acceptance
@@ -78,8 +78,48 @@ and `… -TimeReference -Originator /tmp/mock-x8/SOUND/261114_0050_MIX.wav`.
 
 ## Work log
 
+### 2026-12-10 — analysed: a package of its own, every file built by hand, no new dependency
+
+- The builder is the new workspace package `packages/mock-card` ("the script's own package" of the criteria), not
+  `image-utils`: Node 22.23 runs its TypeScript directly (type stripping), so `pnpm mock-card` needs no build step,
+  and its relative imports name their `.ts` files, which `image-utils`' extension-less imports do not. Root script:
+  `"mock-card": "node packages/mock-card/src/cli.ts"`. No area agent exists (`agents.mjs`): the session built it.
+- Files are written byte by byte, not with ExifTool writes: no tool at build time, and the 7515-file Lumix mock takes
+  2 s (658 MB) instead of minutes. ExifTool's own readers (exiftool-vendored.pl 13.59, `RIFF.pm`, `QuickTime.pm`,
+  `Panasonic.pm`) decided each layout:
+  - JPEG: `ImageSize` is the frame header's, so the JPEG is a real 6000×4000 grey image; one-bit Huffman codes keep it
+    at ~94 kB. sharp/libjpeg-turbo decodes it to 72 000 000 bytes of 128.
+  - MP4: the EXIF (`SubSecDateTimeOriginal` local, `Make`, `Model`) sits in `udta/PANA` at 0x10, where
+    `Panasonic::PANA` finds `FFD8 FFE1 … Exif`; padded to 0x640 because the table's `ThumbnailTest` warns on a
+    shorter atom. No frames: there is no encoder (no ffmpeg, CLAUDE.md), so the MP4 does not play.
+  - WAV: ExifTool's `Duration` is the `data` chunk's DECLARED length ÷ bytes per second (`RIFF.pm` `Duration2`,
+    `RIFFDataLen`); the chunk declares the recorded length and holds 0.1 s. Task-5 computes the start date as
+    `DateTimeOriginal − Duration`, and takes 0053 and 0064 began the day before they ended, so a short duration
+    would date them wrongly.
+  - Every file carries a note with its path (JPEG comment, MP4 `free`, WAV `JUNK`, filler line): the two tracks of an
+    X8 take have identical tags, and identical bytes would read as duplicates to a hash.
+- Sessions: media sorted by the capture-time ladder (zone dropped), a gap of more than 90 min starts the next. The
+  Lumix gives 5, 536, 210, 34, 2915, 30, 26, 250, 2590, 786 — Task-2's counts —, the X8 14 and 12. `--limit` counts
+  media; the X8's `.bin` follows its take by stem; `PRIVATE/`, `.Trashes/`, `dr-1.sys` are always written.
+- Safety: the target must be absent or empty, every file is opened `wx`; a relative `<dir>` resolves against
+  `INIT_CWD`, where the command was typed, not the repository root pnpm runs it in.
+- `exiftool-vendored` and `exifr` are devDependencies of the new package, at the versions the lockfile already holds
+  (only an `importers` entry was added): not a new dependency of the app.
+
+### 2026-12-10 — built and tested: 14 tests green
+
+`packages/mock-card/src/__tests__/write.test.ts` builds Lumix sessions 1 and 6 (35 media incl. one MP4, 133
+non-media), the whole X8 card and a mixed card in a temp folder, and reads every recorded tag back equal with
+ExifTool (`useMWG: false`, as the recording was read; numbers with `#`), the JPEGs also with exifr; every mtime equals
+the recorded one. `card.test.ts` checks the session counts, the selection and the mixed card. Lint, typecheck green.
+Documents: `fixtures/cards/README.md` ("Building a mock card"), `CLAUDE.md` (Commands, shared packages),
+`.claude-flow/rules/project/TESTING.md`.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 663ea29d-407f-4109-b0ac-30a532ee8e2a | main | Task-1 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 49 | 98 | 0 | 219,716 | 8,031,085 | 69,464 | 0 | 0 | 0:10:16.367 | 0:10:57.225 | 2026-12-10 13:21:56 | 2026-12-10 13:32:43 |
+| **Total** |  |  |  |  |  |  |  | 49 | 98 | 0 | 219,716 | 8,031,085 | 69,464 | 0 | 0 | 0:10:16.367 | 0:10:57.225 | 2026-12-10 13:21:56 | 2026-12-10 13:32:43 |

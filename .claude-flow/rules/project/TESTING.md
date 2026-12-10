@@ -15,6 +15,7 @@ All from the repository root.
 | `pnpm lint` | ESLint across all packages |
 | `pnpm format:check` / `pnpm format` | Prettier check / write (Markdown is ignored) |
 | `pnpm build` | electron-vite build of `apps/desktop` |
+| `pnpm mock-card <card> <dir>` | writes a mock of a recorded card (`fixtures/cards/README.md`); what import tests and acceptances run on |
 | `pnpm dev` | the Electron window with HMR, for looking at a change by hand |
 | `pnpm --filter @photo-culler/desktop validate:builder` | validates `electron-builder.yml`; CI only |
 | `pnpm --filter @photo-culler/desktop verify:path-order` | asserts on the built bundle that the userData redirect precedes electron-store; after `pnpm build`, CI only |

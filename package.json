@@ -14,7 +14,8 @@
     "format:check": "turbo run format:check",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "prepare": "husky"
+    "prepare": "husky",
+    "mock-card": "node packages/mock-card/src/cli.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

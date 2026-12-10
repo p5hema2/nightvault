@@ -24,6 +24,38 @@ A mock card keeps every path, folder, timestamp, mtime and tag, and shrinks the 
 the same tags, a short WAV with the same `bext` chunk. A test that needs the real sizes (free space, progress) reads
 `size` from here.
 
+## Building a mock card
+
+```sh
+pnpm mock-card <lumix-s5d|tascam-x8> <dir> [--sessions n,…] [--limit n] [--mixed]
+```
+
+Writes every folder of `dirs` and every chosen file of `files` into `<dir>`, which must be absent or empty (a
+mock never writes over anything), each file with its recorded `mtime` as local time. The builder is
+`packages/mock-card`; its test builds a small mock of each card and reads every tag back equal to the
+recorded row, with ExifTool and, for the JPEGs, exifr.
+
+- `--sessions 1,4`: only these sessions — a gap of more than 90 minutes between two captures starts the next,
+  numbered from 1 in time order (the Lumix has ten, the X8 two).
+- `--limit n`: at most `n` media files per session, the earliest first.
+- `--mixed`: the X8's `SOUND/` and the Lumix's `DCIM/` on one card, whichever card is named; sessions are then
+  cut over both, so the Lumix's 2026-11-14 and 2026-11-29 sessions take in the X8's sets.
+- Sessions and the limit choose among the media. A file that belongs to a take (the X8's `.bin`) goes with it;
+  every other non-media file (`PRIVATE/`, `.Trashes/`, `dr-1.sys`) is always written, as part of the card.
+
+What a mock file holds, and why:
+
+| Kind | Content | Size |
+| --- | --- | --- |
+| JPEG | a mid-grey baseline JPEG at the recorded pixel size (ExifTool's `ImageSize` is the frame's), EXIF with `Make`, `Model`, the dates, `SubSecTime*`, `OffsetTime*` | ~94 kB at 6000×4000 |
+| MP4 | `mvhd`/`tkhd`/`mdhd` with `Duration`, `ImageSize`, `MediaCreateDate` (UTC), the frame rate, and the EXIF block in Panasonic's `udta/PANA` atom; **no frames** — there is no encoder here, so it does not play | 2 kB |
+| WAV | `fmt `, the `bext` chunk, a tenth of a second of silence; the `data` chunk **declares** the recorded length, because ExifTool's `Duration` is that length ÷ bytes per second and the X8's start date needs it | 30 kB |
+| anything else | one line of filler | bytes |
+
+Every file also carries a note with its card and path (a JPEG comment, an MP4 `free` box, a WAV `JUNK` chunk,
+the filler line), so no two mock files have the same bytes — the two tracks of one X8 take have identical tags.
+The full Lumix mock is ~660 MB and takes seconds.
+
 ## What the cards show
 
 ### Lumix DC-S5D
