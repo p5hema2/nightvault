@@ -3,7 +3,7 @@ id: Task-3
 title: 'Import run: copy a camera card into its event folder with full MD5 verification and open it in the culler'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 8000000
 depends: [Task-2]
 touches: []
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T15:18+01:00'
-touched: '2026-12-10T15:34+01:00'
+statusdate: '2026-12-10T15:35+01:00'
+touched: '2026-12-10T15:35+01:00'
 ---
 
 # Task-3 · Import run: copy a camera card into its event folder with full MD5 verification and open it in the culler
@@ -62,14 +62,25 @@ culler's thumbnail and results files are created by the culling view afterwards,
 
 ## UAT
 
-**What to do:** `pnpm mock-card lumix-s5d /tmp/mock-lumix --sessions 1,4`; set the import root to `/tmp/zu-bearbeiten`;
-*Import* → `/tmp/mock-lumix` → tick both sessions → event `Test` → *Check* → *Copy*; then run the same import again.
+**What to do:** `pnpm mock-card lumix-s5d /tmp/mock-lumix --sessions 1,4`; `pnpm dev`; *Import* → *Ordner wählen…*
+→ `/tmp/mock-lumix` → tick both sessions → event `Test` → *Zielwurzel* `/tmp/zu-bearbeiten` → *Prüfen* →
+*Kopieren*. Then *Import* again (the card is still read, the sessions still ticked) → *Prüfen* → *Kopieren*. Once
+more with a check that must fail: *Zielwurzel* `/tmp/mock-lumix` → *Prüfen*.
 
-**What is correct:** `/tmp/zu-bearbeiten/2026-09-27 - Test/DCIM/` holds 39 files named `2026-… HH-MM-SS-fff.jpg`/`.mp4`
-with the source mtimes; the culling view opens on it; the second run reports 0 copied, 39 already there.
+**What is correct:**
+- *Prüfen* lists every check with a tick: Eventname, Ziele im Event-Ordner, Quellen auf der Karte, Zielpfad
+  erreichbar, Ziel liegt nicht in der Quelle, Quelle liegt nicht im Ziel, keine Zähler-Namen im Ziel, Schreibprobe,
+  freier Platz, and "39 Dateien, … zu kopieren"; *Kopieren* is greyed out until then.
+- While copying, progress shows files and MB with the current file name, and *Schließen*/Escape do nothing.
+- After the first copy the culling view opens on `/tmp/zu-bearbeiten/2026-09-27 - Test`, whose `DCIM/` holds 39 files
+  named `2026-… HH-MM-SS-fff.jpg`/`.mp4`; `ls -l --time-style=full-iso` shows the same mtimes as the card's files.
+- The second run stays in the import view: plan all *schon da*, report "0 kopiert und geprüft · 39 schon da",
+  *Im Culler öffnen* opens the folder; `DCIM/` still holds 39 files.
+- With the root inside the card, *Prüfen* shows ✗ "Ziel liegt nicht in der Quelle" and *Kopieren* stays greyed out;
+  no `.photo-culler-probe-*` file appears on the card.
 
 **What would be wrong:** a file overwritten, a copy reported verified without reading it back, a duplicate on the
-second run.
+second run, *Kopieren* enabled after a failed check, anything written onto the card.
 
 ## Needs input
 
@@ -147,13 +158,18 @@ instead of being reported under the targets (reviewer); a rejected `executeImpor
 and the plan is read again (reviewer). Not added: a test for the re-plan on opening the view — the re-plan after a
 run covers the round-1 defect.
 
+### 2026-12-10 — round 3 clean; UAT written, flipped to uat
+
+Reviewer and security both report no new defect on 1148f57 (three rounds). The UAT walks the acceptance's card in
+the running app; the copy, the verification and the second run are also proven by `import-run.test.ts`.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 066968a6-054a-43ae-a2b6-3bd06129892b | main | Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 69 | 144 | 0 | 238,111 | 13,813,531 | 69,477 | 0 | 0 | 0:09:46.938 | 0:12:00.265 | 2026-12-10 14:18:24 | 2026-12-10 14:34:18 |
-| ace6be595f114f7d8 | reviewer | Review Task-3 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 64 | 139,697 | 0 | 2,876,513 | 31,930 | 0 | 0 | 0:05:16.023 | 0:05:28.820 | 2026-12-10 14:26:40 | 2026-12-10 14:33:51 |
-| a93dd1d52802f2d53 | security | Security review Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 26 | 92,010 | 0 | 822,851 | 15,033 | 0 | 0 | 0:02:27.296 | 0:02:30.140 | 2026-12-10 14:26:46 | 2026-12-10 14:33:41 |
-| **Total** |  |  |  |  |  |  |  | 112 | 234 | 231,707 | 238,111 | 17,512,895 | 116,440 | 0 | 0 | 0:17:30.257 | 0:19:59.225 | 2026-12-10 14:18:24 | 2026-12-10 14:34:18 |
+| 066968a6-054a-43ae-a2b6-3bd06129892b | main | Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 76 | 162 | 0 | 245,629 | 15,712,725 | 71,053 | 0 | 0 | 0:10:04.326 | 0:12:21.769 | 2026-12-10 14:18:24 | 2026-12-10 14:35:13 |
+| ace6be595f114f7d8 | reviewer | Review Task-3 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 72 | 144,376 | 0 | 3,301,535 | 33,104 | 0 | 0 | 0:05:27.483 | 0:05:43.865 | 2026-12-10 14:26:40 | 2026-12-10 14:35:03 |
+| a93dd1d52802f2d53 | security | Security review Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 34 | 96,398 | 0 | 1,111,068 | 16,154 | 0 | 0 | 0:02:39.631 | 0:02:43.011 | 2026-12-10 14:26:46 | 2026-12-10 14:35:03 |
+| **Total** |  |  |  |  |  |  |  | 125 | 268 | 240,774 | 245,629 | 20,125,328 | 120,311 | 0 | 0 | 0:18:11.440 | 0:20:48.645 | 2026-12-10 14:18:24 | 2026-12-10 14:35:13 |
