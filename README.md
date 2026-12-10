@@ -217,8 +217,9 @@ release version, and the only thing that starts a build. Do not bump
 `apps/desktop/package.json` by hand; the release overwrites it.
 
 ```yaml
+# the commit on main to release; comments stand on lines of their own
 version: 1.2.0
-commit: 0123abc   # the commit on main to release
+commit: 0123abc
 ```
 
 A push to `main` that changes `version` triggers `.github/workflows/build.yml`:

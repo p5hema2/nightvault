@@ -14,7 +14,7 @@ depends: []
 touches: [.github/workflows/ci.yml, .github/workflows/build.yml, .github/scripts/release-entry.mjs, releases.yml, CLAUDE.md, README.md, .claude-flow/rules/project/DEPLOY.md, .claude-flow/rules/project/TESTING.md, apps/desktop/scripts/set-version.mjs, apps/desktop/scripts/validate-builder-config.mjs]
 created: '2026-12-10T16:03+01:00'
 statusdate: '2026-12-10T16:04+01:00'
-touched: '2026-12-10T16:09+01:00'
+touched: '2026-12-10T16:12+01:00'
 ---
 
 # Task-8 · GitHub Actions build only when releases.yml names a new version and its commit
@@ -130,11 +130,33 @@ not on `main`, a second definition of the checks.
 - **Not done here, after the merge:** `gh workflow enable CI` (disabled on 2026-12-10), once `main` holds the new
   `ci.yml`. No external reviewer configured (`external-review.mjs --list` exit 3).
 
+### 2026-12-10 — reviews of d1e833a (reviewer, security), round 1 fixed
+
+- **Reviewer:** (1) `build-windows`'s stamp step ran in pwsh, where `$VERSION` is empty — every release would have
+  failed there after the checks: `shell: bash` on both stamp steps. (2) The doc examples in `CLAUDE.md` and `README.md`
+  carried a comment after a value, which the reader refuses: comments moved onto lines of their own, both examples run
+  through `release-entry.mjs entry -` (accepted). (3) Criterion 3 says a push leaving `version` unchanged "starts no
+  runner at all", the UAT a run whose first job ends "version unchanged": a `paths` filter cannot tell the two apart,
+  so such a push starts the one short Ubuntu job `decide` and no macOS or Windows runner, as the UAT says — built that
+  way, the criterion's text left as the operator wrote it. (4) "a failed run leaves no tag": true only before
+  `release`; `CLAUDE.md` and the workflow's head now say so, and that a half-failed `release` needs its Release and
+  tag deleted by hand. (5) No concurrency: see security (1).
+- **Security:** (1) two runs of one version (a dispatch beside a push) could both pass `decide`, and softprops would
+  update the first Release with the second's artifacts: `release` is serialised per version (`concurrency:
+  release-v<version>`) and first refuses an existing tag or Release, a draft included (`gh api …/git/ref/tags/…`,
+  `gh release view`; "not found" required, any other error refuses) — checked read-only against this repository:
+  `v1.8.2` refused, `v9.9.9` absent. The double build minutes of such a dispatch are accepted, it is a person's
+  click. (2) `git rev-parse` prefers a ref named like an abbreviated sha: the resolved sha must now start with the
+  entry's `commit` — in the scratch repo a tag named like the prefix is refused, without it released.
+- actionlint and prettier clean again.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 2fa4d5ed-1b53-4985-acbe-8133d01e7382 | main | Task-8 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 19 | 38 | 0 | 124,187 | 2,281,022 | 25,995 | 0 | 0 | 0:03:44.989 | 0:04:01.603 | 2026-12-10 15:05:05 | 2026-12-10 15:09:03 |
-| **Total** |  |  |  |  |  |  |  | 19 | 38 | 0 | 124,187 | 2,281,022 | 25,995 | 0 | 0 | 0:03:44.989 | 0:04:01.603 | 2026-12-10 15:05:05 | 2026-12-10 15:09:03 |
+| 2fa4d5ed-1b53-4985-acbe-8133d01e7382 | main | Task-8 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 29 | 62 | 0 | 141,414 | 3,893,747 | 36,226 | 0 | 0 | 0:05:16.490 | 0:06:16.097 | 2026-12-10 15:05:05 | 2026-12-10 15:11:46 |
+| a728cf6862e36032f | reviewer | Review Task-8 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 76,571 | 0 | 284,427 | 12,496 | 0 | 0 | 0:01:58.403 | 0:02:00.324 | 2026-12-10 15:09:32 | 2026-12-10 15:11:17 |
+| a192931a2b7332fc8 | security | Security review Task-8 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 5 | 10 | 71,053 | 0 | 238,029 | 8,235 | 0 | 0 | 0:01:19.530 | 0:01:20.857 | 2026-12-10 15:09:38 | 2026-12-10 15:10:45 |
+| **Total** |  |  |  |  |  |  |  | 40 | 84 | 147,624 | 141,414 | 4,416,203 | 56,957 | 0 | 0 | 0:08:34.423 | 0:09:37.278 | 2026-12-10 15:05:05 | 2026-12-10 15:11:46 |

@@ -3,8 +3,8 @@ name: Build & Release
 # The only workflow that starts on its own, and only for a release: a push to main that changes
 # `version` in releases.yml. `decide` checks the entry and ends the run when there is nothing to
 # release; then the checks (ci.yml) and the packaging run at the entry's commit, and only after all of
-# them passed does `release` create the tag v<version> and publish the Release. A failed run leaves no
-# tag behind, so Run workflow retries the same entry. CLAUDE.md, "Release process".
+# them passed does `release` create the tag v<version> and publish the Release. A run that fails before
+# `release` leaves no tag behind, so Run workflow retries the same entry. CLAUDE.md, "Release process".
 on:
   push:
     branches: [main]
@@ -58,6 +58,8 @@ jobs:
 
           sha="$(git rev-parse -q --verify "$commit^{commit}")" \
             || fail "commit $commit is not in the repository, or names more than one commit"
+          # git prefers a ref of that name to an abbreviated sha: a tag named like the prefix would redirect it
+          [[ "$sha" == "$commit"* ]] || fail "commit $commit resolves to $sha, through a ref of that name"
           git merge-base --is-ancestor "$sha" "$GITHUB_SHA" || fail "commit $commit is not on main"
           ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || fail "the tag v$version exists already"
           mapfile -t tags < <(git tag -l 'v*' | sed 's/^v//')
@@ -95,6 +97,7 @@ jobs:
       # committed in package.json is only a placeholder for local builds.
       - name: Stamp version from releases.yml
         working-directory: apps/desktop
+        shell: bash # Windows' default is pwsh, where $VERSION is not the environment variable
         env:
           VERSION: ${{ needs.decide.outputs.version }}
         run: node scripts/set-version.mjs "$VERSION"
@@ -159,6 +162,7 @@ jobs:
       # committed in package.json is only a placeholder for local builds.
       - name: Stamp version from releases.yml
         working-directory: apps/desktop
+        shell: bash # Windows' default is pwsh, where $VERSION is not the environment variable
         env:
           VERSION: ${{ needs.decide.outputs.version }}
         run: node scripts/set-version.mjs "$VERSION"
@@ -203,7 +207,30 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # Two runs of one version (a dispatch beside a push) reach this job one after the other, and the
+    # check below refuses the second: softprops would otherwise update the first Release in place.
+    concurrency:
+      group: release-v${{ needs.decide.outputs.version }}
+      cancel-in-progress: false
     steps:
+      # `decide` asked before the packaging; a tag or a Release (a draft included) may have appeared since.
+      - name: Refuse an existing tag or Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          absent() {
+            local out
+            if out="$("$@" 2>&1)"; then
+              echo "::error::$TAG exists already ($1 $2); a Release left by a failed run is deleted by hand, with its tag"
+              exit 1
+            fi
+            grep -qi 'not found' <<<"$out" || { echo "::error::cannot tell whether $TAG exists: $out"; exit 1; }
+          }
+          absent gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG"
+          absent gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:

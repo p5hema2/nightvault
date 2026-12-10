@@ -1199,9 +1199,14 @@ request any more: the local gate (`pre-push`) is what checks every merge. Never 
 `apps/desktop/package.json`'s version — it stays `0.0.0-dev` in the repo and the release overwrites it.
 
 ```yaml
-version: 1.9.0-rc.1                               # semver, a prerelease allowed, no `v`, no `+build`
-commit: 0123abc                                   # 7 to 40 lowercase hex digits, a commit on main
+# a comment stands on a line of its own; the reader refuses one after a value
+version: 1.9.0-rc.1
+commit: 0123abc
 ```
+
+`version` is semver, a prerelease allowed, with no `v` and no `+build`; `commit` is 7 to 40 lowercase
+hex digits of a commit on `main`, and an abbreviation that a ref of the same name would redirect is
+refused.
 
 A release is asked for like any change: a pull request that changes `version` (and `commit`), merged
 into `main` — direct pushes are refused. That push starts `.github/workflows/build.yml`. Its first
@@ -1214,9 +1219,12 @@ entry and every `v*` tag by semver precedence (`1.9.0-rc.2` > `1.9.0-rc.1`, `1.9
 
 Then, all at the entry's commit: the checks (`ci.yml`, called through `workflow_call`, the one
 definition of them), the packaging, and last `release`, which creates the tag `v<version>` on the
-commit TOGETHER with the GitHub Release. So a failed run leaves no tag behind, and **Run workflow** on
-*Build & Release* retries the same entry: a dispatch skips the comparison with the previous entry and
-keeps every other check. `scripts/set-version.mjs` gets the version as its argument. The six artifacts:
+commit TOGETHER with the GitHub Release — after asking once more whether either exists, because
+`decide` asked before the packaging, and serialised per version, because softprops would otherwise
+update an existing Release in place. So a run that fails before `release` leaves no tag behind, and
+**Run workflow** on *Build & Release* retries the same entry: a dispatch skips the comparison with the
+previous entry and keeps every other check. A `release` that fails halfway (the Release created, an
+upload refused) leaves a tag, which every retry refuses: delete the Release and its tag by hand first. `scripts/set-version.mjs` gets the version as its argument. The six artifacts:
 
 | artifact | what it is |
 |---|---|
