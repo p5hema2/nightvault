@@ -55,6 +55,7 @@ export type {
 export type {
   ImportDestination,
   ImportDrive,
+  ExistingEvent,
   CardFile,
   CardSkip,
   CardReadResult,

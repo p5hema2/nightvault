@@ -47,6 +47,7 @@ import {
   deleteImported,
   executeImport,
   listDrives,
+  listEvents,
   planImport,
   readCard,
 } from './import';
@@ -917,6 +918,8 @@ export function registerIpcHandlers(): void {
       }
     });
   });
+
+  ipcMain.handle(IPC_CHANNELS.LIST_EVENTS, async (_event, root: string) => listEvents(root));
 
   ipcMain.handle(IPC_CHANNELS.PLAN_IMPORT, async (_event, request: ImportPlanRequest) =>
     planImport(request),

@@ -25,6 +25,7 @@ import {
 import type {
   CardReadProgress,
   CardReadResult,
+  ExistingEvent,
   ImportCheck,
   ImportCheckResult,
   ImportCopyResult,
@@ -41,12 +42,14 @@ import type {
 } from '@photo-culler/types';
 import {
   PLANNED_DESTINATIONS,
+  captureSpan,
   classifyCard,
   destinationFolder,
   entersDirectory,
   eventNameProblem,
   isCardMedia,
   isSkippedFile,
+  parseEventFolderName,
   planImport as planImportEntries,
   type CardRecord,
 } from '@photo-culler/image-utils/import';
@@ -260,6 +263,55 @@ export async function readCard(
       error: err instanceof Error ? err.message : String(err),
     };
   }
+}
+
+/* ----------------------------------------------------------- existing events -- */
+
+const EVENT_SUBFOLDERS: readonly string[] = ['DCIM', 'Audio', 'Video'];
+
+/** A folder's file names, or none when it is missing or unreadable. */
+async function namesIn(dir: string): Promise<string[]> {
+  try {
+    return (await readdir(dir, { withFileTypes: true }))
+      .filter((d) => d.isFile())
+      .map((d) => d.name);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The event folders directly under the import root, each with the span of the capture-time names
+ * in its `DCIM/`, `Audio/` and `Video/`. Names only: `readdir`, never a stat or a tag read per
+ * file, so a root of a few hundred events is listed in moments. An unreadable root gives none —
+ * the root may be typed half-way.
+ */
+export async function listEvents(root: string): Promise<ExistingEvent[]> {
+  let entries;
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const events = await Promise.all(
+    entries.map(async (entry): Promise<ExistingEvent | null> => {
+      const parsed = entry.isDirectory() ? parseEventFolderName(entry.name) : null;
+      if (!parsed) return null;
+      const folder = path.join(root, entry.name);
+      const names = await Promise.all(EVENT_SUBFOLDERS.map((d) => namesIn(path.join(folder, d))));
+      const span = captureSpan(names.flat());
+      return {
+        path: folder,
+        name: entry.name,
+        ...parsed,
+        first: span?.first ?? null,
+        last: span?.last ?? null,
+      };
+    }),
+  );
+  return events
+    .filter((e): e is ExistingEvent => e !== null)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /* --------------------------------------------------------------------- plan -- */

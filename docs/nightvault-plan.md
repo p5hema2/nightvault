@@ -91,7 +91,7 @@ Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
 - ✅ (Task-4: zwei Klicks binnen 6 s, nur was der Lauf per MD5 geprüft kopiert hat, Größe vor jedem `unlink` erneut geprüft, `._`-Zwilling geht mit) Originale löschen ist ein **eigener** Schritt, nur bei verifizierten Dateien und mit Rückfrage.
 
 **P3: Import-Oberfläche**
-- Laufwerke anzeigen (Kartenerkennung), Sessions mit Häkchen, Event-Name mit Vorschlägen aus den vorhandenen Ordnern (damit „Überschall“ nicht wieder als „Ueberschall“ angelegt wird), Vorschau des Zielpfads.
+- ✅ (Task-6: dazu schlägt eine Session, die zeitlich in der Lücke eines bestehenden Event-Ordners liegt, diesen Ordner samt seinem Datum vor; die Namen passen ohne Rücksicht auf Groß-/Kleinschreibung, Akzente und ausgeschriebene Umlaute) Laufwerke anzeigen (Kartenerkennung), Sessions mit Häkchen, Event-Name mit Vorschlägen aus den vorhandenen Ordnern (damit „Überschall“ nicht wieder als „Ueberschall“ angelegt wird), Vorschau des Zielpfads.
 - ✅ (Task-3; seit Task-4 zeigt jeder Lauf erst seinen Bericht, denn dort wird gelöscht, und öffnet den Culler mit einem Klick) Nach dem Kopieren öffnet der Event-Ordner im Culler, die Thumbnails werden im Hintergrund erzeugt.
 - Neue IPC-Kanäle: `PLAN_IMPORT`, `EXECUTE_IMPORT`, `DELETE_IMPORTED`, Fortschritt per Push.
 

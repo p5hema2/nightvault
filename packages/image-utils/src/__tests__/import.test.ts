@@ -8,9 +8,15 @@ import {
   eventFolderPath,
   eventNameProblem,
   isSkippedFile,
+  captureSpan,
+  parseEventFolderName,
   planImport,
+  proposeEvent,
+  sameEventName,
+  suggestEventNames,
   type CardFile,
   type CardRecord,
+  type ExistingEvent,
 } from '../import';
 
 /* ------------------------------------------------------------------ helpers -- */
@@ -259,6 +265,134 @@ describe('the event folder', () => {
       'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall\\DCIM',
     );
     expect(eventFolderPath('/media/d/', '2026-10-31', 'X')).toBe('/media/d/2026-10-31 - X');
+  });
+});
+
+/* ----------------------------------------------------------- existing events -- */
+
+/** An event folder whose files span the two stems given, as `listEvents` reads it. */
+function existing(name: string, ...names: string[]): ExistingEvent {
+  const parsed = parseEventFolderName(name)!;
+  const span = captureSpan(names);
+  return {
+    path: `D:\\Aufnahmen\\${name}`,
+    name,
+    ...parsed,
+    first: span?.first ?? null,
+    last: span?.last ?? null,
+  };
+}
+
+describe('existing event folders', () => {
+  it('reads YYYY-MM-DD - Event and nothing else', () => {
+    expect(parseEventFolderName('2026-11-14 - Überschall')).toEqual({
+      date: '2026-11-14',
+      event: 'Überschall',
+    });
+    expect(parseEventFolderName('2026-11-14 - A - B')).toEqual({
+      date: '2026-11-14',
+      event: 'A - B',
+    });
+    for (const other of [
+      '2026-11-14',
+      '2026-11-14 -',
+      'Überschall',
+      '2026-13-01 - X',
+      'x 2026-11-14 - X',
+    ]) {
+      expect(parseEventFolderName(other), other).toBeNull();
+    }
+  });
+
+  it('spans the capture-time names, a hash suffix and a track label included', () => {
+    const span = captureSpan([
+      '2026-11-14 22-10-00-000.jpg',
+      '2026-11-14 20-45-02-952 MIX.wav',
+      '2026-11-15 01-02-03-004~ab12.jpg',
+      'P1000123.JPG',
+      'notes.txt',
+    ]);
+    const photo = photos('2026:11:14 20:45:02.952', '2026:11:15 01:02:03.004');
+    expect(span).toEqual({ first: photo[0]!.epoch, last: photo[1]!.epoch });
+    expect(captureSpan(['P1000123.JPG', '1999-99-99 00-00-00-000.jpg'])).toBeNull();
+  });
+});
+
+describe('proposeEvent', () => {
+  const lumixNight = existing(
+    '2026-11-14 - Test',
+    '2026-11-14 19-02-11-000.jpg',
+    '2026-11-15 01-30-00-000.jpg',
+  );
+  const otherNight = existing(
+    '2026-11-28 - Club',
+    '2026-11-28 22-00-00-000.jpg',
+    '2026-11-29 05-00-00-000.jpg',
+  );
+  const empty = existing('2026-11-14 - Leer');
+
+  it('proposes the event a ticked session overlaps', () => {
+    const [x8] = buildSessions(photos('2026:11:14 20:45:02', '2026:11:15 03:22:09'), 90).sessions;
+    expect(proposeEvent([x8!], [otherNight, empty, lumixNight], 90)).toBe(lumixNight);
+  });
+
+  it('proposes one that lies within the gap, and none beyond it', () => {
+    // The event ends 01:30; a session from 03:00 is 90 min after it, one from 03:01 is 91.
+    const [near] = buildSessions(photos('2026:11:15 03:00:00'), 90).sessions;
+    const [far] = buildSessions(photos('2026:11:15 03:01:00'), 90).sessions;
+    expect(proposeEvent([near!], [lumixNight], 90)).toBe(lumixNight);
+    expect(proposeEvent([far!], [lumixNight], 90)).toBeNull();
+    expect(proposeEvent([far!], [lumixNight], 120)).toBe(lumixNight);
+  });
+
+  it('proposes nothing for an event of another night, an empty folder or no ticked session', () => {
+    const [noon] = buildSessions(photos('2026:11:14 12:00:00'), 90).sessions;
+    expect(proposeEvent([noon!], [lumixNight, otherNight, empty], 90)).toBeNull();
+    expect(proposeEvent([], [lumixNight], 90)).toBeNull();
+  });
+
+  it('takes the nearest when several are in reach', () => {
+    const early = existing('2026-11-14 - Früh', '2026-11-14 17-00-00-000.jpg');
+    const [s] = buildSessions(photos('2026:11:14 18:30:00'), 90).sessions;
+    expect(proposeEvent([s!], [early, lumixNight], 90)).toBe(lumixNight);
+  });
+});
+
+describe('suggestEventNames', () => {
+  const events = [
+    existing('2026-10-31 - Überschall'),
+    existing('2026-11-28 - Überschall'),
+    existing('2026-09-27 - Hochzeit Anna'),
+    existing('2026-10-09 - Straßenfest'),
+  ];
+
+  it('offers an existing name whatever the umlauts, accents and case', () => {
+    expect(suggestEventNames('Ueberschall', events)).toEqual(['Überschall']);
+    expect(suggestEventNames('uberschall', events)).toEqual(['Überschall']);
+    expect(suggestEventNames('ÜBER', events)).toEqual(['Überschall']);
+    expect(suggestEventNames('strassen', events)).toEqual(['Straßenfest']);
+    expect(suggestEventNames('anna', events)).toEqual(['Hochzeit Anna']);
+  });
+
+  it('finds a spelled-out umlaut from a stripped one, and the other way round', () => {
+    const spelled = [existing('2026-10-31 - Ueberschall')];
+    expect(suggestEventNames('Uberschall', spelled)).toEqual(['Ueberschall']);
+    expect(suggestEventNames('Überschall', spelled)).toEqual(['Ueberschall']);
+  });
+
+  it('offers nothing for an empty field or the very name typed', () => {
+    expect(suggestEventNames('', events)).toEqual([]);
+    expect(suggestEventNames('  ', events)).toEqual([]);
+    expect(suggestEventNames('Überschall', events)).toEqual([]);
+    expect(suggestEventNames('Gig', events)).toEqual([]);
+  });
+});
+
+describe('sameEventName', () => {
+  it('compares as the file systems do: case and composition aside, umlauts kept', () => {
+    expect(sameEventName('test', 'Test')).toBe(true);
+    expect(sameEventName('Überschall', 'U\u0308berschall')).toBe(true);
+    expect(sameEventName('Überschall', 'Ueberschall')).toBe(false);
   });
 });
 

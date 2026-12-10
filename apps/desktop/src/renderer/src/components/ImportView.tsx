@@ -3,6 +3,7 @@ import type {
   CardFile,
   CardReadProgress,
   CardReadResult,
+  ExistingEvent,
   ImportDestination,
   ImportCheckResult,
   ImportDeleteResult,
@@ -22,6 +23,9 @@ import {
   destinationFolder,
   eventFolderPath,
   eventNameProblem,
+  proposeEvent,
+  sameEventName,
+  suggestEventNames,
 } from '@photo-culler/image-utils/import';
 
 /**
@@ -65,6 +69,8 @@ const STATUS_CLASS: Record<ImportStatus, string> = {
   blocked: 'text-red-400',
   'no-date': 'text-red-400',
 };
+
+const NO_EVENTS: { root: string; events: ExistingEvent[] } = { root: '', events: [] };
 
 /** Wait this long after the last change before planning: the plan reads the target folder. */
 const PLAN_DEBOUNCE_MS = 300;
@@ -132,6 +138,11 @@ export function ImportView({
   const [undatedTicked, setUndatedTicked] = useState(false);
   const [eventName, setEventName] = useState('');
   const [root, setRoot] = useState('');
+  /**
+   * The event folders under a root — what a second card of a night is offered — with the root they
+   * were read for: a list of the root before counts for nothing under the next.
+   */
+  const [listed, setListed] = useState<{ root: string; events: ExistingEvent[] }>(NO_EVENTS);
   const [plan, setPlan] = useState<ImportPlanEntry[] | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
@@ -270,13 +281,71 @@ export function ImportView({
     return undatedTicked ? [...files, ...undated] : files;
   }, [sessions, ticked, undated, undatedTicked]);
 
-  /** The date of the earliest ticked session: sessions are in time order. */
-  const eventDate = sessions.find((s) => ticked.has(s.index))?.date ?? null;
+  // The root's event folders, again after a copy (planRevision): a new one may be there now.
+  useEffect(() => {
+    const trimmed = root.trim();
+    if (!open || trimmed === '') return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void window.api.listEvents(trimmed).then((events) => {
+        if (!cancelled) setListed({ root: trimmed, events });
+      });
+    }, PLAN_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, root, planRevision]);
+
+  const events =
+    listed.root !== '' && listed.root === root.trim() ? listed.events : NO_EVENTS.events;
+  const tickedSessions = useMemo(
+    () => sessions.filter((s) => ticked.has(s.index)),
+    [sessions, ticked],
+  );
+  /** An event folder this night already has, from another card. */
+  const proposal = useMemo(
+    () => proposeEvent(tickedSessions, events, gapMinutes),
+    [tickedSessions, events, gapMinutes],
+  );
+  const suggestions = useMemo(() => suggestEventNames(eventName, events), [eventName, events]);
+
+  /**
+   * The existing event the typed name joins: one of that name within the gap of a ticked session.
+   * Asked of every event of the name, not only of the one proposed, so ticking another session
+   * that lies nearer a different folder does not move an accepted one.
+   */
+  const joined = useMemo(
+    () =>
+      eventName === ''
+        ? null
+        : proposeEvent(
+            tickedSessions,
+            events.filter((e) => sameEventName(e.event, eventName)),
+            gapMinutes,
+          ),
+    [tickedSessions, events, eventName, gapMinutes],
+  );
+
+  /**
+   * The date of the earliest ticked session — sessions are in time order — unless the name joins
+   * an existing event: then that folder, by its own date, which a set begun after midnight does
+   * not share, and its own spelling. A folder of the session's date and that name which joins
+   * nothing (no capture-time names, beyond the gap) is still taken under its spelling on disk:
+   * NTFS keeps an NFC and an NFD name apart, so the typed bytes would make a second folder.
+   */
+  const eventDate = joined?.date ?? tickedSessions[0]?.date ?? null;
+  const folderEvent =
+    joined?.event ??
+    events.find((e) => e.date === eventDate && sameEventName(e.event, eventName))?.event ??
+    eventName;
   const nameProblem = eventName === '' ? null : eventNameProblem(eventName);
   const eventFolder =
     eventDate && eventName !== '' && !nameProblem && root.trim() !== ''
-      ? eventFolderPath(root.trim(), eventDate, eventName)
+      ? eventFolderPath(root.trim(), eventDate, folderEvent)
       : null;
+  const isExistingEvent =
+    eventDate !== null && events.some((e) => e.date === eventDate && e.event === folderEvent);
 
   useEffect(() => {
     setPlan(null);
@@ -641,6 +710,40 @@ export function ImportView({
                 </span>
               )}
             </label>
+            {proposal && !joined && (
+              <p className="flex items-center gap-2" data-testid="import-event-proposal">
+                <span className="text-gray-400">Zur selben Zeit:</span>
+                <span className="font-mono">{proposal.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setEventName(proposal.event)}
+                  disabled={copying || deleting}
+                  className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+                  data-testid="import-event-accept"
+                >
+                  Übernehmen
+                </button>
+              </p>
+            )}
+            {suggestions.length > 0 && (
+              <p
+                className="flex flex-wrap items-center gap-1"
+                data-testid="import-event-suggestions"
+              >
+                <span className="text-gray-400">Bestehende Namen:</span>
+                {suggestions.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setEventName(name)}
+                    disabled={copying || deleting}
+                    className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+                  >
+                    {name}
+                  </button>
+                ))}
+              </p>
+            )}
             <label className="block">
               <span className="text-gray-400">Zielwurzel</span>
               <span className="flex gap-1 mt-0.5">
@@ -667,6 +770,11 @@ export function ImportView({
               </span>
             </label>
             <div data-testid="import-target">
+              {eventFolder && isExistingEvent && (
+                <p className="text-gray-400" data-testid="import-target-existing">
+                  bestehender Ordner: es kommt nur dazu, nichts dort wird überschrieben
+                </p>
+              )}
               {eventFolder ? (
                 <ul className="font-mono space-y-0.5">
                   {DESTINATIONS.map((d) => (

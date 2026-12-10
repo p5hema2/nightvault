@@ -15,16 +15,17 @@
 import type {
   CardFile,
   CardSkip,
+  ExistingEvent,
   ImportDestination,
   ImportPlanEntry,
   ImportStatus,
   RenamePlanEntry,
 } from '@photo-culler/types';
 import { IMAGE_EXTENSIONS, extensionOf, isAudioFile, isVideoFile } from './media';
-import { nameFromTags, validateComponent } from './naming';
+import { nameFromTags, parseStamp, validateComponent } from './naming';
 import { joinPath, planCaptureNames, splitTake, type PlanRenamesOptions } from './rename';
 
-export type { CardFile, CardSkip, ImportDestination, ImportPlanEntry, ImportStatus };
+export type { CardFile, CardSkip, ExistingEvent, ImportDestination, ImportPlanEntry, ImportStatus };
 
 /* ------------------------------------------------------------------ the walk -- */
 
@@ -330,6 +331,111 @@ export function eventFolderPath(root: string, date: string, event: string): stri
 /** Where a destination's files go inside an event folder. */
 export function destinationFolder(eventFolder: string, destination: ImportDestination): string {
   return joinPath(eventFolder, destination);
+}
+
+/* ----------------------------------------------------------- existing events -- */
+
+const EVENT_FOLDER = /^(\d{4})-(\d{2})-(\d{2}) - (.+)$/;
+
+/** `YYYY-MM-DD - Event` -> its date and event name; null for any other folder name. */
+export function parseEventFolderName(name: string): { date: string; event: string } | null {
+  const m = EVENT_FOLDER.exec(name);
+  if (!m || !parseStamp(`${m[1]}:${m[2]}:${m[3]} 00:00:00`)) return null;
+  return { date: `${m[1]}-${m[2]}-${m[3]}`, event: m[4]! };
+}
+
+/** The capture-time stem a generated name starts with, whatever follows it (`~hash`, a track). */
+const NAME_STAMP = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})-(\d{2})-(\d{2})-(\d{3})/;
+
+/**
+ * Wall-clock seconds of the earliest and the latest file named by capture time, or null when no
+ * name is one. A name is read back through `parseStamp`, so its seconds are those of the
+ * `CardFile.epoch` a session is cut by, and a file the rename left as it was counts for nothing.
+ */
+export function captureSpan(names: Iterable<string>): { first: number; last: number } | null {
+  let span: { first: number; last: number } | null = null;
+  for (const name of names) {
+    const m = NAME_STAMP.exec(name);
+    const epoch = m ? parseStamp(`${m[1]}:${m[2]}:${m[3]} ${m[4]}:${m[5]}:${m[6]}`)?.epoch : null;
+    if (epoch == null) continue;
+    if (!span) span = { first: epoch, last: epoch };
+    else span = { first: Math.min(span.first, epoch), last: Math.max(span.last, epoch) };
+  }
+  return span;
+}
+
+/**
+ * The existing event a second card's ticked sessions belong to: one whose files lie within the
+ * session gap of a ticked session's, overlapping included — the gap rule that cuts the sessions,
+ * applied across the two cards. Sessions of several devices at one event overlap in time
+ * (`docs/nightvault-plan.md`, "Entscheidungen"), so the X8's night goes to the Lumix's folder.
+ * The nearest wins; a folder without capture-time names has no span and is never proposed.
+ */
+export function proposeEvent(
+  sessions: readonly CardSession[],
+  events: readonly ExistingEvent[],
+  gapMinutes: number,
+): ExistingEvent | null {
+  const gap = clampGapMinutes(gapMinutes) * 60;
+  let best: ExistingEvent | null = null;
+  let bestDistance = Infinity;
+  for (const event of events) {
+    if (event.first === null || event.last === null) continue;
+    for (const session of sessions) {
+      const distance = Math.max(0, session.first - event.last, event.first - session.last);
+      if (distance <= gap && distance < bestDistance) {
+        best = event;
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
+const SPELLED_OUT: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
+
+/**
+ * The form a name is matched in: lower case, the German umlauts spelled out, accents stripped,
+ * then `ae`, `oe`, `ue` folded to their vowel. `Überschall`, `Ueberschall` and `Uberschall` all
+ * give `uberschall` — the spellings one event already has on disk. A word that merely holds such
+ * a pair (`Queen`) folds too; it only widens a list of hints.
+ */
+function nameKey(name: string): string {
+  return name
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/[äöüß]/g, (c) => SPELLED_OUT[c]!)
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/([aou])e/g, '$1');
+}
+
+/**
+ * Whether two event names mean one event: equal once composed (NFC) and lower-cased. Not how any
+ * one file system compares — NTFS ignores case but keeps NFC and NFD apart, exFAT on macOS hands
+ * out decomposed names — so the caller takes the matched folder's own spelling for the path.
+ */
+export function sameEventName(a: string, b: string): boolean {
+  return a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
+}
+
+/** At most this many names are offered: the field is a hint, not a browser. */
+const MAX_SUGGESTIONS = 8;
+
+/**
+ * The existing event names that contain what is typed, matched without regard to case, accents
+ * or spelled-out umlauts; the very name typed is not offered again.
+ */
+export function suggestEventNames(typed: string, events: readonly ExistingEvent[]): string[] {
+  const key = nameKey(typed);
+  if (key === '') return [];
+  const names = new Set(events.map((e) => e.event));
+  names.delete(typed);
+  return [...names]
+    .filter((name) => nameKey(name).includes(key))
+    .sort((a, b) => a.localeCompare(b, 'de'))
+    .slice(0, MAX_SUGGESTIONS);
 }
 
 /**
