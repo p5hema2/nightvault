@@ -1,0 +1,5 @@
+# The release GitHub Actions builds, and the only thing that starts a build: CLAUDE.md, "Release process".
+# A push to main that changes `version` checks this commit on macOS and Windows, packages it, tags it
+# v<version> and publishes the GitHub Release. Any other change to this file builds nothing.
+version: 1.8.2
+commit: cef4d88a4428357a0b01862e33a8b11da364d9f6

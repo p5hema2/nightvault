@@ -212,19 +212,21 @@ Local builds are versioned `0.0.0-dev`. The version in
 
 ### Releasing
 
-The **git tag is the single source of truth** for the release version. Do not
-bump `apps/desktop/package.json` by hand; CI overwrites it from the tag.
+`releases.yml` at the repository root is the **single source of truth** for the
+release version, and the only thing that starts a build. Do not bump
+`apps/desktop/package.json` by hand; the release overwrites it.
 
-```bash
-# Tag and push — that's the whole release
-git tag v1.2.0
-git push origin v1.2.0
+```yaml
+version: 1.2.0
+commit: 0123abc   # the commit on main to release
 ```
 
-Pushing a `v*` tag triggers `.github/workflows/build.yml`, which stamps the
-version from the tag (`apps/desktop/scripts/set-version.mjs`), builds and
-packages for macOS and Windows, then publishes a GitHub Release with the
-installers attached.
+A push to `main` that changes `version` triggers `.github/workflows/build.yml`:
+it checks the entry, runs the checks of `ci.yml` and packages for macOS and
+Windows at that commit, then tags it `v1.2.0` and publishes a GitHub Release with
+the installers attached. Nothing else — no push, no pull request — runs CI; the
+checks can be started by hand with **Run workflow** on *CI*. See `CLAUDE.md`,
+"Release process".
 
 ## Project Structure
 

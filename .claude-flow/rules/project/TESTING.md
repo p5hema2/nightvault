@@ -33,7 +33,8 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
 It does not write `docs` into `FLOW_GATE_RAN`, so every run counts as full. CI (`ci.yml`, macOS + Windows) runs the
-same steps plus `validate:builder`, `verify:path-order` and the native-addon guard on every pull request to `main`.
+same steps plus `validate:builder`, `verify:path-order` and the native-addon guard, but no longer on a push or pull
+request: only by hand (Run workflow) and as the checks of a release (`DEPLOY.md`).
 
 ## The hook steps
 

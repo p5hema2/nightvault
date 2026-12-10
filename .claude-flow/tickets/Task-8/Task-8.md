@@ -11,10 +11,10 @@ released_in:
 effort: S
 estimate: 3000000
 depends: []
-touches: [.github/workflows/ci.yml, .github/workflows/build.yml, releases.yml, CLAUDE.md, .claude-flow/rules/project/DEPLOY.md]
+touches: [.github/workflows/ci.yml, .github/workflows/build.yml, .github/scripts/release-entry.mjs, releases.yml, CLAUDE.md, README.md, .claude-flow/rules/project/DEPLOY.md, .claude-flow/rules/project/TESTING.md, apps/desktop/scripts/set-version.mjs, apps/desktop/scripts/validate-builder-config.mjs]
 created: '2026-12-10T16:03+01:00'
 statusdate: '2026-12-10T16:04+01:00'
-touched: '2026-12-10T16:04+01:00'
+touched: '2026-12-10T16:09+01:00'
 ---
 
 # Task-8 · GitHub Actions build only when releases.yml names a new version and its commit
@@ -102,8 +102,39 @@ not on `main`, a second definition of the checks.
 
 ## Work log
 
+### 2026-12-10 — slice planned and built by the session (no area agent: agents.mjs lists none for code)
+
+- **Shape.** `releases.yml` (`version`, `commit`), first entry `1.8.2` at `cef4d88a…` (= `v1.8.2`), so this merge
+  releases nothing. `build.yml` keeps its name and packaging, its trigger becomes `push: main, paths: [releases.yml]`
+  plus `workflow_dispatch`; a new first job `decide` (ubuntu, `fetch-depth: 0`) reads the entry of the push and of its
+  `before`, as dnb-hub's `decide`. `checks` calls `ci.yml` by `workflow_call` with the entry's commit; `build-mac` /
+  `build-windows` need it and check out that commit; `release` (the only job with `contents: write`) creates tag and
+  Release together through `softprops/action-gh-release` (`tag_name`, `target_commitish`), so a failed run leaves no
+  tag. `ci.yml`: only `workflow_dispatch` and `workflow_call` (input `ref`).
+- **Reader.** `.github/scripts/release-entry.mjs`, no dependency: `entry` (comments and blank lines, exactly
+  `version: <semver without +build>` and `commit: <7–40 hex>`, CRLF tolerated, anything else refused) and `newer`
+  (semver 2.0.0 precedence). Technical decisions, mine: the version must be greater than the previous entry AND every
+  `v*` tag, because a dispatch has no previous entry and a refused entry left in the file must not slip through one;
+  an ambiguous short sha is refused by `git rev-parse --verify`; `set-version.mjs` gets the version as its argument
+  (code unchanged, comment updated).
+- **Checked on the machine.** actionlint 1.7.7 (docker `rhysd/actionlint`) over both workflows: clean. Prettier on the
+  new and changed yml/mjs: clean. The `decide` step, extracted from `build.yml`, run in a scratch git repo over 16
+  cases — introduction / zero `before` / reformat only → "nothing to release", exit 0, no outputs; rc.1 by short sha,
+  dispatch, rc.2 after a tagged rc.1, rc.10 > rc.1, CRLF → outputs `version` and full `commit`; lower than a tag,
+  beta < old rc.1, existing tag on dispatch, commit off main, unknown commit, extra key, `v`-prefixed version, missing
+  `before` → exit 1 with the reason. `newer` against the semver spec's examples (alpha < alpha.1 < alpha.beta < beta
+  < 2 < 11 < rc.1 < release): right in every pair.
+- **Documents.** `CLAUDE.md` ("Release process", the `ci.yml` paragraph, the two guard-script mentions), `README.md`
+  (Releasing), `DEPLOY.md`, `TESTING.md` (CI no longer on PRs), the comments of `set-version.mjs` and
+  `validate-builder-config.mjs`.
+- **Not done here, after the merge:** `gh workflow enable CI` (disabled on 2026-12-10), once `main` holds the new
+  `ci.yml`. No external reviewer configured (`external-review.mjs --list` exit 3).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 2fa4d5ed-1b53-4985-acbe-8133d01e7382 | main | Task-8 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 19 | 38 | 0 | 124,187 | 2,281,022 | 25,995 | 0 | 0 | 0:03:44.989 | 0:04:01.603 | 2026-12-10 15:05:05 | 2026-12-10 15:09:03 |
+| **Total** |  |  |  |  |  |  |  | 19 | 38 | 0 | 124,187 | 2,281,022 | 25,995 | 0 | 0 | 0:03:44.989 | 0:04:01.603 | 2026-12-10 15:05:05 | 2026-12-10 15:09:03 |

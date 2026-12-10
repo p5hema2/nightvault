@@ -6,10 +6,14 @@ Source: `CLAUDE.md` ("Release process").
 
 | Environment | Address | Deployed by |
 | --- | --- | --- |
-| GitHub Release (Windows nsis + portable zip, macOS dmg + portable zip, x64 + arm64) | https://github.com/p5hema2/nightvault/releases | the operator pushes a `v*` tag; `.github/workflows/build.yml` builds and publishes |
+| GitHub Release (Windows nsis + portable zip, macOS dmg + portable zip, x64 + arm64) | https://github.com/p5hema2/nightvault/releases | a merged change of `version` in `releases.yml`; `.github/workflows/build.yml` checks, builds, tags and publishes |
 
-There is no server. The git tag is the only source of the version; `apps/desktop/package.json` stays `0.0.0-dev`.
-Tags and releases are the operator's.
+There is no server. `releases.yml` (`version`, `commit`) is the only source of the version;
+`apps/desktop/package.json` stays `0.0.0-dev`. A release is the operator's: asked for by them, its entry written by a
+session in a ticket and landed by a pull request like any change. The workflow creates the tag `v<version>` itself,
+after the checks and the packaging passed; nobody pushes a tag by hand. GitHub Actions runs on no other push and no pull
+request: the gate is the check of every merge, and `ci.yml` runs on demand (Run workflow). How it decides:
+`CLAUDE.md`, "Release process".
 
 ## What the code owes an older version
 

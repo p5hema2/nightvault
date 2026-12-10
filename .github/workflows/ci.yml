@@ -1,10 +1,19 @@
 name: CI
 
+# Runs on demand only: Run workflow in the Actions tab, or as the checks of a release, which
+# build.yml calls with the release's commit. Nothing starts it on a push or a pull request; the local
+# gate (pre-push) is what checks every merge. CLAUDE.md, "Release process".
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to check; empty checks the commit the run is for
+        type: string
+        default: ''
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -17,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -42,8 +53,8 @@ jobs:
       - name: Test
         run: pnpm test
 
-      # Nothing else in CI packages anything, so a malformed builder config would
-      # otherwise first surface on a `v*` tag push — after the tag is public.
+      # These checks package nothing, so a malformed builder config would otherwise
+      # first surface in a release's packaging, after its checks passed.
       # Validated against electron-builder's own scheme.json; the specific trap is
       # that a root `zip:` block is rejected outright while `nsis:` and `portable:`
       # are not, so the archive targets must be named via `<platform>.artifactName`.

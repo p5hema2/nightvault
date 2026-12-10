@@ -2,8 +2,8 @@
  * Validates electron-builder.yml against electron-builder's OWN JSON schema.
  *
  * Why this exists: `ci.yml` stops at `pnpm build` and never packages, so a
- * malformed builder config first surfaces on a `v*` tag push — after the tag is
- * public. And the config is easy to get wrong in one specific way:
+ * malformed builder config would first surface in a release's packaging, after
+ * its checks passed. And the config is easy to get wrong in one specific way:
  * `scheme.json` sets `additionalProperties: false` and has properties for
  * `nsis`, `dmg`, `portable` and friends but NONE for `zip`, so a root `zip:`
  * block is a hard ValidationError. It reads as though it should work because

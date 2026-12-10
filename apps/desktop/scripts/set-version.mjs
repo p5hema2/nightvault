@@ -1,17 +1,18 @@
 /**
  * Stamps the release version into apps/desktop/package.json at build time.
  *
- * The git tag is the single source of truth for the release version. The
- * version committed in package.json is a placeholder for local builds and is
- * never released as-is.
+ * releases.yml at the repository root is the single source of truth for the
+ * release version; .github/workflows/build.yml passes its version as argv[2].
+ * The version committed in package.json is a placeholder for local builds and
+ * is never released as-is.
  *
  * electron-builder reads the version from package.json to interpolate
  * ${version} into artifact names (see electron-builder.yml), and the file is
  * copied into the app bundle, so this must run before `pnpm package`.
  *
  * Version source, in order of precedence:
- *   1. argv[2]              — explicit, for local testing
- *   2. GITHUB_REF_NAME      — set automatically by Actions on a tag push
+ *   1. argv[2]              — the release workflow, or a local test
+ *   2. GITHUB_REF_NAME      — the ref Actions runs for (a tag push, before releases.yml)
  *
  * A leading "v" is stripped, so both "v1.2.0" and "1.2.0" are accepted.
  */
