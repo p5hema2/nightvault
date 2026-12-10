@@ -3,7 +3,7 @@ id: Task-4
 title: 'Delete the originals on the card once their copy is verified'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 3500000
 depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T15:37+01:00'
-touched: '2026-12-10T15:54+01:00'
+statusdate: '2026-12-10T15:55+01:00'
+touched: '2026-12-10T15:55+01:00'
 ---
 
 # Task-4 · Delete the originals on the card once their copy is verified
@@ -51,13 +51,27 @@ Touches: IPC `DELETE_IMPORTED`, `apps/desktop/src/main/import.ts`, the import vi
 
 ## UAT
 
-**What to do:** on a fresh `/tmp/mock-lumix` (Task-1, `--sessions 1`), import into `/tmp/zu-bearbeiten`, then *Delete
-originals* twice.
+**What to do:** `pnpm mock-card lumix-s5d /tmp/mock-lumix --sessions 1`; `pnpm dev`; *Import* → *Ordner wählen…* →
+`/tmp/mock-lumix` → tick the session → event `Test` → *Zielwurzel* `/tmp/zu-bearbeiten` → *Prüfen* → *Kopieren*.
+Before deleting, note the card: `find /tmp/mock-lumix -type f | sort > /tmp/before.txt`. In the report's panel click
+*Originale löschen* once and wait 7 s; then double-click it; then click it once, wait about a second, and click again.
 
-**What is correct:** `DCIM/105_PANA` no longer holds the 5 imported files; `PRIVATE/` and all other files are
-unchanged; the copies on the target are intact.
+**What is correct:**
+- After the copy the import view stays on its report ("5 kopiert und geprüft", *Im Culler öffnen*); below it the panel
+  says what is deleted and offers *Originale löschen (5 geprüft kopiert)*.
+- One click turns it red: "Wirklich 5 Originale endgültig aus /tmp/mock-lumix löschen? Nochmal klicken"; after 6 s it
+  falls back on its own. A double-click arms it but does not delete.
+- The confirmed delete reports "5 Originale gelöscht · 0 behalten (schon da oder nicht kopiert)"; the button is gone,
+  the card column says "Originale gelöscht — neu einlesen…", and *Prüfen*/*Kopieren* stay greyed out until the card is
+  read again.
+- `DCIM/105_PANA` no longer holds the 5 imported files; `diff <(find /tmp/mock-lumix -type f | sort) /tmp/before.txt`
+  shows exactly those 5 lines and nothing under `PRIVATE/` or `.Trashes/`; the 5 copies in
+  `/tmp/zu-bearbeiten/2026-09-27 - Test/DCIM` are intact and open in the culler via *Im Culler öffnen*.
+- Optional, on a fresh mock: after the copy, append a byte to one copy in the target, then delete — that original
+  stays and is listed "Größe weicht von der geprüften Kopie ab — nicht gelöscht".
 
-**What would be wrong:** a deleted original without a verified copy, or deletion after a single click.
+**What would be wrong:** a deleted original without a verified copy, deletion after a single click or a double-click,
+the armed button still armed after 6 s, anything else on the card removed, a copy changed by the delete.
 
 ## Needs input
 
@@ -140,13 +154,20 @@ goes with its photo; a crafted audio-take entry on the mixed mock is copied, nev
 destination filter it goes red); a repeated Enter keydown is default-prevented. format, lint, typecheck, test
 (desktop 460) green.
 
+### 2026-12-10 — review round 3 of 8550be6: clean; UAT written, flipped to uat
+
+`reviewer` and `security` read `git diff 69c5a4f 8550be6`: both clean. The security agent notes, as no finding, that a
+file of another kind the planner itself carries as a companion (a voice memo `P1010001.WAV` beside `P1010001.JPG`) is
+deleted once its own copy is verified, as the planner's companion rule has it. The reviewer notes that holding Tab on
+the armed button does not move focus, trivial. `## UAT` rewritten for the shipped behaviour.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| fe0af08b-f31d-4540-83b5-5a5cd30e59e9 | main | Task-4 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 66 | 138 | 0 | 231,854 | 12,366,189 | 70,052 | 0 | 0 | 0:09:50.174 | 0:12:14.881 | 2026-12-10 14:37:56 | 2026-12-10 14:53:31 |
-| aa558e08c97609078 | reviewer | Review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 24 | 50 | 133,150 | 0 | 2,155,545 | 31,775 | 0 | 0 | 0:05:17.765 | 0:05:25.589 | 2026-12-10 14:44:39 | 2026-12-10 14:52:14 |
-| ab9b29529122136c2 | security | Security review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 32 | 100,944 | 0 | 1,065,946 | 16,981 | 0 | 0 | 0:02:52.405 | 0:02:55.909 | 2026-12-10 14:44:46 | 2026-12-10 14:51:55 |
-| **Total** |  |  |  |  |  |  |  | 105 | 220 | 234,094 | 231,854 | 15,587,680 | 118,808 | 0 | 0 | 0:18:00.344 | 0:20:36.379 | 2026-12-10 14:37:56 | 2026-12-10 14:53:31 |
+| fe0af08b-f31d-4540-83b5-5a5cd30e59e9 | main | Task-4 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 73 | 156 | 0 | 239,331 | 14,218,842 | 73,370 | 0 | 0 | 0:10:21.042 | 0:12:51.199 | 2026-12-10 14:37:56 | 2026-12-10 14:55:36 |
+| aa558e08c97609078 | reviewer | Review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 27 | 58 | 143,421 | 0 | 2,565,961 | 34,682 | 0 | 0 | 0:05:46.406 | 0:05:58.672 | 2026-12-10 14:44:39 | 2026-12-10 14:54:40 |
+| ab9b29529122136c2 | security | Security review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 19 | 42 | 113,594 | 0 | 1,498,846 | 23,936 | 0 | 0 | 0:04:02.098 | 0:04:06.440 | 2026-12-10 14:44:46 | 2026-12-10 14:55:16 |
+| **Total** |  |  |  |  |  |  |  | 119 | 256 | 257,015 | 239,331 | 18,283,649 | 131,988 | 0 | 0 | 0:20:09.546 | 0:22:56.311 | 2026-12-10 14:37:56 | 2026-12-10 14:55:36 |
