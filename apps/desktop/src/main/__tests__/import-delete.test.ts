@@ -270,6 +270,42 @@ describe('deleting the originals', () => {
     SLOW,
   );
 
+  it(
+    'never deletes a clip named as the companion of a take it is not, whatever the request says',
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
+      roots.push(root);
+      const card = path.join(root, 'card');
+      await writeMockCard('tascam-x8', card, { sessions: [2], limit: 3 });
+      // A clip of a video camera, named like the take's own stem: the read puts it under Video.
+      const clip = path.join(card, 'SOUND', '261128_0064.MP4');
+      await writeFile(clip, 'a video camera clip');
+      const { files } = await readCard(card, () => undefined);
+      expect(files.find((f) => f.path === clip)?.destination).toBe('Video');
+      const event = path.join(root, 'out', '2026-11-28 - Test');
+      const request = await plan(card, event, files);
+      expect(request.entries.some((e) => e.src === clip)).toBe(false);
+
+      const owner = files.find((f) => f.name.endsWith('_MIX.wav'))!.path;
+      const audio = path.join(event, 'Audio');
+      const forged = {
+        src: clip,
+        srcName: path.basename(clip),
+        targetFolder: audio,
+        targetName: '2026-11-28 23-03-31-952.mp4',
+        targetPath: path.join(audio, '2026-11-28 23-03-31-952.mp4'),
+        status: 'new' as const,
+        companionOf: owner,
+      };
+      const result = await run({ ...request, entries: [...request.entries, forged] });
+      expect(result.copied).toBe(request.entries.length + 1);
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted).toEqual({ deleted: request.entries.length, kept: 1, failed: [] });
+      expect(await readFile(clip, 'utf8')).toBe('a video camera clip');
+    },
+    SLOW,
+  );
+
   it('never deletes a file the card read did not find, whatever the request names', async () => {
     const { root, card } = await freshCard();
     // A crafted entry: a file in the camera's database, which the walk never lists.

@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:58+01:00'
-touched: '2026-12-10T16:10+01:00'
+touched: '2026-12-10T16:20+01:00'
 ---
 
 # Task-5 · Import the X8 recorder: WAV takes into Audio, named by the start of each take
@@ -132,11 +132,41 @@ the photos'.
 - Checks: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (image-utils 530, desktop 466, mock-card 15)
   and `pnpm build` (renderer CSS 40.6 kB, no WASI) green.
 
+### 2026-12-10 — review round 1 of cae4074: 1 security and 9 reviewer findings, all fixed
+
+`reviewer` and `security` read `cae4074` (no external reviewer configured).
+
+- **Security:** a medium the import only lists (a `Video` clip `ZOOM0001.MOV` beside `ZOOM0001_LR.WAV`, or `IMG_1.MOV`
+  beside `IMG_1.JPG`) travelled as a companion into Audio/DCIM and became deletable. Fixed twice: the import's plan
+  drops every unplanned medium from the source listings (never from a target's), and `fromTheRead` refuses a companion
+  that is card media itself. Tests: the plan carries neither clip; a forged companion entry is copied, not deleted.
+- **Re-run stripped a named take's labels** → `splitTake` also recognises the generated `<stamp>[~hash] <track>` stem;
+  tests: a named take and a suffixed one are `unchanged` on the next run.
+- **`TimeReference` with no time of day (0, free-run)** → `bwfStart` gives null beyond 60 s from
+  `DateTimeOriginal − Duration`, the ladder names it; test.
+- **A photo and a voice memo of one stem shared one target folder; a photo made a voice memo a take** → the group
+  key includes the target folder; a take's own file must be a non-media file; tests.
+- **Info panel read a focused WAV (and video) whole and showed stars** → `useFullImage` and the stars only for
+  `isImageFile`.
+- **`~hash` before a track label reported `new`** → `HASH_SUFFIX` accepts a following space; test.
+- **A companion could be planned twice** → `claimed`, one entry per companion; test.
+- **`fromTheRead` wider than CLAUDE.md said** → not narrowed (only an MD5-verified copy is ever deleted, and media are
+  now refused); CLAUDE.md states the rule as it is.
+- **`LONGEST_NAME` too short for track names** → the MAX_PATH budget takes the longest planned name.
+- **A move left the take's `.bin` behind** → a move finds takes by name alone and carries the `.bin`, keeping every
+  name exactly; tests for card and named takes.
+- Known limit, kept: renaming ONE track of a take alone takes the `.bin` with it, and the other track is a lone file
+  afterwards. The culler's folder rename takes the whole take.
+- Checks green again: format, lint (the 7 existing warnings), typecheck, test (image-utils 539, desktop 467, mock-card
+  15), build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 93 | 186 | 0 | 270,344 | 20,461,501 | 71,318 | 0 | 0 | 0:10:16.368 | 0:12:02.965 | 2026-12-10 14:58:31 | 2026-12-10 15:10:32 |
-| **Total** |  |  |  |  |  |  |  | 93 | 186 | 0 | 270,344 | 20,461,501 | 71,318 | 0 | 0 | 0:10:16.368 | 0:12:02.965 | 2026-12-10 14:58:31 | 2026-12-10 15:10:32 |
+| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 112 | 228 | 0 | 312,731 | 26,546,240 | 99,809 | 0 | 0 | 0:14:18.757 | 0:16:58.139 | 2026-12-10 14:58:31 | 2026-12-10 15:19:31 |
+| a280f156951558b55 | reviewer | Review Task-5 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 68 | 148,083 | 0 | 3,736,501 | 35,251 | 0 | 0 | 0:05:28.905 | 0:05:43.756 | 2026-12-10 15:11:07 | 2026-12-10 15:16:30 |
+| a77142643f3ac5d9b | security | Security review Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 34 | 108,474 | 0 | 1,419,252 | 16,662 | 0 | 0 | 0:02:42.767 | 0:02:48.359 | 2026-12-10 15:11:15 | 2026-12-10 15:13:52 |
+| **Total** |  |  |  |  |  |  |  | 163 | 330 | 256,557 | 312,731 | 31,701,993 | 151,722 | 0 | 0 | 0:22:30.429 | 0:25:30.254 | 2026-12-10 14:58:31 | 2026-12-10 15:19:31 |

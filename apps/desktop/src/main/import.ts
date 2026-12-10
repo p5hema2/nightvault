@@ -201,6 +201,9 @@ function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolea
   const owner = entry.companionOf;
   if (owner === undefined || !media.has(owner)) return false;
   if (path.dirname(entry.src) !== path.dirname(owner)) return false;
+  // A companion is never media of its own: a clip the read put under Video, named like a take or a
+  // photo, is not deleted on the strength of a file beside it — by a crafted request or otherwise.
+  if (isCardMedia(path.basename(entry.src))) return false;
   const stem = path.parse(owner).name;
   const take = isAudioFile(owner) ? splitTake(stem)?.take : undefined;
   const name = path.basename(entry.src);
@@ -308,8 +311,9 @@ export const MAX_FAILS_IN_A_ROW = 5;
 const SPACE_MARGIN = 1.02;
 
 /**
- * The longest name the planner gives, with its separator: `YYYY-MM-DD HH-MM-SS-fff~hhhh.ext`,
- * 33 characters as rename-by-date's MAX_PATH budget counts it.
+ * The longest name the planner gives a photo, with its separator: `YYYY-MM-DD HH-MM-SS-fff~hhhh.ext`,
+ * 33 characters as rename-by-date's MAX_PATH budget counts it. A take's track names are longer and
+ * count by their own length.
  */
 const LONGEST_NAME = 33;
 
@@ -506,7 +510,10 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
       ...destinations.map((f) => f.length),
       ...targetFolders.map((f) => f.length),
     );
-    const budget = WINDOWS_MAX_TARGET_PATH - (deepest + 1 + LONGEST_NAME);
+    // A take's track label makes a name longer than the photo form (`… MIX.wav`): the longest
+    // name this plan writes counts, at least the photo form's.
+    const longest = Math.max(LONGEST_NAME, ...copies.map((e) => e.targetName.length));
+    const budget = WINDOWS_MAX_TARGET_PATH - (deepest + 1 + longest);
     add(
       'MAX_PATH-Budget',
       budget >= 0 ? null : `Zielpfad ist ${-budget} Zeichen zu tief`,

@@ -414,6 +414,46 @@ describe('planImport', () => {
     ]);
   });
 
+  it('carries no clip the import only lists, whatever stem it shares', async () => {
+    // A recorder's MOV beside its WAV, a photo's MOV from another camera: both go to Video, which
+    // is listed only. Neither may travel as a companion into Audio or DCIM.
+    const { files } = classifyCard([
+      record('/c/ZOOM/ZOOM0001_LR.WAV', { MIMEType: 'audio/x-wav', ...at('2026:11:14 21:45:03') }),
+      record('/c/ZOOM/ZOOM0001.MOV', { MIMEType: 'video/quicktime' }),
+      record('/c/DCIM/IMG_1.JPG', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/IMG_1.MOV', { Make: 'DJI', MIMEType: 'video/quicktime' }),
+    ]);
+    expect(files.map((f) => [f.name, f.destination])).toEqual([
+      ['ZOOM0001_LR.WAV', 'Audio'],
+      ['ZOOM0001.MOV', 'Video'],
+      ['IMG_1.JPG', 'DCIM'],
+      ['IMG_1.MOV', 'Video'],
+    ]);
+    const entries = await planImport(files, event, {
+      listing: listingOf(files.map((f) => f.path)),
+      contentKey: async () => 'ffff0000',
+    });
+    expect(entries.map((e) => [e.srcName, e.targetName])).toEqual([
+      ['ZOOM0001_LR.WAV', '2026-11-14 21-45-03-000.wav'],
+      ['IMG_1.JPG', '2026-10-31 21-00-00-000.jpg'],
+    ]);
+  });
+
+  it('sends a photo and a voice memo of one stem each to its own folder', async () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/IMG_0001.WAV', { MIMEType: 'audio/x-wav', ...at('2026:11:14 09:00:05') }),
+      record('/c/DCIM/IMG_0001.JPG', at('2026:11:14 09:00:00')),
+    ]);
+    const entries = await planImport(files, event, {
+      listing: listingOf(files.map((f) => f.path)),
+      contentKey: async () => 'ffff0000',
+    });
+    expect(entries.map((e) => [e.srcName, e.targetPath])).toEqual([
+      ['IMG_0001.WAV', `${event}/Audio/2026-11-14 09-00-05-000.wav`],
+      ['IMG_0001.JPG', `${dcim}/2026-11-14 09-00-00-000.jpg`],
+    ]);
+  });
+
   describe('an X8 take', () => {
     /** Take 0050's BWF tags: the two tracks carry the same start, 20:45:02.952. */
     const BWF = {
@@ -456,6 +496,18 @@ describe('planImport', () => {
         ['261114_0050_3-4.wav', 'new', named[0]],
         ['261114_0050.bin', 'new', named[1]],
         ['261114_0050_MIX.wav', 'new', named[2]],
+      ]);
+    });
+
+    it('reports a track that takes a suffix as hash suffix', async () => {
+      const entries = await planImport(read().files, event, {
+        listing: listingOf([...card, named[2]!]),
+        contentKey: async (p) => (p === card[2] ? 'abcd0000' : 'ffff0000'),
+      });
+      expect(entries.map((e) => [e.srcName, e.status, e.targetName])).toEqual([
+        ['261114_0050_3-4.wav', 'hash-suffix', '2026-11-14 20-45-02-952~abcd 3-4.wav'],
+        ['261114_0050.bin', 'hash-suffix', '2026-11-14 20-45-02-952~abcd.bin'],
+        ['261114_0050_MIX.wav', 'hash-suffix', '2026-11-14 20-45-02-952~abcd MIX.wav'],
       ]);
     });
 

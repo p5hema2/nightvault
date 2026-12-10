@@ -354,17 +354,36 @@ export async function planImport(
 ): Promise<ImportPlanEntry[]> {
   const planned = files.filter((f) => PLANNED_DESTINATIONS.has(f.destination));
   const destinationOf = new Map(planned.map((f) => [f.path, f.destination]));
+  // A medium the import only lists (a video camera's clip) is not a companion of a planned file
+  // that shares its stem: it would travel into the wrong folder under another file's time, and its
+  // original would become deletable. Out of the SOURCE listings only; a target's listing stays whole.
+  const targets = new Set(
+    [...PLANNED_DESTINATIONS].map((d) => destinationFolder(eventFolder, d).toLowerCase()),
+  );
+  const unplanned = files.filter((f) => !PLANNED_DESTINATIONS.has(f.destination));
+  const listing = new Map(options.listing);
+  for (const f of unplanned) {
+    if (targets.has(f.folder.toLowerCase())) continue; // there it holds its name
+    const names = listing.get(f.folder);
+    if (names?.get(f.name.toLowerCase()) !== f.path) continue;
+    const kept = new Map(names);
+    kept.delete(f.name.toLowerCase());
+    listing.set(f.folder, kept);
+  }
   const plan = await planCaptureNames(
     planned.map((f) => ({ path: f.path, folder: f.folder, name: f.name, tags: f.tags })),
     (source) => destinationFolder(eventFolder, destinationOf.get(source.path)!),
-    options,
+    { ...options, listing },
     true,
   );
   return plan.entries.map(importEntry);
 }
 
-/** A `~hash` suffix, as `planWith` appends it: a tilde and four hex digits of the content key. */
-const HASH_SUFFIX = /~[0-9a-f]{4}(?:\.|$)/;
+/**
+ * A `~hash` suffix, as `planWith` appends it: a tilde and four hex digits of the content key, then
+ * the extension, the end, or a take's track label (`…~abcd MIX.wav`).
+ */
+const HASH_SUFFIX = /~[0-9a-f]{4}(?:[. ]|$)/;
 
 function importEntry(entry: RenamePlanEntry): ImportPlanEntry {
   const base = {

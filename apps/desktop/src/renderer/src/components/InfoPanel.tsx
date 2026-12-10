@@ -4,6 +4,7 @@ import { StarRating } from './StarRating';
 import { Histogram } from './Histogram';
 import { useZoomPan } from '../hooks/useZoomPan';
 import { useFullImage } from '../hooks/useFullImage';
+import { isImageFile } from '@photo-culler/image-utils/media';
 import { FocusPeakingOverlay } from './FocusPeakingOverlay';
 import { ExposureClippingOverlay } from './ExposureClippingOverlay';
 import { AfPointOverlay } from './AfPointOverlay';
@@ -165,6 +166,11 @@ export function InfoPanel({
   const [imageDimensions, setImageDimensions] = useState({ width: 0, height: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
   const placeholderCanvasRef = useRef<HTMLCanvasElement>(null);
+  /**
+   * Only a still is read whole and rated here. A clip or an X8 take is gigabytes: `READ_FILE` would
+   * pull all of it through IPC for a preview nobody can decode, and a star on it does nothing.
+   */
+  const still = image != null && isImageFile(image.name);
 
   /**
    * The full-resolution original, which is what the user judges sharpness and
@@ -179,7 +185,7 @@ export function InfoPanel({
     url: previewUrl,
     urlPath: previewUrlPath,
     isLoading: loadingPreview,
-  } = useFullImage(isOpen ? (image?.path ?? null) : null, {
+  } = useFullImage(isOpen && still ? (image?.path ?? null) : null, {
     debounceMs: 180,
     // A rotation rewrites the file's EXIF Orientation tag under an unchanged
     // path, so the original already read carries the old one.
@@ -406,15 +412,17 @@ export function InfoPanel({
                     >
                       {image.name}
                     </h2>
-                    <div className="-ml-1" data-testid="info-panel-rating">
-                      <StarRating
-                        rating={rating}
-                        onRate={(value) => onRate(image.path, value)}
-                        interactive
-                        size="lg"
-                        focusable
-                      />
-                    </div>
+                    {still && (
+                      <div className="-ml-1" data-testid="info-panel-rating">
+                        <StarRating
+                          rating={rating}
+                          onRate={(value) => onRate(image.path, value)}
+                          interactive
+                          size="lg"
+                          focusable
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Quality score with subscores */}

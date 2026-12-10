@@ -27,7 +27,7 @@ import {
   type StampTag,
   type TimestampTags,
 } from './naming';
-import { isAudioFile } from './media';
+import { isAudioFile, isMediaFile } from './media';
 
 export type { RenameAction, RenameCompanionKind, RenamePlan, RenamePlanEntry };
 
@@ -145,13 +145,32 @@ interface Group {
 
 /* -------------------------------------------------------------------- takes -- */
 
-/** `<take>_<track>`: the X8's `261114_0050_MIX`, a Zoom's `ZOOM0001_LR`. */
-const TAKE_TRACK = /^(.+)_([^_]+)$/;
+/**
+ * A take's track as this planner NAMES it: `<stamp>[~hash] <track>`. Recognised first, so that a
+ * second rename over an imported event finds its takes again instead of stripping their labels.
+ * Only the exact generated stem qualifies: a plain `2026-11-14 20-45-02-952.wav` has no space after
+ * its stamp and is no track.
+ */
+const NAMED_TRACK = /^(\d{4}-\d\d-\d\d \d\d-\d\d-\d\d-\d{3}(?:~[0-9a-f]{4})?) (\S.*)$/;
 
-/** A file stem split into the take and its track, by the name alone; null without an `_`. */
-export function splitTake(stem: string): { take: string; track: string } | null {
-  const m = TAKE_TRACK.exec(stem);
-  return m ? { take: m[1]!, track: m[2]! } : null;
+/** `<take>_<track>` as a recorder writes it: the X8's `261114_0050_MIX`, a Zoom's `ZOOM0001_LR`. */
+const CARD_TRACK = /^(.+)_([^_]+)$/;
+
+/**
+ * A file stem split into the take, the separator and the track, by the name alone; null when it
+ * has neither form.
+ */
+export function splitTake(stem: string): { take: string; sep: string; track: string } | null {
+  const named = NAMED_TRACK.exec(stem);
+  if (named) return { take: named[1]!, sep: ' ', track: named[2]! };
+  const card = CARD_TRACK.exec(stem);
+  return card ? { take: card[1]!, sep: '_', track: card[2]! } : null;
+}
+
+interface TakeTrack {
+  take: string;
+  sep: string;
+  track: string;
 }
 
 /**
@@ -161,14 +180,20 @@ export function splitTake(stem: string): { take: string; track: string } | null 
  *
  * A take is only recognised where the name alone cannot mislead: audio files of one folder sharing
  * the `<take>` prefix AND the very same start, and either two of them or a file of the take's own
- * stem beside them. A dictaphone's `Rec_1.wav` and `Rec_2.wav` are two recordings at two times,
- * and a lone `Voice_001.mp3` keeps the name any file would get.
+ * stem beside them that is no medium (the X8's `.bin`). A dictaphone's `Rec_1.wav` and `Rec_2.wav`
+ * are two recordings at two times, a lone `Voice_001.mp3` keeps the name any file would get, and a
+ * photo `IMG_1.JPG` beside a voice memo `IMG_1_memo.wav` makes no take of it.
+ *
+ * `sameStart` is off for a move, which has no tags and changes no name: there the take only
+ * decides what travels together, and each file keeps its own name exactly.
  */
 function findTakes(
   sources: readonly RenameSource[],
   listing: ReadonlyMap<string, ReadonlyMap<string, string>>,
-): Map<string, { take: string; track: string }> {
-  const byTake = new Map<string, { source: RenameSource; take: string; track: string }[]>();
+  sameStart: boolean,
+): Map<string, TakeTrack> {
+  const planned = new Set(sources.map((s) => s.path.toLowerCase()));
+  const byTake = new Map<string, ({ source: RenameSource } & TakeTrack)[]>();
   for (const source of sources) {
     if (!isAudioFile(source.name)) continue;
     const parts = splitTake(splitBasename(source.name).stem);
@@ -177,17 +202,22 @@ function findTakes(
     byTake.set(key, [...(byTake.get(key) ?? []), { source, ...parts }]);
   }
 
-  const takes = new Map<string, { take: string; track: string }>();
+  const takes = new Map<string, TakeTrack>();
   for (const tracks of byTake.values()) {
     const { take, source: first } = tracks[0]!;
-    const start = nameFromTags(first.tags)?.stamp.name;
-    if (!start || tracks.some((t) => nameFromTags(t.source.tags)?.stamp.name !== start)) continue;
+    if (sameStart) {
+      const start = nameFromTags(first.tags)?.stamp.name;
+      if (!start || tracks.some((t) => nameFromTags(t.source.tags)?.stamp.name !== start)) continue;
+    }
+    // A file of the take's own stem that is neither planned nor a medium: the X8's `.bin`. A clip
+    // `ZOOM0001.MOV` beside `ZOOM0001_LR.WAV` is media in its own right and makes no take.
     const prefix = take.toLowerCase() + '.';
-    const ownFile = [...(listing.get(first.folder)?.keys() ?? [])].some((name) =>
-      name.startsWith(prefix),
+    const ownFile = [...(listing.get(first.folder) ?? [])].some(
+      ([name, path]) =>
+        name.startsWith(prefix) && !planned.has(path.toLowerCase()) && !isMediaFile(name),
     );
     if (tracks.length < 2 && !ownFile) continue;
-    for (const t of tracks) takes.set(t.source.path, { take, track: t.track });
+    for (const t of tracks) takes.set(t.source.path, { take: t.take, sep: t.sep, track: t.track });
   }
   return takes;
 }
@@ -251,7 +281,7 @@ export async function planCaptureNames(
       folderFor,
       nameFor: timestampNamer,
       perMemberDuplicates,
-      takes: true,
+      takes: 'named',
     },
   );
 }
@@ -287,6 +317,7 @@ export async function planMoves(
       // is what keeps a RAW and its JPEG on one suffix when the target folder
       // already holds their name.
       nameFor: (group) => ({ base: group.stem, tag: null }),
+      takes: 'kept',
     },
   );
 }
@@ -307,10 +338,11 @@ interface PlanStrategy {
    */
   perMemberDuplicates?: boolean;
   /**
-   * Whether the tracks of a take share one base name (`findTakes`). On for every plan that names
-   * by capture time; off for a move, which keeps each file's own stem.
+   * How the tracks of a take are found (`findTakes`) and labelled: `'named'` for every plan that
+   * names by capture time — one start, the track after a space, `<stamp> MIX.wav` —, `'kept'` for
+   * a move, which keeps each file's name as it is and only carries the take together.
    */
-  takes?: boolean;
+  takes: 'named' | 'kept';
 }
 
 /** The timestamp ladder, as a namer. Null means no member carried a date. */
@@ -332,7 +364,7 @@ async function planWith(
   const entries: RenamePlanEntry[] = [];
   const groups = new Map<string, Group>();
   const sourcePaths = new Set(sources.map((s) => s.path.toLowerCase()));
-  const takes = strategy.takes ? findTakes(sources, listing) : new Map<string, never>();
+  const takes = findTakes(sources, listing, strategy.takes === 'named');
 
   // --- 1. Bucket by (source folder, stem) ------------------------------------
   // A shot's RAW and JPEG must get the same base name AND the same suffix, or
@@ -352,10 +384,14 @@ async function planWith(
     const split = splitBasename(source.name);
     const { ext } = split;
     // A track of a take joins the take's group under the take's stem and keeps its track as a
-    // label: `261114_0050_MIX.wav` → `<stamp> MIX.wav`, beside `<stamp>.bin`.
+    // label: `261114_0050_MIX.wav` → `<stamp> MIX.wav`, beside `<stamp>.bin`; a move keeps the
+    // separator the name has, so it renames nothing.
     const inTake = takes.get(source.path);
     const stem = inTake?.take ?? split.stem;
-    const key = `${source.folder}\u0000${stem}`;
+    const label = !inTake ? '' : (strategy.takes === 'named' ? ' ' : inTake.sep) + inTake.track;
+    // The TARGET folder is part of the key: an import sends a photo and a voice memo of one stem
+    // (`IMG_1.JPG`, `IMG_1.WAV`) to DCIM and Audio, and one group has one target folder.
+    const key = `${source.folder}\u0000${stem}\u0000${targetFolder}`;
     const group =
       groups.get(key) ??
       ({
@@ -366,10 +402,10 @@ async function planWith(
         members: [],
         stems: [{ stem, label: '' }],
       } as Group);
-    if (inTake) group.stems.push({ stem: split.stem, label: ` ${inTake.track}` });
+    if (inTake) group.stems.push({ stem: split.stem, label });
     group.members.push({
       source,
-      label: inTake ? ` ${inTake.track}` : '',
+      label,
       // Lower-cased HERE, once, because every target name downstream is built
       // from `member.ext` — the collision candidate and the allocated name
       // both — and the two must not be able to disagree. The collision lookup
@@ -402,6 +438,13 @@ async function planWith(
     }
     return ns;
   };
+
+  /**
+   * Companions already planned, lower case. One file travels once: two groups can own one stem —
+   * a photo and a voice memo of one stem bound for two folders, or a track stem that is another
+   * file's whole stem — and a second entry for the same source would copy or move it twice.
+   */
+  const claimed = new Set<string>();
 
   // --- 3. Allocate, group by group ------------------------------------------
   // Sorted so the plan is a pure function of its inputs: two runs over the same
@@ -512,6 +555,8 @@ async function planWith(
     if (!companions || !groupRenames) continue;
 
     for (const found of companionsOf(group, listing, sourcePaths, stemsByFolder)) {
+      if (claimed.has(found.path.toLowerCase())) continue;
+      claimed.add(found.path.toLowerCase());
       const entry = allocate(
         { path: found.path, folder: group.srcFolder, name: found.name, tags: {} },
         found.prefix + stemName + found.label + targetExtension(found.tail),

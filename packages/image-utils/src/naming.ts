@@ -147,6 +147,13 @@ export type BwfTags = Partial<
 
 const DAY_MS = 86_400_000;
 
+/**
+ * How far the start may lie from `DateTimeOriginal − Duration` and still be believed. The X8 is off
+ * by under half a second (its end is whole seconds); a reference that is no time of day — 0 from a
+ * DAW, a free-running timecode — is off by hours, and the ladder names that file instead.
+ */
+const BWF_TOLERANCE_MS = 60_000;
+
 /** A tag's number, or NaN when it is absent or empty: `Number('')` would be 0. */
 function tagNumber(value: string | undefined): number {
   return value === undefined || value.trim() === '' ? NaN : Number(value);
@@ -165,6 +172,8 @@ function tagNumber(value: string | undefined): number {
  *   one whose clock time lies nearest to it is taken, so a take begun a fraction of a second
  *   either side of midnight cannot slip a day. The file name's `YYMMDD` is the day the file was
  *   opened, not the day the set began, and is not read.
+ * - **A reference that is no time of day** — further than a minute from that estimate, such as
+ *   the 0 a DAW writes — gives null, and the ladder names the file.
  *
  * Wall-clock arithmetic in a UTC frame: `Date.UTC` consults no time zone, so no DST jump can move
  * a take, as no time zone moves a photo (see `parseStamp`).
@@ -188,6 +197,7 @@ export function bwfStart(tags: BwfTags): ParsedStamp | null {
   const start = [midnight - DAY_MS, midnight, midnight + DAY_MS]
     .map((d) => d + clock)
     .reduce((best, c) => (Math.abs(c - estimate) < Math.abs(best - estimate) ? c : best));
+  if (Math.abs(start - estimate) > BWF_TOLERANCE_MS) return null;
 
   const t = new Date(start);
   const p2 = (n: number): string => String(n).padStart(2, '0');

@@ -228,6 +228,15 @@ describe('bwfStart', () => {
     expect(bwfStart({ ...x8(3585741696, '0000:00:00 00:00:00') })).toBeNull();
   });
 
+  it('leaves a reference that is no time of day to the ladder', () => {
+    // A DAW writes 0; a take recorded 15:00–15:10 would otherwise be named midnight.
+    const daw = { ...x8(0, '2026:11:14 15:10:00', 600) };
+    expect(bwfStart(daw)).toBeNull();
+    expect(nameFromTags(daw)?.tag).toBe('DateTimeOriginal');
+    // Free-running timecode from 01:00, recorded at 20:00.
+    expect(bwfStart(x8(3600 * 48000, '2026:11:14 20:10:00', 600))).toBeNull();
+  });
+
   it('leaves every file without TimeReference to the ladder, photos and videos alike', () => {
     expect(nameFromTags({ Duration: '12.5', MediaCreateDate: '2025:08:24 14:30:12' })?.tag).toBe(
       'MediaCreateDate',

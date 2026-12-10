@@ -334,19 +334,31 @@ database. A `Private` folder anywhere else is an ordinary folder.
   SampleRate` mod 24 h — the X8 counts from midnight of the day the SET began, past 24 h and past
   2^32 samples — and the date that of `DateTimeOriginal − Duration`, choosing among three days the
   one whose clock lies nearest that estimate, so a start a moment either side of midnight cannot
-  slip a day. Only a BWF file carries `TimeReference`, so `TIMESTAMP_TAGS` and the 937-input golden
-  test are untouched; a WAV without `bext` falls back to the ladder. The three tags are read with
+  slip a day. A start more than a minute from that estimate is no time of day — the 0 a DAW writes,
+  a free-running timecode — and falls back to the ladder, as a WAV without `bext` does. Only a BWF
+  file carries `TimeReference`, so `TIMESTAMP_TAGS` and the 937-input golden test are untouched. The three tags are read with
   `#` (`TIMESTAMP_READ_ARGS`): printed, `Duration` is `0:59:59` and loses the milliseconds. Note the
   X8 splits a take every **3599.904 s**, not every hour, so each following take of a set starts
   0.096 s earlier on the clock — take 0054 is `00-45-02-568`, not `-952`.
 - **`findTakes` in `rename.ts`** groups audio files of one folder named `<take>_<track>` with the
-  very same start, when there are two of them or a file of the take's own stem lies beside them:
-  `261114_0050_MIX.wav`, `_3-4.wav` and `261114_0050.bin` become `<stamp> MIX.wav`, `<stamp> 3-4.wav`
-  and `<stamp>.bin` (Martin, 2026-12-10, option A), one suffix for all on a collision. The two
-  conditions are what keep a dictaphone's `Rec_1.wav`/`Rec_2.wav` (two times) and a lone
-  `Voice_001.mp3` out of it. On for every capture-time plan, the in-place rename included, so the
-  import and the culler name a take alike; off for a move, which keeps stems. The delete's
-  `fromTheRead` accepts a track's `.bin` by the same take stem, nothing wider.
+  very same start, when there are two of them or a non-media file of the take's own stem lies
+  beside them: `261114_0050_MIX.wav`, `_3-4.wav` and `261114_0050.bin` become `<stamp> MIX.wav`,
+  `<stamp> 3-4.wav` and `<stamp>.bin` (Martin, 2026-12-10, option A), one suffix for all on a
+  collision (`<stamp>~abcd MIX.wav`). The conditions keep a dictaphone's `Rec_1.wav`/`Rec_2.wav`
+  (two times), a lone `Voice_001.mp3` and a photo's voice memo out of it. **It recognises its own
+  output too** — `<stamp>[~hash] <track>`, the exact generated stem only — or a second rename over
+  an imported event strips every label and splits the take; `splitTake` is that one place. The
+  capture-time plans (rename and import) label after a space; a move finds takes by name alone,
+  keeps each name exactly and only carries the `.bin` along.
+- **A group's TARGET folder is part of its key**, so a photo and a voice memo of one stem
+  (`IMG_1.JPG`, `IMG_1.WAV`) go to `DCIM` and `Audio` each; and a companion is planned ONCE
+  (`claimed`), because two groups can now own one stem. `assertNoOverlap` checks targets, not
+  sources, so a second entry for one source would pass it.
+- **The delete's `fromTheRead` accepts a non-media file of the audio owner's take stem** — wider
+  than the planner, which forms a take only under the conditions above, but only a copy verified by
+  MD5 is ever deleted. It refuses any companion that is card media itself, and the import's plan
+  drops every medium it only lists (a `Video` clip) from the source listings, so a clip named like a
+  take or a photo never travels as a companion — into the wrong folder, deletable.
 
 **The import's copy is the third thing that writes a user's files, and it verifies every one.** `copyVerified` in
 `main/import.ts` hashes the source WHILE reading it (1 MiB blocks; ~8 % against the card's speed), creates the
