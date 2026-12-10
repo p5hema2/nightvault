@@ -13,6 +13,14 @@ das gebündelte ExifTool `win/` und `mac/` ist per `.gitignore` ausgeschlossen).
   dienen dazu, in langen Videos schnell etwas zu finden.
 - Originale auf der Karte werden **gelöscht, sobald sie gegen die Kopie geprüft sind**.
 - Reihenfolge: **Import** (Lumix → X8 → DJI-Kameras), **danach** die Übersicht.
+- **Der Import ist geräte-agnostisch.** Er weiß vorher nicht, welche Karte steckt, sondern sieht sich **jede Datei**
+  an (Dateityp, `Make`/`Model`, `Originator`, Begleitdateien) und ordnet sie zu: Foto → `DCIM/`, Video der Fotokamera
+  → `DCIM/`, Video einer Videokamera → `Video/`, Audio → `Audio/`. Eine Karte kann alles gemischt enthalten, auch weil
+  Karten zwischen Geräten getauscht werden. Eine Erkennung „pro Karte“ gibt es nicht.
+- Sessions mehrerer Geräte, die sich zeitlich überschneiden, gehören zum selben Event (z. B. Lumix + X8 am
+  2026-11-14).
+- Arbeit nach Flow: **vertikaler Schnitt**, bis zu **3 Lanes** parallel, Abnahme **gegen Mock-Karten**, die aus der
+  aufgezeichneten Struktur der echten Karten gebaut werden (`fixtures/cards/`).
 
 ## 1. Ausgangslage
 
@@ -84,7 +92,9 @@ Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
 
 **P4: Audio (TASCAM Portacapture X8)**, kommt direkt nach dem Lumix-Import
 - `wav` in `media.ts` als eigene Klasse (`audio`) aufnehmen; der Culler zeigt Audio vorerst nur an, bewertet es aber nicht.
-- **Startzeit** aus BWF `bext.TimeReference` (Samples seit Mitternacht ÷ Samplerate) plus `OriginationDate`. Nicht `OriginationTime` nehmen: Die ist beim X8 der **Endzeitpunkt** (gemessen: 0050 startet 20:45:03, OriginationTime 21:45:03).
+- **Startzeit:** Uhrzeit aus BWF `TimeReference` (Samples ÷ Samplerate, **modulo 24 h**, weil sie über einen Set
+  hinweg über Mitternacht weiterzählt), Datum aus `DateTimeOriginal − Duration`. `DateTimeOriginal` selbst ist beim
+  X8 der **Endzeitpunkt** (Details in `fixtures/cards/README.md`).
 - Der Dateiname `261114_0050` ist Datum + Take-Nummer, **keine Uhrzeit**. `_MIX`, `_3-4` und `.bin` werden über das Präfix `JJMMTT_NNNN` gruppiert.
 - Dateien werden auf je ~1 GB/1 h aufgeteilt, ein Set kann also aus mehreren Takes bestehen.
 
@@ -100,4 +110,7 @@ Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
 
 ## 5. Offene Fragen
 
-- Dateinamen für Audio: Vorschlag Startzeit + Spur, z. B. `2026-11-14 20-45-03-000 MIX.wav`.
+- Dateinamen für Audio: Vorschlag Startzeit + Spur, z. B. `2026-11-14 20-45-02-952 MIX.wav`.
+- Woran wird „Fotokamera-Video“ von „Videokamera-Video“ unterschieden? Vorschlag: `Make`/`Model` des Videos gleich
+  dem einer Fotokamera, die auf derselben Karte oder im selben Event Fotos gemacht hat → `DCIM/`, sonst `Video/`.
+- Die DJI-Karte für die Mock-Struktur folgt.

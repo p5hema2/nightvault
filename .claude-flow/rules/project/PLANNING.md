@@ -1,20 +1,27 @@
 # Planning
 
 How this project plans its work. The flow's skills read it as prose before they cut tickets or fill pools, and ask
-the operator only for what it does not say.
+the operator only for what it does not say. Source: Martin, 2026-12-10.
 
 ## How the work is cut
 
-Vertical (a feature end to end), horizontal (a layer or a part at a time) or mixed, and why.
+**Vertical.** A ticket is a feature end to end: its pure logic in `packages/image-utils` with tests, the main-process
+side, the IPC channel and the screen, so that each landed ticket does something the user can try. A ticket is cut
+smaller by narrowing what it handles (one kind of file, one step of the import), not by splitting it into layers.
 
 ## The pools
 
-How the pools are laid out — per block, per stream of blocks, per person, or both — and the people who take them.
+One shared pool for nightvault, taken by up to **three lanes at once** on Martin's machine (`limits.machine_lanes: 3`
+in `config.local.yaml`). Tickets that build on each other say so in `depends`, so the lanes do not start them before
+their base has landed.
 
 ## Designs and versions
 
-When the designs come against the versions: ahead of the version that builds them, with it, or after its function.
+There are no separate designs: a screen is built with its ticket, following the existing components
+(`CODING-STANDARDS.md`, "The design source").
 
 ## Accepting a version
 
-Who accepts a version, against what, and what happens to the tickets it did not finish.
+Martin accepts a block **against mock data**, not against real cards: mock cards built from the recorded structure of
+the real ones (`fixtures/cards/`, see its `README.md`). Every acceptance criterion of an import ticket names the mock
+card it is checked on. A ticket the block did not finish goes back to the backlog.
