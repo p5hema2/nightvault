@@ -1,17 +1,4 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": [
-    {
-      "id": "Task-3",
-      "lane": "DESKTOP-BFCGO7I/lane-1",
-      "user": "martin-hess",
-      "section": "Import",
-      "since": "2026-12-10T14:18:08.000Z",
-      "branch": "feat/task-3-import-run-copy-a-camera-card-into-its",
-      "size": "M",
-      "status": "wip",
-      "pr": "-",
-      "title": "Import run: copy a camera card into its event folder with full MD5 verification and open it in the culler"
-    }
-  ]
+  "claims": []
 }
