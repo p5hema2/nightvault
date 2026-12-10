@@ -3,7 +3,7 @@ id: Task-5
 title: 'Import the X8 recorder: WAV takes into Audio, named by the start of each take'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T14:09+01:00'
-touched: '2026-12-10T14:20+01:00'
+statusdate: '2026-12-10T15:58+01:00'
+touched: '2026-12-10T15:58+01:00'
 ---
 
 # Task-5 · Import the X8 recorder: WAV takes into Audio, named by the start of each take
