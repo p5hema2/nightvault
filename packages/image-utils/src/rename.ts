@@ -446,13 +446,14 @@ async function planWith(
    * memo of one stem bound for DCIM and Audio, or a take's track stem that is also a photo's whole
    * stem — and a companion of that stem must travel ONCE, with the right file (`companionOwner`).
    * An index rather than a pass over every group's companions, which cost a re-run over a named
-   * JPEG+RAW folder minutes: only a stem with rivals is ever settled.
+   * JPEG+RAW folder minutes: only a stem with rivals is ever settled. Keyed by the stem as
+   * written, because `companionsOf` matches it case-sensitively: `IMG_1` and `img_1` are no rivals.
    */
   const stemOwners = new Map<string, Group[]>();
   for (const key of [...groups.keys()].sort()) {
     const group = groups.get(key)!;
     for (const { stem } of group.stems) {
-      const at = `${group.srcFolder}\u0000${stem.toLowerCase()}`;
+      const at = `${group.srcFolder}\u0000${stem}`;
       stemOwners.set(at, [...(stemOwners.get(at) ?? []), group]);
     }
   }
@@ -566,7 +567,7 @@ async function planWith(
     if (!companions || !groupRenames) continue;
 
     for (const found of companionsOf(group, listing, sourcePaths, stemsByFolder)) {
-      const rivals = stemOwners.get(`${group.srcFolder}\u0000${found.stem.toLowerCase()}`) ?? [];
+      const rivals = stemOwners.get(`${group.srcFolder}\u0000${found.stem}`) ?? [];
       if (rivals.length > 1 && companionOwner(rivals, found.name) !== group) continue;
       const entry = allocate(
         { path: found.path, folder: group.srcFolder, name: found.name, tags: {} },
@@ -710,20 +711,6 @@ interface Companion {
 }
 
 /**
- * Files beside the photo that share its stem and must move with it.
- *
- * Three shapes, all matched on the stem plus a literal dot so that `IMG_1` does
- * not swallow `IMG_12.JPG`:
- *
- *   `IMG_1234.ARW`      -> stem         (the RAW, a .THM, an .LRV, an .AAE)
- *   `IMG_1234.ARW.xmp`  -> sidecar      (named after the whole filename)
- *   `._IMG_1234.JPG`    -> appledouble  (macOS resource fork on an exFAT card)
- *
- * Anything already in `sourcePaths` is skipped: it is a photo or video in its
- * own right and has its own entry. And a candidate is only offered to the group
- * with the LONGEST matching stem, so a sidecar cannot follow the wrong photo.
- */
-/**
  * Which of several groups owning one stem a companion travels with: the group of the member whose
  * whole name it carries (`IMG_1.JPG.xmp`); otherwise a group that is not all audio, since a photo's
  * XMP and THM are what a stem companion usually is; then the first, in allocation order.
@@ -737,6 +724,20 @@ function companionOwner(rivals: readonly Group[], name: string): Group {
   return rivals.reduce((best, g) => (rank(g) < rank(best) ? g : best));
 }
 
+/**
+ * Files beside the photo that share its stem and must move with it.
+ *
+ * Three shapes, all matched on the stem plus a literal dot so that `IMG_1` does
+ * not swallow `IMG_12.JPG`:
+ *
+ *   `IMG_1234.ARW`      -> stem         (the RAW, a .THM, an .LRV, an .AAE)
+ *   `IMG_1234.ARW.xmp`  -> sidecar      (named after the whole filename)
+ *   `._IMG_1234.JPG`    -> appledouble  (macOS resource fork on an exFAT card)
+ *
+ * Anything already in `sourcePaths` is skipped: it is a photo or video in its
+ * own right and has its own entry. And a candidate is only offered to the group
+ * with the LONGEST matching stem, so a sidecar cannot follow the wrong photo.
+ */
 function companionsOf(
   group: Group,
   listing: ReadonlyMap<string, ReadonlyMap<string, string>>,

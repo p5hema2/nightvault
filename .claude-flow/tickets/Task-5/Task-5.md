@@ -3,7 +3,7 @@ id: Task-5
 title: 'Import the X8 recorder: WAV takes into Audio, named by the start of each take'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:58+01:00'
-touched: '2026-12-10T16:37+01:00'
+touched: '2026-12-10T16:44+01:00'
 ---
 
 # Task-5 · Import the X8 recorder: WAV takes into Audio, named by the start of each take
@@ -57,13 +57,28 @@ architecture decision (`ARCHITECTURE-GOAL.md`), hence *Needs input*.
 
 ## UAT
 
-**What to do:** `pnpm mock-card tascam-x8 /tmp/mock-x8`; *Import* → `/tmp/mock-x8` → tick the first session → event
-`Test` → *Check* → *Copy*.
+**What to do:**
 
-**What is correct:** `…/2026-11-14 - Test/Audio/` holds 21 files, the first three named after 20:45:02.952; the
-`.bin` beside its WAVs; take 0054's files dated 2026-11-15 00:45.
+1. `pnpm mock-card tascam-x8 /tmp/mock-x8`; *Import* → `/tmp/mock-x8` → tick the first session → event `Test` →
+   *Check* → *Copy*.
+2. In the report, open the event folder in the culler; click a WAV, open it in the loupe, press `3`.
+3. *Import* the same card again, first session, event `Test` → *Check*.
 
-**What would be wrong:** a take named by its end (21:45:03) or dated 2026-11-16.
+**What is correct:**
+
+1. `…/2026-11-14 - Test/Audio/` holds 21 files: the first take is `2026-11-14 20-45-02-952 MIX.wav`,
+   `… 3-4.wav` and `2026-11-14 20-45-02-952.bin`; each take's `.bin` sits beside its two WAVs; take 0054's files are
+   named `2026-11-15 00-45-02-568 …` (see below). The second set (2026-11-28) is its own session and was not copied.
+2. A WAV shows an audio tile with its extension, no stars and no quality badge; the loupe names the file and plays
+   nothing; `3` rates nothing.
+3. Every file is *already there*; nothing is copied.
+
+**A deviation to know:** the criteria give take 0054 as `00:45:02.952`. The stated rule (`TimeReference ÷
+SampleRate`) gives `00:45:02.568`, because the X8 splits a take every 3599.904 s, not every hour, so each following
+take of a set starts 0.096 s earlier. The build follows the rule; the tests pin `.568`.
+
+**What would be wrong:** a take named by its end (21:45:03) or dated 2026-11-16; a track without its label, or a
+take's WAVs under two names; anything of the second set copied.
 
 ## Needs input
 
@@ -183,13 +198,23 @@ the photos'.
   the reviewer's shape: 500 → 13 ms, 2000 → 37 ms.
 - Checks green: format, lint, typecheck, test, build.
 
+### 2026-12-10 — review round 3 clean; ready for UAT
+
+- `reviewer` on `5462295..a733346`: the perf finding closed (re-run 2000 → 12 ms; 14 ms on the base), the round-2 cases
+  still right, nothing new. Its note on `companionOwner` sitting under `companionsOf`'s doc comment: moved.
+- `security` on the same diff: nothing; its correctness note (the stem index lower-cased while matching is
+  case-sensitive, so `IMG_1`/`img_1` could make a companion stay behind) → the index keys the stem as written.
+- Not this ticket, for the operator: a FIRST rename of a large JPEG+RAW folder takes ~98 s for 2000 pairs, on the base
+  as well (`companionsOf` searches every stem for each RAW) — a follow-up if wanted.
+- Checks green: format, lint, typecheck, test (image-utils 542, desktop 467, mock-card 15), build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 135 | 282 | 0 | 459,785 | 32,822,897 | 117,501 | 0 | 0 | 0:32:13.161 | 0:37:56.708 | 2026-12-10 14:58:31 | 2026-12-10 15:36:41 |
-| a280f156951558b55 | reviewer | Review Task-5 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 54 | 112 | 193,279 | 0 | 7,320,691 | 55,957 | 0 | 0 | 0:08:37.731 | 0:17:15.972 | 2026-12-10 15:11:07 | 2026-12-10 15:33:40 |
-| a77142643f3ac5d9b | security | Security review Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 66 | 241,672 | 0 | 3,075,615 | 25,020 | 0 | 0 | 0:04:02.895 | 0:04:16.132 | 2026-12-10 15:11:15 | 2026-12-10 15:24:27 |
-| **Total** |  |  |  |  |  |  |  | 220 | 460 | 434,951 | 459,785 | 43,219,203 | 198,478 | 0 | 0 | 0:44:53.787 | 0:59:28.812 | 2026-12-10 14:58:31 | 2026-12-10 15:36:41 |
+| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 148 | 312 | 0 | 471,895 | 34,691,263 | 122,092 | 0 | 0 | 0:32:56.641 | 0:39:11.024 | 2026-12-10 14:58:31 | 2026-12-10 15:44:04 |
+| a280f156951558b55 | reviewer | Review Task-5 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 60 | 126 | 241,845 | 0 | 8,718,992 | 59,031 | 0 | 0 | 0:09:06.709 | 0:23:46.187 | 2026-12-10 15:11:07 | 2026-12-10 15:43:47 |
+| a77142643f3ac5d9b | security | Security review Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 74 | 417,065 | 0 | 3,428,211 | 27,175 | 0 | 0 | 0:04:24.057 | 0:04:38.857 | 2026-12-10 15:11:15 | 2026-12-10 15:37:43 |
+| **Total** |  |  |  |  |  |  |  | 242 | 512 | 658,910 | 471,895 | 46,838,466 | 208,298 | 0 | 0 | 0:46:27.407 | 1:07:36.068 | 2026-12-10 14:58:31 | 2026-12-10 15:44:04 |
