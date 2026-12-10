@@ -3,7 +3,7 @@ id: Task-2
 title: 'Import plan: read any card file by file, sort each file into DCIM, Audio or Video, and show its sessions with the target folder'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 8000000
 depends: [Task-1]
 touches: []
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T14:44+01:00'
-touched: '2026-12-10T15:12+01:00'
+statusdate: '2026-12-10T15:14+01:00'
+touched: '2026-12-10T15:14+01:00'
 ---
 
 # Task-2 · Import plan: read any card file by file, sort each file into DCIM, Audio or Video, and show its sessions with the target folder
@@ -72,14 +72,18 @@ come first and give local time (`fixtures/cards/README.md`).
 ## UAT
 
 **What to do:** build `pnpm mock-card lumix-s5d /tmp/mock-lumix` and `pnpm mock-card lumix-s5d /tmp/mock-mixed --mixed`
-(Task-1); `pnpm dev`, *Import*, choose `/tmp/mock-lumix`, read it; then the same with `/tmp/mock-mixed`.
+(Task-1); `pnpm dev`, *Import* in the toolbar or Ctrl/Cmd+Shift+O, *Choose folder…* `/tmp/mock-lumix`; then the same
+with `/tmp/mock-mixed`. Optionally a real card in its drive from the drive list.
 
-**What is correct:** ten sessions with the counts above, the session of 2026-10-31 21:30 → 2026-11-01 00:09 as one
-session of 2915 files; typing `Überschall` and ticking it shows `…\Zu Bearbeiten\2026-10-31 - Überschall\DCIM`; on
-the mixed mock the WAVs show under `Audio` as *listed, imported by Task-5*; nothing on disk changed.
+**What is correct:** the drives with their free space; ten sessions with the counts 5, 536, 210, 34, 2915, 30, 26,
+250, 2590, 786, the session of 2026-10-31 21:30 → 2026-11-01 00:09 as one session of 2915 files; typing `Überschall`
+and ticking that session shows `…\Zu Bearbeiten\2026-10-31 - Überschall\DCIM` and a plan of *neu* rows; `CON` as the
+event name is refused with its reason; on the mixed mock the Lumix MP4s sit under `DCIM`, the WAVs under `Audio`
+marked *nur gelistet: der Audio-Import folgt*, and the `.bin` files under *nicht importiert*; a gap or root typed and
+closed with Escape is there again on reopening; nothing on disk changed.
 
-**What would be wrong:** a session cut at midnight, a file from `PRIVATE/` or `.Trashes/` in the plan, or a Lumix MP4
-under `Video`.
+**What would be wrong:** a session cut at midnight, a file from `PRIVATE/` or `.Trashes/` in the list, a Lumix MP4
+under `Video`, an ExifTool warning on the mocks, or a new folder under the root after closing the view.
 
 ## Needs input
 
@@ -193,13 +197,33 @@ The reviewer confirmed round 1's fixes and that the rename path behaves as befor
 
 Gate commands green: image-utils 501, desktop 438, mock-card 15 tests.
 
+### 2026-12-10 — review round 3 on 95af8c2: clean; two planner notes for Task-3; UAT written
+
+The reviewer confirmed both round-2 fixes, that `perMemberDuplicates` keeps `assertNoOverlap` and one stem per
+group, and that the rename path's tags are unchanged. It named two points, both the planner's behaviour before this
+ticket (checked against 3076b96: the companion pass is the same `allocate` without a content check), recorded here
+for Task-3, which copies:
+
+- A companion (an XMP) whose identical copy already sits in the target is *blocked* ("Zielname … ist schon
+  vergeben"), not *already there*: the companion pass checks names, never content. It shows on a partial earlier
+  import (JPEG and XMP copied, RAW not). The copy must read such a row as "skip", or check the content itself.
+- A group with one member already there and another member's name held by different content takes a `~hash` for
+  the whole group, so the member already there is planned again under the suffix: a second copy.
+
+On screen: the toolbar has *Import*, File has *Import…* (Ctrl/Cmd+Shift+O). The view covers the culler: drives
+on the left (free space, DCIM/SOUND hint, *Choose folder…*), the read card's sessions in the middle (gap field,
+ticks, small/isolated marks, the undated group, *nicht importiert* with reasons, an amber ExifTool warning when it
+applies), target and plan on the right (event name with its check, root, the target path, a row per file with its
+status). Checked in jsdom (`import-view.test.ts`); the project names no check of the running app, and this WSL
+session has no display for `pnpm dev`, so the window itself is the UAT's.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| ad8178b8-3e56-48a3-a608-f75a8a8f45b7 | main | Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 114 | 234 | 0 | 330,929 | 28,686,561 | 129,791 | 0 | 0 | 0:18:24.619 | 0:21:25.452 | 2026-12-10 13:44:32 | 2026-12-10 14:12:48 |
-| aadffb178e23e0a8d | reviewer | Review Task-2 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 33 | 68 | 185,731 | 0 | 3,985,085 | 43,145 | 0 | 0 | 0:06:59.444 | 0:07:08.122 | 2026-12-10 13:59:39 | 2026-12-10 14:10:58 |
+| ad8178b8-3e56-48a3-a608-f75a8a8f45b7 | main | Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 127 | 262 | 0 | 462,130 | 31,460,952 | 136,578 | 0 | 0 | 0:26:08.348 | 0:29:15.309 | 2026-12-10 13:44:32 | 2026-12-10 14:14:43 |
+| aadffb178e23e0a8d | reviewer | Review Task-2 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 35 | 74 | 194,091 | 0 | 4,361,163 | 46,987 | 0 | 0 | 0:07:36.399 | 0:07:45.343 | 2026-12-10 13:59:39 | 2026-12-10 14:13:40 |
 | a6cc082491b2ec7e1 | security | Security review Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 24 | 81,574 | 0 | 772,579 | 10,455 | 0 | 0 | 0:01:45.920 | 0:01:49.040 | 2026-12-10 13:59:47 | 2026-12-10 14:01:26 |
-| **Total** |  |  |  |  |  |  |  | 159 | 326 | 267,305 | 330,929 | 33,444,225 | 183,391 | 0 | 0 | 0:27:09.983 | 0:30:22.614 | 2026-12-10 13:44:32 | 2026-12-10 14:12:48 |
+| **Total** |  |  |  |  |  |  |  | 174 | 360 | 275,665 | 462,130 | 36,594,694 | 194,020 | 0 | 0 | 0:35:30.667 | 0:38:49.692 | 2026-12-10 13:44:32 | 2026-12-10 14:14:43 |
