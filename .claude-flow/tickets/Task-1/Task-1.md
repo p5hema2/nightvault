@@ -3,7 +3,7 @@ id: Task-1
 title: 'Mock cards built from the recorded Lumix and X8 cards, for tests and for acceptance'
 scope: [quality]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 4000000
 depends: []
 touches: [fixtures/cards, packages/mock-card, package.json]
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T14:21+01:00'
-touched: '2026-12-10T14:39+01:00'
+statusdate: '2026-12-10T14:41+01:00'
+touched: '2026-12-10T14:41+01:00'
 ---
 
 # Task-1 · Mock cards built from the recorded Lumix and X8 cards, for tests and for acceptance
@@ -136,13 +136,21 @@ Documents: `fixtures/cards/README.md` ("Building a mock card"), `CLAUDE.md` (Com
 - The UAT used `legacy/rename-by-date/mac/exiftool`, which git ignores (it lives on the card); it now names the
   vendored ExifTool of the repository.
 
+### 2026-12-10 — second review of 0917399: clean, flipped to uat
+
+`reviewer` read `git diff 19ab65b 0917399`: no defect; it ran every UAT step and each claim held, and turbo 2.8.17
+lists `fixtures/cards/**` as test inputs. One note, kept by design: a limit smaller than a session's first take
+writes none of that session (`--mixed --sessions 8 --limit 2`), because the limit takes the earliest takes in a run
+and never half a take, as the README says.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 663ea29d-407f-4109-b0ac-30a532ee8e2a | main | Task-1 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 59 | 122 | 0 | 238,383 | 10,313,087 | 78,110 | 0 | 0 | 0:11:34.158 | 0:12:31.881 | 2026-12-10 13:21:56 | 2026-12-10 13:39:14 |
+| 663ea29d-407f-4109-b0ac-30a532ee8e2a | main | Task-1 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 63 | 132 | 0 | 245,036 | 11,275,896 | 80,991 | 0 | 0 | 0:12:00.183 | 0:13:00.903 | 2026-12-10 13:21:56 | 2026-12-10 13:41:40 |
 | a6b8e739acc5bf576 | reviewer | Review Task-1 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 34 | 119,902 | 0 | 1,438,887 | 31,018 | 0 | 0 | 0:04:57.321 | 0:05:03.611 | 2026-12-10 13:33:10 | 2026-12-10 13:38:00 |
 | abc19713782351bfd | security | Security review Task-1 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 5 | 10 | 68,565 | 0 | 220,458 | 4,817 | 0 | 0 | 0:00:45.738 | 0:00:46.971 | 2026-12-10 13:33:16 | 2026-12-10 13:33:54 |
-| **Total** |  |  |  |  |  |  |  | 81 | 166 | 188,467 | 238,383 | 11,972,432 | 113,945 | 0 | 0 | 0:17:17.217 | 0:18:22.463 | 2026-12-10 13:21:56 | 2026-12-10 13:39:14 |
+| ae12ec78572dff276 | reviewer | Re-review Task-1 fixes | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 14 | 28 | 67,316 | 0 | 762,176 | 11,064 | 0 | 0 | 0:01:40.173 | 0:01:50.946 | 2026-12-10 13:39:50 | 2026-12-10 13:41:32 |
+| **Total** |  |  |  |  |  |  |  | 99 | 204 | 255,783 | 245,036 | 13,697,417 | 127,890 | 0 | 0 | 0:19:23.415 | 0:20:42.431 | 2026-12-10 13:21:56 | 2026-12-10 13:41:40 |
