@@ -9,7 +9,7 @@ import type {
   ImportPlanRequest,
   ImportRunResult,
 } from '@photo-culler/types';
-import { DISARM_MS, ImportView } from '../components/ImportView';
+import { DISARM_MS, ImportView, MIN_CONFIRM_MS } from '../components/ImportView';
 
 /**
  * The import view's path, against a stubbed main process: read a card, tick a session, name the
@@ -220,16 +220,20 @@ describe('ImportView', () => {
     vi.useFakeTimers();
     try {
       fireEvent.click(button);
-      expect(button.textContent).toContain('Nochmal klicken');
+      expect(button.textContent).toContain('aus /card löschen? Nochmal klicken');
       act(() => vi.advanceTimersByTime(DISARM_MS));
       expect(button.textContent).not.toContain('Nochmal klicken');
+
+      // The two halves of a double-click are one decision.
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(deleteImported).not.toHaveBeenCalled();
+      expect(button.textContent).toContain('Nochmal klicken');
+      act(() => vi.advanceTimersByTime(MIN_CONFIRM_MS));
+      await act(async () => fireEvent.click(button));
     } finally {
       vi.useRealTimers();
     }
-    expect(deleteImported).not.toHaveBeenCalled();
-
-    fireEvent.click(button);
-    await act(async () => fireEvent.click(button));
     expect(deleteImported).toHaveBeenCalledTimes(1);
     expect(deleteImported).toHaveBeenCalledWith(7);
 
@@ -242,6 +246,15 @@ describe('ImportView', () => {
     expect(view.queryByTestId('import-delete')).toBeNull();
     expect(view.getByTestId('import-card-changed')).toBeTruthy();
     expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+  });
+
+  it('keeps the delete offer when the event or the ticks change after the copy', async () => {
+    const view = await planned();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    fireEvent.change(view.getByTestId('import-event-name'), { target: { value: 'Gig 2' } });
+    expect(view.queryByTestId('import-report')).toBeNull();
+    expect(view.getByTestId('import-delete').textContent).toContain('2 geprüft kopiert');
   });
 
   it('reports a second run that copied nothing, and opens the folder on request', async () => {

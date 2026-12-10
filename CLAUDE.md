@@ -351,15 +351,23 @@ culled since the plan is reported, not counted.
 **Deleting the originals trusts main's record of the run, never the renderer, and never *already there*.**
 `deleteImported(runId)` in `main/import.ts` removes exactly the files `executeImport` copied and proved by MD5 in the
 LAST run — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
-call, gone on restart. The renderer only passes the id it was given, so a stale button or a forged list cannot name a
-file; `runId` on `ImportRunResult` is what ties the two. An `already-there` entry is never deleted, because
-`contentKey` matched it on size plus 64 kB only (see the copy trap above). Right before each `unlink` the original and
-the copy must both still have the size the copy was verified at, and the copy must exist — size, as rename-by-date's
-delete step does (rename-by-date.pl:2284-2343); a copy changed to the same size is not caught, and the read-back has
-just proven every byte, so a full re-hash of the target was judged not worth reading a 30 GB event again. The
+call, gone on restart. The renderer only passes the id it was given; `runId` on `ImportRunResult` is what ties the
+two. The run's entries do come from the renderer, so a copy counts towards the delete only when its `src` is one of the
+media the LAST `readCard` of that same root found (`lastRead`): a crafted entry for a `PRIVATE/` file or a file off the
+card is copied, never deleted. An `already-there` entry is never deleted, because `contentKey` matched it on size plus
+64 kB only (see the copy trap above). Right before each `unlink` the copy must exist, the original and the copy must
+both still have the size the copy was verified at — as rename-by-date's delete step (rename-by-date.pl:2284-2343) —
+and the original its mtime then, exactly, as its own file system reports it: that is what catches ANOTHER card at the
+same mount point, where one camera's RAW frames share a size and a reset counter repeats the path. A copy changed to
+the same size is not caught; the read-back has just proven every byte, so a full re-hash of the target was judged not
+worth reading a 30 GB event again. The
 original's AppleDouble `._` twin goes with it. Before this step a clean copy opened the culler on its own; it now
-stays on its report, because that report is where the delete is offered, and the culler is one click from it. After a
-delete the card that was read is stale, so *Check* and *Copy* stay locked until it is read again.
+stays on its report, because that report is where the delete is offered, and the culler is one click from it. The
+offer is NOT part of that report, which goes with any edit of the event or the ticks: a lost offer could never come
+back, since a second run plans every file as already there. A second click sooner than 500 ms after arming is ignored,
+so a double-click or a held Enter is not two decisions. Rating a copy before deleting changes its size, so its original
+stays — safe, and the report says so; the panel asks to delete first. After a delete the card that was read is stale,
+so *Check* and *Copy* stay locked until it is read again.
 
 **`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
 `.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project

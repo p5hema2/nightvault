@@ -2,7 +2,17 @@
 // Explicit for the same reason as import.test.ts: the mock-card builder needs a file URL.
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { appendFile, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CardFile, ImportRunRequest } from '@photo-culler/types';
@@ -85,10 +95,13 @@ describe('deleting the originals', () => {
       expect(result.copied).toBe(request.entries.length);
       expect(result.runId).toBeDefined();
 
-      const [corrupted, removed, twinned, ...rest] = request.entries;
-      // A copy that changed since, a copy that went, and an original with a `._` twin.
+      const [corrupted, removed, swapped, twinned, ...rest] = request.entries;
+      expect(rest.length).toBeGreaterThan(0);
+      // A copy that changed since, a copy that went, an original of the same size that is not the
+      // one copied (another card in the reader), and an original with a `._` twin.
       await appendFile(corrupted!.targetPath, 'a sector gone bad');
       await rm(removed!.targetPath);
+      await utimes(swapped!.src, new Date(2026, 0, 1), new Date(2026, 0, 1));
       const twin = path.join(path.dirname(twinned!.src), `._${path.basename(twinned!.src)}`);
       await writeFile(twin, 'AppleDouble');
 
@@ -99,11 +112,12 @@ describe('deleting the originals', () => {
 
       const deleted = await deleteImported(result.runId!);
       expect(deleted.error).toBeUndefined();
-      expect(deleted.deleted).toBe(request.entries.length - 2);
+      expect(deleted.deleted).toBe(request.entries.length - 3);
       expect(deleted.kept).toBe(0);
       expect(deleted.failed).toEqual([
         { src: corrupted!.src, reason: expect.stringMatching(/Größe weicht/) },
         { src: removed!.src, reason: expect.stringMatching(/Kopie nicht mehr vorhanden/) },
+        { src: swapped!.src, reason: expect.stringMatching(/andere Karte/) },
       ]);
 
       // The card lost exactly the deleted originals and the twin: the third session,
@@ -116,6 +130,7 @@ describe('deleting the originals', () => {
       expect(before.some((f) => f.startsWith('PRIVATE/'))).toBe(true);
       await expect(stat(corrupted!.src)).resolves.toBeDefined();
       await expect(stat(removed!.src)).resolves.toBeDefined();
+      await expect(stat(swapped!.src)).resolves.toBeDefined();
 
       // The copies are untouched.
       for (const [target, sum] of sums) expect(await md5(target)).toBe(sum);
@@ -162,5 +177,32 @@ describe('deleting the originals', () => {
     expect(refused.runId).toBeUndefined();
     expect((await deleteImported(copied.runId!)).error).toMatch(/nichts gelöscht/);
     for (const f of sessions[0]!) await expect(stat(f.path)).resolves.toBeDefined();
+  });
+
+  it('never deletes a file the card read did not find, whatever the request names', async () => {
+    const { root, card } = await freshCard();
+    // A crafted entry: a file in the camera's database, which the walk never lists.
+    const forged = path.join(card, 'PRIVATE', 'forged.JPG');
+    await mkdir(path.dirname(forged), { recursive: true });
+    await writeFile(forged, 'not a photo of the card');
+    const event = path.join(root, 'out', '2026-09-27 - Test');
+    const dcim = path.join(event, 'DCIM');
+    const result = await run({
+      source: card,
+      eventFolder: event,
+      entries: [
+        {
+          src: forged,
+          srcName: 'forged.JPG',
+          targetFolder: dcim,
+          targetName: '2026-09-27 10-00-00-000.jpg',
+          targetPath: path.join(dcim, '2026-09-27 10-00-00-000.jpg'),
+          status: 'new',
+        },
+      ],
+    });
+    expect(result.copied).toBe(1);
+    expect(await deleteImported(result.runId!)).toEqual({ deleted: 0, kept: 1, failed: [] });
+    expect(await readFile(forged, 'utf8')).toBe('not a photo of the card');
   });
 });

@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:37+01:00'
-touched: '2026-12-10T15:44+01:00'
+touched: '2026-12-10T15:50+01:00'
 ---
 
 # Task-4 · Delete the originals on the card once their copy is verified
@@ -99,11 +99,42 @@ that copied nothing offers no delete. `pnpm format:check`, `lint`, `typecheck`, 
 mock-card 15) green. Documents: CLAUDE.md (the Import paragraph and a new trap), `docs/nightvault-plan.md` (P2, P3),
 README's shortcut line.
 
+### 2026-12-10 — review round 1 of f6f88c6: reviewer and security, fixes
+
+`reviewer` and `security` read f6f88c6 (no external reviewer configured). Neither found a path that deletes an original
+without a verified copy. Fixed:
+
+- security, medium — another card at the same mount point with a same-path, same-size file (RAW) passed the size check:
+  the original's `mtimeMs` at copy time is recorded and must match exactly before the unlink.
+- security, low; reviewer 8 — a crafted `EXECUTE_IMPORT` entry could name any file below its own `source` and have it
+  copied, then deleted: only media the last `readCard` of that root found (`lastRead`) enter the verified set; the
+  CLAUDE.md claim is corrected.
+- reviewer 2 — any edit of the event or ticks after the copy dropped the report and with it the offer, for good: the
+  offer is its own state (`DeleteOffer`), cleared only by a new read, a new copy, or the delete.
+- reviewer 3 — event name and target root stayed editable during a delete: locked as during a copy.
+- reviewer 4 — a double-click deleted: a second click within `MIN_CONFIRM_MS` (500 ms) of arming is ignored.
+- reviewer 6 — "behalten" read as everything on the card: now "behalten (schon da oder nicht kopiert)", and the panel
+  says that unselected, unsupported and `PRIVATE/` files stay.
+- reviewer 7 — a folder source can be read as well as a card: the armed label names the source path.
+- reviewer 8 — the stale-card banner showed after a refusal that deleted nothing: only after a delete or a failed call.
+- reviewer 1 — rating a copy before deleting keeps its original (size changed): safe and reported; the panel asks to
+  delete before rating.
+
+Not needed: security, low (a parent folder swapped for a link between the check and the unlink) — needs a same-user
+local process that could delete the file directly; cards are FAT/exFAT without links. Reviewer 5 (a plan step) — the
+copy's checked plan is the plan; the delete set is a subset of it, as in rename-by-date.
+
+Tests added: the swapped original (mtime changed, same size) stays; a crafted `PRIVATE/` entry is copied, never
+deleted; a double-click does not delete; the offer survives an edit of the event name. format, lint, typecheck, test
+(desktop 458) green.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| fe0af08b-f31d-4540-83b5-5a5cd30e59e9 | main | Task-4 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 38 | 76 | 0 | 172,649 | 5,844,833 | 37,895 | 0 | 0 | 0:05:15.270 | 0:06:16.834 | 2026-12-10 14:37:56 | 2026-12-10 14:44:11 |
-| **Total** |  |  |  |  |  |  |  | 38 | 76 | 0 | 172,649 | 5,844,833 | 37,895 | 0 | 0 | 0:05:15.270 | 0:06:16.834 | 2026-12-10 14:37:56 | 2026-12-10 14:44:11 |
+| fe0af08b-f31d-4540-83b5-5a5cd30e59e9 | main | Task-4 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 55 | 114 | 0 | 212,715 | 9,609,760 | 59,230 | 0 | 0 | 0:08:15.136 | 0:09:59.687 | 2026-12-10 14:37:56 | 2026-12-10 14:50:36 |
+| aa558e08c97609078 | reviewer | Review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 19 | 38 | 111,618 | 0 | 1,549,643 | 23,201 | 0 | 0 | 0:03:51.391 | 0:03:58.102 | 2026-12-10 14:44:39 | 2026-12-10 14:48:17 |
+| ab9b29529122136c2 | security | Security review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 79,058 | 0 | 502,803 | 10,921 | 0 | 0 | 0:01:51.156 | 0:01:53.315 | 2026-12-10 14:44:46 | 2026-12-10 14:46:22 |
+| **Total** |  |  |  |  |  |  |  | 83 | 170 | 190,676 | 212,715 | 11,662,206 | 93,352 | 0 | 0 | 0:13:57.683 | 0:15:51.104 | 2026-12-10 14:37:56 | 2026-12-10 14:50:36 |

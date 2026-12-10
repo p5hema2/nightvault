@@ -76,6 +76,19 @@ function baseName(p: string): string {
 /** An armed *Delete originals* falls back to its first state after this long. */
 export const DISARM_MS = 6000;
 
+/**
+ * A second click sooner than this after arming is ignored: the two halves of a double-click, or
+ * Enter held on the focused button, are not two decisions.
+ */
+export const MIN_CONFIRM_MS = 500;
+
+/** The delete a copy left to offer: main's run id, what it verified, where from. */
+interface DeleteOffer {
+  runId: number;
+  count: number;
+  source: string;
+}
+
 function formatBytes(bytes: number | null): string {
   if (bytes === null) return '?';
   const gb = bytes / 1024 ** 3;
@@ -131,6 +144,12 @@ export function ImportView({
   const [runResult, setRunResult] = useState<ImportRunResult | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteResult, setDeleteResult] = useState<ImportDeleteResult | null>(null);
+  /**
+   * Its own state, not part of the run's report: that report goes with any edit of the event or
+   * the ticks, and the delete must not — afterwards every file plans as already there, and those
+   * are never deleted, so a lost offer could not be got back. Main still holds the run's set.
+   */
+  const [offer, setOffer] = useState<DeleteOffer | null>(null);
   /** Originals left the card: what was read is out of date until it is read again. */
   const [cardChanged, setCardChanged] = useState(false);
   /** A copy or a delete is running in main: the view stays open to show how it ends. */
@@ -213,6 +232,8 @@ export function ImportView({
     setProgress(null);
     setCard(null);
     setCardChanged(false);
+    setOffer(null);
+    setDeleteResult(null);
     setPlan(null);
     setTicked(new Set());
     setUndatedTicked(false);
@@ -285,7 +306,6 @@ export function ImportView({
   // A check holds for the plan it checked, and a run's report for the import it ran.
   useEffect(() => setCheck(null), [plan]);
   useEffect(() => setRunResult(null), [eventFolder, selectedFiles]);
-  useEffect(() => setDeleteResult(null), [runResult]);
 
   const planRef = useRef(plan);
   planRef.current = plan;
@@ -312,6 +332,9 @@ export function ImportView({
     setCopying(true);
     setCopyProgress(null);
     setRunResult(null);
+    // Main forgets the last run's set as this one starts.
+    setOffer(null);
+    setDeleteResult(null);
     let result: ImportRunResult;
     try {
       result = await window.api.executeImport({ source: card.root, eventFolder, entries: plan });
@@ -334,14 +357,20 @@ export function ImportView({
     // Shown even after a clean run, which used to open the culler at once: the report is where
     // the originals are deleted, and the culler is one click from it.
     setRunResult(result);
+    if (result.runId !== undefined && result.copied > 0) {
+      setOffer({ runId: result.runId, count: result.copied, source: card.root });
+    }
   }, [plan, card, eventFolder]);
 
   const runDelete = useCallback(async (runId: number) => {
     busyRef.current = true;
     setDeleting(true);
     let result: ImportDeleteResult;
+    // A call that failed part-way may have deleted some, so it counts as a change of the card.
+    let changed = true;
     try {
       result = await window.api.deleteImported(runId);
+      changed = result.deleted > 0;
     } catch (err) {
       result = {
         deleted: 0,
@@ -353,8 +382,9 @@ export function ImportView({
       busyRef.current = false;
       setDeleting(false);
     }
-    // A call that failed part-way may have deleted some: the card is read again either way.
-    setCardChanged(true);
+    // Main took the set: offered once, whatever came of it.
+    setOffer(null);
+    if (changed) setCardChanged(true);
     setDeleteResult(result);
   }, []);
 
@@ -599,7 +629,7 @@ export function ImportView({
               <input
                 type="text"
                 value={eventName}
-                disabled={copying}
+                disabled={copying || deleting}
                 onChange={(e) => setEventName(e.target.value)}
                 placeholder="z. B. Überschall"
                 className="mt-0.5 w-full px-2 py-1 bg-gray-800 border border-gray-600 rounded"
@@ -617,7 +647,7 @@ export function ImportView({
                 <input
                   type="text"
                   value={root}
-                  disabled={copying}
+                  disabled={copying || deleting}
                   onChange={(e) => {
                     // Saved as typed: Escape closes the view without a blur.
                     setRoot(e.target.value);
@@ -629,7 +659,7 @@ export function ImportView({
                 <button
                   type="button"
                   onClick={() => void chooseRoot()}
-                  disabled={copying}
+                  disabled={copying || deleting}
                   className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
                 >
                   Wählen…
@@ -705,9 +735,29 @@ export function ImportView({
               result={runResult}
               onOpen={() => onOpenFolder(eventFolder)}
               deleting={deleting}
-              deleteResult={deleteResult}
-              onDelete={(runId) => void runDelete(runId)}
             />
+          )}
+          {(offer || deleteResult) && (
+            <div
+              className="px-3 py-2 border-b border-gray-700 space-y-1"
+              data-testid="import-delete-panel"
+            >
+              {deleteResult && <DeleteReport result={deleteResult} />}
+              {offer && (
+                <>
+                  <p className="text-gray-500">
+                    Löscht nur, was dieser Lauf geprüft kopiert hat; Nicht-Ausgewähltes, nicht
+                    Unterstütztes und PRIVATE/ bleiben. Vor dem Bewerten löschen: eine danach
+                    geänderte Kopie hält ihr Original auf der Karte.
+                  </p>
+                  <DeleteOriginals
+                    offer={offer}
+                    deleting={deleting}
+                    onDelete={() => void runDelete(offer.runId)}
+                  />
+                </>
+              )}
+            </div>
           )}
           <div className="flex-1 overflow-y-auto px-3 py-1" data-testid="import-plan">
             <table className="w-full">
@@ -790,16 +840,11 @@ function RunReport({
   result,
   onOpen,
   deleting,
-  deleteResult,
-  onDelete,
 }: {
   result: ImportRunResult;
   onOpen: () => void;
   deleting: boolean;
-  deleteResult: ImportDeleteResult | null;
-  onDelete: (runId: number) => void;
 }): React.JSX.Element {
-  const runId = result.runId;
   const problems = result.results.filter((r) => r.status === 'failed');
   const notReached = result.results.filter((r) => r.status === 'not-reached').length;
   return (
@@ -828,45 +873,37 @@ function RunReport({
           ))}
         </ul>
       )}
-      {deleteResult && <DeleteReport result={deleteResult} />}
-      <div className="flex gap-2">
-        {result.copied + result.alreadyThere > 0 && (
-          <button
-            type="button"
-            onClick={onOpen}
-            disabled={deleting}
-            className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
-            data-testid="import-open"
-          >
-            Im Culler öffnen
-          </button>
-        )}
-        {runId !== undefined && result.copied > 0 && !deleteResult && (
-          <DeleteOriginals
-            count={result.copied}
-            deleting={deleting}
-            onDelete={() => onDelete(runId)}
-          />
-        )}
-      </div>
+      {result.copied + result.alreadyThere > 0 && (
+        <button
+          type="button"
+          onClick={onOpen}
+          disabled={deleting}
+          className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+          data-testid="import-open"
+        >
+          Im Culler öffnen
+        </button>
+      )}
     </div>
   );
 }
 
 /**
- * Two clicks, the second within `DISARM_MS`: the delete is permanent, and an armed button left
- * standing would turn any later stray click into it.
+ * Two clicks, the second within `DISARM_MS` and no sooner than `MIN_CONFIRM_MS`: the delete is
+ * permanent, and an armed button left standing would turn any later stray click into it. The
+ * armed label names the source, because a folder can be read as well as a card.
  */
 function DeleteOriginals({
-  count,
+  offer,
   deleting,
   onDelete,
 }: {
-  count: number;
+  offer: DeleteOffer;
   deleting: boolean;
   onDelete: () => void;
 }): React.JSX.Element {
   const [armed, setArmed] = useState(false);
+  const armedAt = useRef(0);
   useEffect(() => {
     if (!armed) return;
     const timer = setTimeout(() => setArmed(false), DISARM_MS);
@@ -877,9 +914,11 @@ function DeleteOriginals({
       type="button"
       onClick={() => {
         if (!armed) {
+          armedAt.current = Date.now();
           setArmed(true);
           return;
         }
+        if (Date.now() - armedAt.current < MIN_CONFIRM_MS) return;
         setArmed(false);
         onDelete();
       }}
@@ -892,8 +931,8 @@ function DeleteOriginals({
       {deleting
         ? 'lösche…'
         : armed
-          ? `Wirklich ${count} Originale endgültig von der Karte löschen? Nochmal klicken`
-          : `Originale löschen (${count} geprüft kopiert)`}
+          ? `Wirklich ${offer.count} Originale endgültig aus ${offer.source} löschen? Nochmal klicken`
+          : `Originale löschen (${offer.count} geprüft kopiert)`}
     </button>
   );
 }
@@ -906,7 +945,10 @@ function DeleteReport({ result }: { result: ImportDeleteResult }): React.JSX.Ele
       ) : (
         <p>
           <span className="text-green-400">{result.deleted} Originale gelöscht</span>
-          <span className="text-gray-400"> · {result.kept} behalten</span>
+          <span className="text-gray-400">
+            {' '}
+            · {result.kept} behalten (schon da oder nicht kopiert)
+          </span>
           {result.failed.length > 0 && (
             <span className="text-red-400"> · {result.failed.length} nicht gelöscht</span>
           )}

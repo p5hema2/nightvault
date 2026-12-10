@@ -181,6 +181,13 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
 }
 
 /**
+ * The media the last card read found, by path. A run's copy counts towards the delete only for
+ * these: the entries come from the renderer, and nothing else ties a `src` to the card — a
+ * `PRIVATE/` file or one off the card must never be offered for deletion by a crafted request.
+ */
+let lastRead: { root: string; media: ReadonlySet<string> } | null = null;
+
+/**
  * Read a card file by file: walk it, read each media file's tags, classify.
  *
  * The tags come through the rename's own reader: exifr for the stills it knows (0.63 ms each),
@@ -213,8 +220,11 @@ export async function readCard(
         ? `ExifTool hat ${unread.length} Dateien nicht gelesen: sie sind nur nach ihrer ` +
           'Endung einsortiert und nach ihrer Änderungszeit benannt'
         : undefined;
-    return { root, ...classifyCard(records), warning };
+    const result: CardReadResult = { root, ...classifyCard(records), warning };
+    lastRead = { root, media: new Set(result.files.map((f) => f.path)) };
+    return result;
   } catch (err) {
+    lastRead = null;
     return {
       root,
       files: [],
@@ -559,12 +569,12 @@ async function copyVerified(
   src: string,
   dest: string,
   onBytes: (bytes: number) => void,
-): Promise<number> {
+): Promise<{ size: number; mtimeMs: number }> {
   const source = await open(src, 'r');
   let target: FileHandle | null = null;
   let created = false;
   try {
-    const { atime, mtime } = await source.stat();
+    const { atime, mtime, mtimeMs } = await source.stat();
     try {
       target = await open(dest, 'wx');
     } catch (err) {
@@ -600,7 +610,7 @@ async function copyVerified(
     // FileModifyDate is the last rung of the naming ladder: a copy stamped "now" would be named
     // differently by every later rename. Part of the copy, so a failure here fails the file.
     await utimes(dest, atime, mtime);
-    return size;
+    return { size, mtimeMs };
   } catch (err) {
     await target?.close().catch(() => undefined);
     if (created) await unlink(dest).catch(() => undefined);
@@ -610,11 +620,13 @@ async function copyVerified(
   }
 }
 
-/** A file the run copied and proved by MD5, with the size it had then. */
+/** A file the run copied and proved by MD5, with its original's size and mtime then. */
 interface VerifiedCopy {
   src: string;
   targetPath: string;
   size: number;
+  /** As the original's own file system reports it, so it compares exactly at the delete. */
+  mtimeMs: number;
 }
 
 /**
@@ -680,6 +692,7 @@ export async function executeImport(
   };
   const results: ImportCopyResult[] = [];
   const verified: VerifiedCopy[] = [];
+  const readMedia = lastRead?.root === request.source ? lastRead.media : new Set<string>();
   let inARow = 0;
   let stopped = false;
 
@@ -707,11 +720,12 @@ export async function executeImport(
     onProgress({ ...progress });
     const before = progress.doneBytes;
     try {
-      const size = await copyVerified(entry.src, entry.targetPath, (bytes) => {
+      const proof = await copyVerified(entry.src, entry.targetPath, (bytes) => {
         progress.doneBytes += bytes;
         onProgress({ ...progress });
       });
-      verified.push({ src: entry.src, targetPath: entry.targetPath, size });
+      if (readMedia.has(entry.src))
+        verified.push({ ...proof, src: entry.src, targetPath: entry.targetPath });
       result('copied');
       inARow = 0;
     } catch (err) {
@@ -759,9 +773,10 @@ const appleDouble = (file: string): string =>
  * unreached one has no copy, and a file the run never planned is not known here at all. Ported
  * from rename-by-date's delete step (rename-by-date.pl:2284-2343).
  *
- * Right before each unlink the copy must still be there, and the original and the copy must both
- * still have the size the copy was verified at: a card swapped or a target culled since leaves its
- * original where it is. The original's AppleDouble twin goes with it. Taken once — a second call
+ * Right before each unlink the copy must still be there, the original and the copy must both still
+ * have the size the copy was verified at, and the original its mtime then: a card swapped at the
+ * same mount point, where one camera's RAW frames all share a size, or a target culled since,
+ * leaves its original where it is. The original's AppleDouble twin goes with it. Taken once — a second call
  * with the same id finds nothing to delete.
  */
 export async function deleteImported(runId: number): Promise<ImportDeleteResult> {
@@ -798,7 +813,9 @@ export async function deleteImported(runId: number): Promise<ImportDeleteResult>
         ? 'Original nicht mehr vorhanden'
         : original.size !== file.size || copy.size !== file.size
           ? 'Größe weicht von der geprüften Kopie ab — nicht gelöscht'
-          : null;
+          : original.mtimeMs !== file.mtimeMs
+            ? 'Original hat sich seit dem Kopieren geändert (andere Karte?) — nicht gelöscht'
+            : null;
     if (problem) {
       failed.push({ src: file.src, reason: problem });
       continue;
