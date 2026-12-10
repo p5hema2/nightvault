@@ -110,3 +110,71 @@ export interface ImportPlanResult {
   entries: ImportPlanEntry[] | null;
   error?: string;
 }
+
+/** The plan the user saw, to check or to carry out unchanged. */
+export interface ImportRunRequest {
+  /** The card or folder that was read: the target must not lie inside it, nor it inside the target. */
+  source: string;
+  /** `<root>/YYYY-MM-DD - Event`. Every entry's target lies in one of its destination folders. */
+  eventFolder: string;
+  entries: ImportPlanEntry[];
+}
+
+/** One precondition of a copy, as the check shows it. */
+export interface ImportCheck {
+  name: string;
+  ok: boolean;
+  detail?: string;
+}
+
+export interface ImportCheckResult {
+  checks: ImportCheck[];
+  /** Every check passed: the copy may start. */
+  ok: boolean;
+  /** What the copy would write: the entries that are `new` or `hash-suffix`. */
+  copyFiles: number;
+  copyBytes: number;
+}
+
+/** What the copy did with one entry. */
+export type ImportCopyStatus =
+  /** Written under its target name, read back, MD5 equal, mtime restored. */
+  | 'copied'
+  /** Its content already holds a name in the target: nothing written. */
+  | 'already-there'
+  /** Not copied, and nothing of it left in the target; the reason says why. */
+  | 'failed'
+  /** Blocked or undated in the plan: never attempted. */
+  | 'not-copied'
+  /** The run stopped before it got there. */
+  | 'not-reached';
+
+export interface ImportCopyResult {
+  src: string;
+  targetPath: string;
+  status: ImportCopyStatus;
+  reason?: string;
+}
+
+export interface ImportRunResult {
+  /** Empty when the run was refused before its first file; `error` then says why. */
+  results: ImportCopyResult[];
+  copied: number;
+  alreadyThere: number;
+  failed: number;
+  /** Stopped after `failed` files failed in a row: a pulled card or a full disk. */
+  stopped: boolean;
+  /** Set when the run was refused; `checks` then holds the check that refused it. */
+  error?: string;
+  checks?: ImportCheck[];
+}
+
+/** How far a copy has got, pushed while it runs. */
+export interface ImportProgress {
+  doneFiles: number;
+  totalFiles: number;
+  doneBytes: number;
+  totalBytes: number;
+  /** The file being copied, by its source name; null between files and at the end. */
+  current: string | null;
+}

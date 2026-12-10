@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, act, cleanup, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
-import type { CardFile, CardReadResult, ImportPlanRequest } from '@photo-culler/types';
+import type {
+  CardFile,
+  CardReadResult,
+  ImportCheckResult,
+  ImportPlanRequest,
+  ImportRunResult,
+} from '@photo-culler/types';
 import { ImportView } from '../components/ImportView';
 
 /**
  * The import view's path, against a stubbed main process: read a card, tick a session, name the
- * event, see the target and the plan. Asserts what the UAT asks to see, and that nothing but
- * reads and plans is ever called.
+ * event, see the target and the plan, check, copy and hand over to the culler. Asserts what the
+ * UAT asks to see, and that a copy only starts after a passing check.
  */
 
 function file(
@@ -43,8 +49,31 @@ const card: CardReadResult = {
 };
 
 let planImport: ReturnType<typeof vi.fn>;
+let checkImport: ReturnType<typeof vi.fn>;
+let executeImport: ReturnType<typeof vi.fn>;
+let onOpenFolder: ReturnType<typeof vi.fn<(folder: string) => void>>;
+
+const passed: ImportCheckResult = {
+  checks: [{ name: 'Schreibprobe', ok: true, detail: 'D:\\Aufnahmen' }],
+  ok: true,
+  copyFiles: 2,
+  copyBytes: 2,
+};
+const refused: ImportCheckResult = {
+  checks: [{ name: 'freier Platz', ok: false, detail: '1 MB frei, 9 MB nötig (+2 %)' }],
+  ok: false,
+  copyFiles: 2,
+  copyBytes: 2,
+};
+
+function ran(copied: number, alreadyThere: number): ImportRunResult {
+  return { results: [], copied, alreadyThere, failed: 0, stopped: false };
+}
 
 beforeEach(() => {
+  checkImport = vi.fn(async () => passed);
+  executeImport = vi.fn(async () => ran(2, 0));
+  onOpenFolder = vi.fn<(folder: string) => void>();
   planImport = vi.fn(async (request: ImportPlanRequest) => ({
     entries: request.files
       .filter((f) => f.destination === 'DCIM')
@@ -72,6 +101,10 @@ beforeEach(() => {
       readCard: vi.fn(async () => card),
       selectFolder: vi.fn(async () => '/card'),
       planImport,
+      checkImport,
+      executeImport,
+      onImportProgress: vi.fn(),
+      removeImportProgressListener: vi.fn(),
     },
   });
 });
@@ -79,12 +112,25 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 async function openAndRead() {
-  const view = render(createElement(ImportView, { open: true, onClose: () => undefined }));
+  const view = render(
+    createElement(ImportView, { open: true, onClose: () => undefined, onOpenFolder }),
+  );
   await waitFor(() => expect(view.getByTestId('import-drives').textContent).toContain('F:\\'));
   await act(async () => {
     fireEvent.click(view.getByTestId('import-choose-folder'));
   });
   await waitFor(() => view.getByTestId('import-card'));
+  return view;
+}
+
+const EVENT = 'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Gig';
+
+/** Read, tick the first session, name the event, and wait for its plan. */
+async function planned() {
+  const view = await openAndRead();
+  fireEvent.click(view.getByTestId('import-session-1'));
+  fireEvent.change(view.getByTestId('import-event-name'), { target: { value: 'Gig' } });
+  await waitFor(() => expect(view.getByTestId('import-check')).toHaveProperty('disabled', false));
   return view;
 }
 
@@ -125,6 +171,42 @@ describe('ImportView', () => {
     expect(view.getByTestId('import-target').textContent).toContain('2026-11-14 - Gig\\Audio');
   });
 
+  it('copies only after a passing check, then opens the event folder in the culler', async () => {
+    const view = await planned();
+    const copy = view.getByTestId('import-copy');
+    expect(copy).toHaveProperty('disabled', true);
+
+    checkImport.mockResolvedValueOnce(refused);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect(view.getByTestId('import-checks').textContent).toContain('9 MB nötig');
+    expect(copy).toHaveProperty('disabled', true);
+
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect(copy).toHaveProperty('disabled', false);
+    await act(async () => fireEvent.click(copy));
+
+    const request = executeImport.mock.calls[0]![0];
+    expect(request.source).toBe('/card');
+    expect(request.eventFolder).toBe(EVENT);
+    expect(request.entries).toHaveLength(2);
+    expect(onOpenFolder).toHaveBeenCalledWith(EVENT);
+  });
+
+  it('reports a second run that copied nothing, and opens the folder on request', async () => {
+    executeImport.mockResolvedValueOnce(ran(0, 2));
+    const view = await planned();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+
+    expect(onOpenFolder).not.toHaveBeenCalled();
+    expect(view.getByTestId('import-report').textContent).toContain('0 kopiert und geprüft');
+    expect(view.getByTestId('import-report').textContent).toContain('2 schon da');
+    // The plan is read again against what is now in the target.
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
+    fireEvent.click(view.getByTestId('import-open'));
+    expect(onOpenFolder).toHaveBeenCalledWith(EVENT);
+  });
+
   it('refuses an event name Windows would refuse', async () => {
     const view = await openAndRead();
     fireEvent.click(view.getByTestId('import-session-1'));
@@ -135,7 +217,7 @@ describe('ImportView', () => {
 
   it('keeps the gap when its field is emptied, and saves a typed one on close', async () => {
     const onClose = vi.fn();
-    const view = render(createElement(ImportView, { open: true, onClose }));
+    const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
     await waitFor(() => expect(view.getByTestId('import-gap')).toHaveProperty('value', '90'));
     const gap = view.getByTestId('import-gap');
     fireEvent.change(gap, { target: { value: '' } });

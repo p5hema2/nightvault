@@ -590,6 +590,14 @@ function App(): React.JSX.Element {
 
   // Stable, because the view's Escape listener is bound to it.
   const handleCloseImport = useCallback(() => setShowImport(false), []);
+  /** A finished import hands its event folder to the culling view. */
+  const handleImportOpen = useCallback(
+    (folder: string) => {
+      setShowImport(false);
+      store.openFolder(folder);
+    },
+    [store],
+  );
 
   const handleCloseExecute = useCallback(() => {
     setShowExecutePanel(false);
@@ -1007,7 +1015,7 @@ function App(): React.JSX.Element {
 
       <ShortcutsTutorial isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
 
-      <ImportView open={showImport} onClose={handleCloseImport} />
+      <ImportView open={showImport} onClose={handleCloseImport} onOpenFolder={handleImportOpen} />
     </DropZone>
   );
 }

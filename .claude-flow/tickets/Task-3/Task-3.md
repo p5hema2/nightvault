@@ -14,7 +14,7 @@ depends: [Task-2]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:18+01:00'
-touched: '2026-12-10T15:18+01:00'
+touched: '2026-12-10T15:26+01:00'
 ---
 
 # Task-3 · Import run: copy a camera card into its event folder with full MD5 verification and open it in the culler
@@ -75,8 +75,45 @@ second run.
 
 ## Work log
 
+### 2026-12-10 — analysed: Task-2 is at uat on origin/main; gap (b) is already closed, gap (a) is open
+
+No area agent exists (`agents.mjs`: "no agent for: code"), so the session builds every part itself. Task-2 already
+closed rename-by-date's second gap with `perMemberDuplicates` and its test ("reports a RAW as new when only its JPEG
+is already there"), so that criterion stands on Task-2's red-then-green test. The first gap is open: a file copied as
+`…~bbbb.jpg` comes out `blocked` ("Zielname schon vergeben") on the next plan. The cut:
+
+- `packages/image-utils/src/rename.ts`: in `planWith`, for an import, a member whose suffixed name holds the same
+  content is a duplicate; a member already there under its plain name is not copied again under the group's suffix.
+- `apps/desktop/src/main/import.ts`: `checkImport` (event name, targets inside the event's planned destinations, an
+  existing ancestor, a real `wx` write probe, containment both ways by path and `(dev, ino)`, the MAX_PATH budget on
+  Windows, no counter-style names, free space +2 %) and `executeImport` (the same preflight again, then
+  `copyVerified` per file, five failures in a row stop).
+- IPC `CHECK_IMPORT`, `EXECUTE_IMPORT`, push `IMPORT_PROGRESS`, throttled like the card read.
+- `ImportView`: *Prüfen* and *Kopieren*, the check list, progress per file and bytes, the report; a clean run that
+  copied something opens the event folder in the culler (`App` closes the view and calls `store.openFolder`). A run
+  that copied nothing or had failures shows its report with *Im Culler öffnen* instead, so a second import can say
+  "0 kopiert, 39 schon da" as the UAT asks. The plan is read again after every run.
+
+### 2026-12-10 — built and green: verified copy, preflight, second import copies nothing
+
+Test first for the planner: "reports a file as already there when its copy took a hash suffix the first time" was
+red (`blocked`), and "copies no second JPEG under a suffix its RAW needs" was red (`hash-suffix` for the JPEG); both
+green after the change. `main/__tests__/import-run.test.ts` on the Lumix mock, sessions 1 and 4 (39 files): every
+target's MD5 equals its source and the mtime is kept; the second run copies 0 and reports 39 already there; a run
+over a name pre-taken by another file copies under `~hash` and its second run copies 0; a name taken after the plan
+fails that file and leaves the taker unchanged; seven missing sources stop after five with two not reached and
+nothing left in the target; the check refuses target-in-source, source-in-target, counter names, MAX_PATH (win32
+only), an invalid event name and a target outside the event folder. `import-view.test.ts`: Copy stays disabled until
+a passing check, the request carries the card root, the event folder and the plan, a clean run calls the hand-off,
+a run with 0 copied shows its report and re-plans. `pnpm format:check`, `lint`, `typecheck`, `test` green (desktop
+448, image-utils 503, mock-card 15). Documents: `CLAUDE.md` (the import paragraph and a trap paragraph on the
+verified copy), `README.md` (the shortcut line), `docs/nightvault-plan.md` (P1 gap a, P2, P3 hand-off marked).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 066968a6-054a-43ae-a2b6-3bd06129892b | main | Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 43 | 86 | 0 | 197,617 | 7,349,836 | 47,910 | 0 | 0 | 0:06:43.150 | 0:07:45.471 | 2026-12-10 14:18:24 | 2026-12-10 14:26:07 |
+| **Total** |  |  |  |  |  |  |  | 43 | 86 | 0 | 197,617 | 7,349,836 | 47,910 | 0 | 0 | 0:06:43.150 | 0:07:45.471 | 2026-12-10 14:18:24 | 2026-12-10 14:26:07 |

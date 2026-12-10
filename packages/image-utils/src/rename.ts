@@ -385,11 +385,31 @@ async function planWith(
     const stemName = base + suffix;
     let groupRenames = false;
 
+    // An import's second run: a member whose SUFFIXED name is held by the same content is the
+    // copy the first run made under that suffix. Left out, `allocate` finds the name taken and
+    // reports it blocked — the first of the two gaps of legacy/rename-by-date
+    // (rename-by-date.pl:462-466). The suffix is a pure function of the target's listing and the
+    // card's bytes, so the second run computes the very name the first one wrote.
+    if (suffix && strategy.perMemberDuplicates) {
+      for (const member of group.members) {
+        if (duplicates.has(member)) continue;
+        const holder = ns.get(`${stemName}${member.ext ? '.' + member.ext : ''}`.toLowerCase());
+        if (!holder || holder === member.source.path) continue;
+        const [holderKey, memberKey] = await Promise.all([
+          contentKey(holder),
+          contentKey(member.source.path),
+        ]);
+        if (holderKey === memberKey) duplicates.set(member, holder);
+      }
+    }
+
     for (const member of group.members) {
       const { source, ext } = member;
 
-      if (duplicateOf && !suffix && (!strategy.perMemberDuplicates || duplicates.has(member))) {
-        const holder = duplicates.get(member) ?? duplicateOf;
+      // For an import a member is there when its content holds either name, whatever the rest of
+      // its group does: copying it again under the suffix would put a second copy beside the first.
+      if (strategy.perMemberDuplicates ? duplicates.has(member) : duplicateOf && !suffix) {
+        const holder = duplicates.get(member) ?? duplicateOf!;
         entries.push({
           ...leaveAlone(source, 'duplicate', `inhaltsgleich mit ${holder} — bleibt liegen`),
           duplicateOf: holder,

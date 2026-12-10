@@ -338,6 +338,66 @@ describe('planImport', () => {
     ]);
   });
 
+  it('reports a file as already there when its copy took a hash suffix the first time', async () => {
+    // legacy/rename-by-date's first gap (rename-by-date.pl:462-466): the card's P3 collided with
+    // another photo on the first import and was copied as `~bbbb`; a second import found that name
+    // taken too and reported an error instead of "already there".
+    const { files } = classifyCard([
+      record('/c/DCIM/P3.JPG', at('2026:10:31 21:00:02')),
+      record('/c/DCIM/P3.RW2', at('2026:10:31 21:00:02')),
+    ]);
+    const other = `${dcim}/2026-10-31 21-00-02-000.jpg`;
+    const jpg = `${dcim}/2026-10-31 21-00-02-000~bbbb.jpg`;
+    const rw2 = `${dcim}/2026-10-31 21-00-02-000~bbbb.rw2`;
+    const keys: Record<string, string> = {
+      [other]: 'cccc3333',
+      '/c/DCIM/P3.JPG': 'bbbb2222',
+      [jpg]: 'bbbb2222',
+      '/c/DCIM/P3.RW2': 'dddd4444',
+    };
+    const plan = (existing: string[]) =>
+      planImport(files, event, {
+        listing: listingOf([...files.map((f) => f.path), ...existing]),
+        contentKey: async (p) => keys[p] ?? 'ffff0000',
+      });
+
+    // The JPEG's copy is there under its suffix; the RAW's is not yet, and still goes.
+    expect((await plan([other, jpg])).map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
+      ['P3.JPG', 'already-there', jpg],
+      ['P3.RW2', 'hash-suffix', rw2],
+    ]);
+    keys[rw2] = 'dddd4444';
+    expect((await plan([other, jpg, rw2])).map((e) => [e.srcName, e.status])).toEqual([
+      ['P3.JPG', 'already-there'],
+      ['P3.RW2', 'already-there'],
+    ]);
+  });
+
+  it('copies no second JPEG under a suffix its RAW needs', async () => {
+    // The JPEG's copy holds its plain name; the RAW's plain name holds another file, so the group
+    // takes a suffix. The RAW goes under it, the JPEG is there and is not copied again.
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/P1.RW2', at('2026:10:31 21:00:00')),
+    ]);
+    const jpg = `${dcim}/2026-10-31 21-00-00-000.jpg`;
+    const other = `${dcim}/2026-10-31 21-00-00-000.rw2`;
+    const keys: Record<string, string> = {
+      '/c/DCIM/P1.JPG': 'aaaa1111',
+      [jpg]: 'aaaa1111',
+      '/c/DCIM/P1.RW2': 'bbbb2222',
+      [other]: 'cccc3333',
+    };
+    const entries = await planImport(files, event, {
+      listing: listingOf([...files.map((f) => f.path), jpg, other]),
+      contentKey: async (p) => keys[p] ?? 'ffff0000',
+    });
+    expect(entries.map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
+      ['P1.JPG', 'already-there', jpg],
+      ['P1.RW2', 'hash-suffix', `${dcim}/2026-10-31 21-00-00-000~bbbb.rw2`],
+    ]);
+  });
+
   it('plans only DCIM: audio and video-camera files are listed, not planned', async () => {
     const { files } = classifyCard([
       record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),

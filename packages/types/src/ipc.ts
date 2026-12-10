@@ -14,6 +14,10 @@ import type {
   ImportDrive,
   ImportPlanRequest,
   ImportPlanResult,
+  ImportCheckResult,
+  ImportProgress,
+  ImportRunRequest,
+  ImportRunResult,
 } from './import';
 
 export const IPC_CHANNELS = {
@@ -57,6 +61,12 @@ export const IPC_CHANNELS = {
   READ_CARD_PROGRESS: 'import:read-card-progress',
   /** The plan of an import into one event folder. Writes nothing. */
   PLAN_IMPORT: 'import:plan',
+  /** The preflight of a copy: space, write probe, nesting, MAX_PATH, counter names. Writes nothing. */
+  CHECK_IMPORT: 'import:check',
+  /** Copy a checked plan into its event folder, every file verified by a full MD5. */
+  EXECUTE_IMPORT: 'import:execute',
+  /** Main -> renderer push while a copy runs. See ImportProgress. */
+  IMPORT_PROGRESS: 'import:progress',
 } as const;
 
 /**
@@ -474,4 +484,14 @@ export interface ElectronAPI {
   removeReadCardProgressListener: () => void;
   /** What importing files into an event folder would do. Reads only; nothing is written. */
   planImport: (request: ImportPlanRequest) => Promise<ImportPlanResult>;
+  /** The preflight of a copy. Writes nothing but a probe file it removes again. */
+  checkImport: (request: ImportRunRequest) => Promise<ImportCheckResult>;
+  /**
+   * Copy the plan as it stands, after the same checks once more: never overwriting, every file
+   * read back and compared by MD5. Progress arrives over `onImportProgress`.
+   */
+  executeImport: (request: ImportRunRequest) => Promise<ImportRunResult>;
+  /** Subscribe to copy progress. One subscriber: the import view. */
+  onImportProgress: (listener: (progress: ImportProgress) => void) => void;
+  removeImportProgressListener: () => void;
 }

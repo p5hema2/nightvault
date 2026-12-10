@@ -22,9 +22,10 @@ a section header and the whole shoot can be renamed to its capture time, in the 
 `legacy/rename-by-date` produces.
 
 **Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions and the
-event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. It writes nothing yet: copying,
-deleting the originals and the audio and video-camera imports are later tickets. Its state lives in
-`ImportView`, never in `usePhotoStore`.
+event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. *Check* runs the preflight and
+*Copy* copies the photos and the photo camera's videos into `DCIM`, every file verified by a full MD5; a clean run
+opens the event folder in the culler. It never touches the card: deleting the originals and the audio and
+video-camera imports are later tickets. Its state lives in `ImportView`, never in `usePhotoStore`.
 
 No server, no accounts, no network calls. All state lives beside the user's photos:
 `.photo-culler-results.json` (quality scores and nothing else) and a `.photo-culler-thumbs/`
@@ -321,6 +322,20 @@ Reading and planning are two channels (`READ_CARD`, `PLAN_IMPORT`) because the p
 keystroke of the event name, and the read costs ExifTool's 28 ms per video. The walk enters a card-root `PRIVATE` only for
 `PRIVATE/AVCHD`, where AVCHD cameras keep their clips, and lists only media inside it; the rest is a camera's
 database. A `Private` folder anywhere else is an ordinary folder.
+
+**The import's copy is the third thing that writes a user's files, and it proves every byte.** `copyVerified` in
+`main/import.ts` hashes the source WHILE reading it (1 MiB blocks; ~8 % against the card's speed), creates the
+target with `wx`, reads the target back IN FULL and compares MD5, then restores the source's mtime with `utimes`.
+Size plus mtime would prove nothing, because the mtime is set here; a sample would miss the middle of a file, where a
+sector error turns half a JPEG green and it still opens. The mtime restore is not cosmetic: `FileModifyDate` is the
+last rung of the naming ladder, so a copy stamped "now" would be named differently by every later rename. A failure
+removes only the target the call itself created, and five in a row stop the run (a pulled card otherwise gives one
+identical error per remaining file). `executeImport` re-runs the whole preflight before its first byte — the plan
+is moments old — and refuses any target outside the event folder's planned destinations: the renderer decides what
+to offer, main what to write. Containment is asked by `(dev, ino)` as well as by path, because exFAT on macOS hands
+out NFD names and one folder can have two spellings. A file whose copy got a `~hash` suffix last time is
+*already there* on the next import: with `perMemberDuplicates` the planner also checks each member's SUFFIXED name
+for the same content, which closed the first of rename-by-date's two gaps (rename-by-date.pl:462-466).
 
 **`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
 `.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project

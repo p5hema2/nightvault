@@ -4,8 +4,11 @@ import type {
   CardReadProgress,
   CardReadResult,
   ImportDestination,
+  ImportCheckResult,
   ImportDrive,
   ImportPlanEntry,
+  ImportProgress,
+  ImportRunResult,
   ImportStatus,
 } from '@photo-culler/types';
 import {
@@ -22,7 +25,8 @@ import {
 
 /**
  * The import view: pick a drive or a folder, read it file by file, tick sessions, name the event,
- * and see where every file would go. **Nothing is written** — copying is Task-3.
+ * see where every file would go, check the target and copy. The copy is the main process's: it
+ * re-runs the check, never overwrites, and verifies every file by MD5. Nothing on the card changes.
  *
  * Its state is its own and never touches `usePhotoStore`: the culling view's store is keyed by the
  * open folder, and an import reads a card that is usually not that folder at all.
@@ -31,6 +35,8 @@ import {
 interface ImportViewProps {
   open: boolean;
   onClose: () => void;
+  /** Open a folder in the culling view; the import view is closed by it. */
+  onOpenFolder: (folder: string) => void;
 }
 
 const DESTINATIONS: readonly ImportDestination[] = ['DCIM', 'Audio', 'Video'];
@@ -65,6 +71,11 @@ function baseName(p: string): string {
   return p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
 }
 
+/** A run that finished clean and wrote something goes straight on to culling. */
+function opensOnItsOwn(result: ImportRunResult): boolean {
+  return !result.error && !result.stopped && result.failed === 0 && result.copied > 0;
+}
+
 function formatBytes(bytes: number | null): string {
   if (bytes === null) return '?';
   const gb = bytes / 1024 ** 3;
@@ -93,7 +104,11 @@ function countsLabel(counts: Record<ImportDestination, number>): string {
     .join(' · ');
 }
 
-export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Element | null {
+export function ImportView({
+  open,
+  onClose,
+  onOpenFolder,
+}: ImportViewProps): React.JSX.Element | null {
   const [drives, setDrives] = useState<ImportDrive[] | null>(null);
   const [card, setCard] = useState<CardReadResult | null>(null);
   const [reading, setReading] = useState<string | null>(null);
@@ -107,6 +122,14 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
   const [plan, setPlan] = useState<ImportPlanEntry[] | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
+  /** Bumped after a copy, so the plan is read again against what is now in the target. */
+  const [planRevision, setPlanRevision] = useState(0);
+  const [check, setCheck] = useState<ImportCheckResult | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [copyProgress, setCopyProgress] = useState<ImportProgress | null>(null);
+  const [runResult, setRunResult] = useState<ImportRunResult | null>(null);
+  const copyingRef = useRef(false);
 
   /** The read in flight; a report or a result of any other is stale. */
   const readIdRef = useRef(0);
@@ -129,7 +152,11 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
     window.api.onReadCardProgress((p) => {
       if (p.readId === readIdRef.current) setProgress(p);
     });
-    return () => window.api.removeReadCardProgressListener();
+    window.api.onImportProgress(setCopyProgress);
+    return () => {
+      window.api.removeReadCardProgressListener();
+      window.api.removeImportProgressListener();
+    };
   }, [open, refreshDrives]);
 
   const gapRef = useRef(gapMinutes);
@@ -154,6 +181,8 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
 
   /** Escape removes the field without a blur, so a gap still being typed is committed here. */
   const close = useCallback(() => {
+    // A copy runs on in main whatever the view does; it stays open to show how it ends.
+    if (copyingRef.current) return;
     if (gapTextRef.current !== String(gapRef.current)) commitGap(gapTextRef.current);
     onClose();
   }, [commitGap, onClose]);
@@ -243,7 +272,42 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
       clearTimeout(timer);
       setPlanning(false);
     };
-  }, [eventFolder, selectedFiles]);
+  }, [eventFolder, selectedFiles, planRevision]);
+
+  // A check holds for the plan it checked, and a run's report for the import it ran.
+  useEffect(() => setCheck(null), [plan]);
+  useEffect(() => setRunResult(null), [eventFolder, selectedFiles]);
+
+  const runCheck = useCallback(async () => {
+    if (!plan || !card || !eventFolder) return;
+    setChecking(true);
+    try {
+      setCheck(await window.api.checkImport({ source: card.root, eventFolder, entries: plan }));
+    } finally {
+      setChecking(false);
+    }
+  }, [plan, card, eventFolder]);
+
+  const runCopy = useCallback(async () => {
+    if (!plan || !card || !eventFolder) return;
+    copyingRef.current = true;
+    setCopying(true);
+    setCopyProgress(null);
+    setRunResult(null);
+    let result: ImportRunResult;
+    try {
+      result = await window.api.executeImport({ source: card.root, eventFolder, entries: plan });
+    } finally {
+      copyingRef.current = false;
+      setCopying(false);
+    }
+    if (opensOnItsOwn(result)) {
+      onOpenFolder(eventFolder);
+      return;
+    }
+    setRunResult(result);
+    setPlanRevision((r) => r + 1);
+  }, [plan, card, eventFolder, onOpenFolder]);
 
   const selectedCounts = useMemo(() => countBy(selectedFiles), [selectedFiles]);
   const listedOnly = useMemo(
@@ -277,12 +341,13 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
       <header className="flex items-center gap-3 px-4 py-2 bg-gray-800 border-b border-gray-700">
         <h2 className="text-sm font-semibold">Import</h2>
         <span className="text-xs text-gray-500">
-          Karte einlesen, Sessions wählen, Ziel prüfen — es wird nichts geschrieben
+          Karte einlesen, Sessions wählen, prüfen, kopieren — die Karte bleibt, wie sie ist
         </span>
         <button
           type="button"
           onClick={close}
-          className="ml-auto px-2 py-1 text-xs text-gray-400 hover:text-white hover:bg-gray-700 rounded"
+          disabled={copying}
+          className="ml-auto px-2 py-1 text-xs text-gray-400 hover:text-white hover:bg-gray-700 rounded disabled:opacity-50"
           data-testid="import-close"
         >
           Schließen
@@ -291,7 +356,9 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
 
       <div className="flex-1 min-h-0 grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.2fr)]">
         {/* ------------------------------------------------------------- source */}
-        <section className="border-r border-gray-700 p-3 overflow-y-auto text-xs space-y-3">
+        <section
+          className={`border-r border-gray-700 p-3 overflow-y-auto text-xs space-y-3 ${copying ? 'pointer-events-none opacity-50' : ''}`}
+        >
           <div className="flex items-center justify-between">
             <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Laufwerke</h3>
             <button
@@ -395,7 +462,9 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
         </section>
 
         {/* ----------------------------------------------------------- sessions */}
-        <section className="border-r border-gray-700 flex flex-col min-h-0">
+        <section
+          className={`border-r border-gray-700 flex flex-col min-h-0 ${copying ? 'pointer-events-none opacity-50' : ''}`}
+        >
           <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-700 text-xs">
             <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Sessions</h3>
             <label className="ml-auto flex items-center gap-1 text-gray-400">
@@ -473,6 +542,7 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
               <input
                 type="text"
                 value={eventName}
+                disabled={copying}
                 onChange={(e) => setEventName(e.target.value)}
                 placeholder="z. B. Überschall"
                 className="mt-0.5 w-full px-2 py-1 bg-gray-800 border border-gray-600 rounded"
@@ -490,6 +560,7 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
                 <input
                   type="text"
                   value={root}
+                  disabled={copying}
                   onChange={(e) => {
                     // Saved as typed: Escape closes the view without a blur.
                     setRoot(e.target.value);
@@ -501,7 +572,8 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
                 <button
                   type="button"
                   onClick={() => void chooseRoot()}
-                  className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600"
+                  disabled={copying}
+                  className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
                 >
                   Wählen…
                 </button>
@@ -541,9 +613,38 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
             {listedOnly.length > 0 && (
               <span className="text-gray-500">{listedOnly.length} gelistet</span>
             )}
-            <span className="ml-auto text-gray-500">nichts wird geschrieben</span>
+            <span className="ml-auto flex gap-2">
+              <button
+                type="button"
+                onClick={() => void runCheck()}
+                disabled={!plan || planning || checking || copying}
+                className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+                data-testid="import-check"
+              >
+                {checking ? 'prüfe…' : 'Prüfen'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void runCopy()}
+                disabled={!check?.ok || planning || copying}
+                title={
+                  check?.ok
+                    ? undefined
+                    : 'Erst prüfen: Kopieren startet nur nach bestandener Prüfung'
+                }
+                className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-50 font-medium"
+                data-testid="import-copy"
+              >
+                Kopieren
+              </button>
+            </span>
           </div>
           {planError && <p className="px-3 py-1 text-red-400">{planError}</p>}
+          {check && !copying && <CheckList check={check} />}
+          {copying && <CopyProgress progress={copyProgress} />}
+          {runResult && eventFolder && (
+            <RunReport result={runResult} onOpen={() => onOpenFolder(eventFolder)} />
+          )}
           <div className="flex-1 overflow-y-auto px-3 py-1" data-testid="import-plan">
             <table className="w-full">
               <tbody>
@@ -577,6 +678,95 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+function CheckList({ check }: { check: ImportCheckResult }): React.JSX.Element {
+  return (
+    <div className="px-3 py-2 border-b border-gray-700" data-testid="import-checks">
+      <ul className="space-y-0.5">
+        {check.checks.map((c) => (
+          <li key={c.name} className={c.ok ? 'text-gray-400' : 'text-red-400'}>
+            {c.ok ? '✓' : '✗'} {c.name}
+            {c.detail && <span className="text-gray-500"> — {c.detail}</span>}
+          </li>
+        ))}
+      </ul>
+      <p className={`mt-1 ${check.ok ? 'text-green-400' : 'text-red-400'}`}>
+        {check.ok
+          ? `${check.copyFiles} Dateien, ${formatBytes(check.copyBytes)} zu kopieren`
+          : 'Kopieren ist gesperrt, bis die Prüfung besteht'}
+      </p>
+    </div>
+  );
+}
+
+function CopyProgress({ progress }: { progress: ImportProgress | null }): React.JSX.Element {
+  const share = progress && progress.totalBytes > 0 ? progress.doneBytes / progress.totalBytes : 0;
+  return (
+    <div className="px-3 py-2 border-b border-gray-700" data-testid="import-copy-progress">
+      <p className="text-gray-300">
+        {progress
+          ? `kopiere ${progress.doneFiles} von ${progress.totalFiles} Dateien · ` +
+            `${formatBytes(progress.doneBytes)} von ${formatBytes(progress.totalBytes)}`
+          : 'prüfe das Ziel…'}
+        {progress?.current && (
+          <span className="ml-2 font-mono text-gray-500">{progress.current}</span>
+        )}
+      </p>
+      <div className="h-1 bg-gray-700 rounded mt-1">
+        <div className="h-1 bg-blue-500 rounded" style={{ width: `${100 * share}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function RunReport({
+  result,
+  onOpen,
+}: {
+  result: ImportRunResult;
+  onOpen: () => void;
+}): React.JSX.Element {
+  const problems = result.results.filter((r) => r.status === 'failed');
+  const notReached = result.results.filter((r) => r.status === 'not-reached').length;
+  return (
+    <div className="px-3 py-2 border-b border-gray-700 space-y-1" data-testid="import-report">
+      {result.error ? (
+        <p className="text-red-400">{result.error}</p>
+      ) : (
+        <p>
+          <span className="text-green-400">{result.copied} kopiert und geprüft</span>
+          <span className="text-gray-400"> · {result.alreadyThere} schon da</span>
+          {result.failed > 0 && <span className="text-red-400"> · {result.failed} Fehler</span>}
+          {notReached > 0 && <span className="text-gray-400"> · {notReached} nicht erreicht</span>}
+        </p>
+      )}
+      {result.stopped && (
+        <p className="text-red-400">
+          abgebrochen nach {result.failed} Fehlern in Folge — Karte abgezogen oder Ziel voll?
+        </p>
+      )}
+      {problems.length > 0 && (
+        <ul className="max-h-32 overflow-y-auto space-y-0.5">
+          {problems.map((r) => (
+            <li key={r.src} className="text-gray-500">
+              <span className="font-mono text-gray-400">{baseName(r.src)}</span>: {r.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.copied + result.alreadyThere > 0 && (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600"
+          data-testid="import-open"
+        >
+          Im Culler öffnen
+        </button>
+      )}
     </div>
   );
 }

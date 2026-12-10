@@ -63,4 +63,11 @@ export type {
   ImportStatus,
   ImportPlanEntry,
   ImportPlanResult,
+  ImportRunRequest,
+  ImportCheck,
+  ImportCheckResult,
+  ImportCopyStatus,
+  ImportCopyResult,
+  ImportRunResult,
+  ImportProgress,
 } from './import';
