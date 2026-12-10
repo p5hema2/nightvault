@@ -1,17 +1,4 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": [
-    {
-      "id": "Task-2",
-      "lane": "DESKTOP-BFCGO7I/lane-1",
-      "user": "martin-hess",
-      "section": "Import",
-      "since": "2026-12-10T13:44:15.000Z",
-      "branch": "feat/task-2-import-plan-read-any-card-file-by-file",
-      "size": "M",
-      "status": "wip",
-      "pr": "-",
-      "title": "Import plan: read any card file by file, sort each file into DCIM, Audio or Video, and show its sessions with the target folder"
-    }
-  ]
+  "claims": []
 }
