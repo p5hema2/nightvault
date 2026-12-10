@@ -56,7 +56,7 @@ vendoring trap below. Artifacts land in `apps/desktop/dist/`, versioned `0.0.0-d
 `package:win` builds BOTH Windows artifacts — the nsis installer and the portable zip — from one
 pack pass; `pnpm package:win:portable` builds just the zip when iterating (~90 s against ~2 min).
 
-Two guard scripts, both also wired into `ci.yml` because nothing else there packages anything:
+Two guard scripts, both also wired into `ci.yml` because the checks package nothing:
 
 | Command (from `apps/desktop`) | What it does |
 |---|---|
@@ -1008,8 +1008,8 @@ Two schema facts that will cost an hour otherwise. There is **no root `zip:` key
 and `mac.artifactName` **must** contain `${arch}`, because setting it flips `isUserForced`, which
 disables the "omit `${arch}` for the default arch" rule and would collapse the x64 and arm64 zips
 onto one filename. `scripts/validate-builder-config.mjs` checks the config against that very schema
-in CI, because `ci.yml` never packages and a config error would otherwise first appear on a public
-tag.
+in the checks, because `ci.yml` never packages and a config error would otherwise first appear in a
+release's packaging, after its checks passed.
 
 Two more things worth knowing rather than rediscovering. The Windows zip is **flat** — 20 top-level
 entries, no wrapper folder, because `ArchiveTarget` hardcodes `withoutDir = !isMac`; that is why the
@@ -1193,17 +1193,38 @@ existing users' work.
 
 ## Release process
 
-**The git tag is the single source of truth for the version.** Never hand-edit
-`apps/desktop/package.json`'s version — it stays `0.0.0-dev` in the repo and CI overwrites it.
+**`releases.yml` at the repository root is the single source of truth for the version, and the only
+thing that starts a build.** GitHub Actions minutes are limited, so nothing runs on a push or a pull
+request any more: the local gate (`pre-push`) is what checks every merge. Never hand-edit
+`apps/desktop/package.json`'s version — it stays `0.0.0-dev` in the repo and the release overwrites it.
 
-```bash
-git tag v1.3.0
-git push origin v1.3.0
+```yaml
+# a comment stands on a line of its own; the reader refuses one after a value
+version: 1.9.0-rc.1
+commit: 0123abc
 ```
 
-Pushing a `v*` tag triggers `.github/workflows/build.yml`: `scripts/set-version.mjs` stamps the
-version from `GITHUB_REF_NAME`, then it packages macOS (dmg + portable zip, x64 + arm64) and Windows
-(nsis + portable zip, x64) and publishes a GitHub Release with all six artifacts attached:
+`version` is semver, a prerelease allowed, with no `v` and no `+build`; `commit` is 7 to 40 lowercase
+hex digits of a commit on `main`, and an abbreviation that a ref of the same name would redirect is
+refused.
+
+A release is asked for like any change: a pull request that changes `version` (and `commit`), merged
+into `main` — direct pushes are refused. That push starts `.github/workflows/build.yml`. Its first
+job, `decide`, reads the entry through `.github/scripts/release-entry.mjs` (a strict two-key reader, no
+YAML library) and ends the run with "nothing to release" when `version` is unchanged against the
+push's `before` — any other edit of the file, its introduction included — so no macOS or Windows
+runner starts. It FAILS, also before any of them, when the commit is not on `main` (or a short sha is
+ambiguous), the tag `v<version>` already exists, or the version is not greater than the previous
+entry and every `v*` tag by semver precedence (`1.9.0-rc.2` > `1.9.0-rc.1`, `1.9.0` > both).
+
+Then, all at the entry's commit: the checks (`ci.yml`, called through `workflow_call`, the one
+definition of them), the packaging, and last `release`, which creates the tag `v<version>` on the
+commit TOGETHER with the GitHub Release — after asking once more whether either exists, because
+`decide` asked before the packaging, and serialised per version, because softprops would otherwise
+update an existing Release in place. So a run that fails before `release` leaves no tag behind, and
+**Run workflow** on *Build & Release* retries the same entry: a dispatch skips the comparison with the
+previous entry and keeps every other check. A `release` that fails halfway (the Release created, an
+upload refused) leaves a tag, which every retry refuses: delete the Release and its tag by hand first. `scripts/set-version.mjs` gets the version as its argument. The six artifacts:
 
 | artifact | what it is |
 |---|---|
@@ -1216,10 +1237,9 @@ Each job **asserts each artifact by name** before uploading, because `if-no-file
 fires when the whole path list is empty and so cannot notice one missing file. The globs name the
 artifacts explicitly for the same reason.
 
-`set-version.mjs` also accepts an explicit argument for local testing
-(`node scripts/set-version.mjs 1.3.0`) — but that **modifies the tracked package.json**, so revert
-it before committing. A `v1.9.0-rc.1`-style tag is a full rehearsal: its SEMVER regex already
-accepts prereleases and the workflow triggers on `v*`.
+Run locally, `node scripts/set-version.mjs 1.3.0` **modifies the tracked package.json**, so revert
+it before committing. A `1.9.0-rc.1` entry is a full rehearsal: the reader and `set-version.mjs`
+accept prereleases, and it is tagged and published like any other version.
 
 Worth having here rather than only in the README's Code signing section: the mac builds are **not
 entirely unsigned**. `macPackager.js` computes
@@ -1228,9 +1248,11 @@ entirely unsigned**. `macPackager.js` computes
 while **x64 is genuinely unsigned** and `hardenedRuntime: true` is inert for it. Do not remove
 `hardenedRuntime` — arm64 needs a signature to execute at all, and this fallback supplies it.
 
-`ci.yml` runs on push/PR to `main` across a macOS + Windows matrix: format:check, lint, typecheck,
-test, **validate:builder**, build, **verify:path-order**, native-addon guard. The two new steps
-exist because nothing else in CI packages anything — see the portable traps for what each catches.
+`ci.yml` runs on no push and no pull request: only by **Run workflow** in the Actions tab, and as the
+checks of a release, which `build.yml` calls with the entry's commit. Across a macOS + Windows matrix:
+format:check, lint, typecheck, test, **validate:builder**, build, **verify:path-order**, native-addon
+guard. The two guard steps exist because the checks package nothing — see the portable traps for
+what each catches.
 
 ## Conventions
 
