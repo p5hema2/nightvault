@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T14:09+01:00'
-touched: '2026-12-10T14:11+01:00'
+touched: '2026-12-10T14:20+01:00'
 ---
 
 # Task-5 · Import the X8 recorder: WAV takes into Audio, named by the start of each take
@@ -38,8 +38,9 @@ As Martin, I want the recorder's takes copied into the event's Audio folder unde
 - `wav` becomes an audio kind in `media.ts`; the culling view lists audio without rating or scoring it.
 - A BWF WAV is dated by its **start**: clock time = `TimeReference ÷ SampleRate` modulo 24 h (milliseconds kept),
   date = that of `DateTimeOriginal − Duration`. A WAV without `bext` falls back to the ladder.
-- The files of a take (`_MIX.wav`, `_3-4.wav`, `.bin`) share one base name and travel together; the name follows the
-  answer in *Needs input* (proposal: `2026-11-14 20-45-02-952 MIX.wav`, `… 3-4.wav`, `… .bin`).
+- The files of a take (`_MIX.wav`, `_3-4.wav`, `.bin`) share one base name and travel together, named capture-time
+  stem + track (Martin, 2026-12-10, option A): `2026-11-14 20-45-02-952 MIX.wav`, `2026-11-14 20-45-02-952 3-4.wav`,
+  `2026-11-14 20-45-02-952.bin`.
 - Audio lands in `<event>/Audio/` through Task-3's verified copy; sessions use the same gap rule.
 - Tests on the Task-1 X8 mock: take 0050 → 2026-11-14 20:45:02.952, take 0054 → 2026-11-15 00:45:02.952, take 0064 →
   2026-11-28 23:03:31.x; the two sets are two sessions.
@@ -75,6 +76,8 @@ a suffix; sorts by time, the track readable.
 
 **My recommendation:** A, since the take number carries no meaning once the files are dated, and the format matches
 the photos'.
+
+**Answered:** Martin, 2026-12-10: option A.
 
 ## Work log
 
