@@ -3,7 +3,7 @@ id: Task-6
 title: 'One event from several cards: sessions of different devices that overlap in time go into the same event folder'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-5]
 touches: []
 created: '2026-12-10T14:10+01:00'
-statusdate: '2026-12-10T16:47+01:00'
-touched: '2026-12-10T16:59+01:00'
+statusdate: '2026-12-10T17:00+01:00'
+touched: '2026-12-10T17:00+01:00'
 ---
 
 # Task-6 · One event from several cards: sessions of different devices that overlap in time go into the same event folder
@@ -52,12 +52,34 @@ Touches: the import plan's event proposal, the event name field. Not touched: G:
 
 ## UAT
 
-**What to do:** as in the last acceptance criterion, with `/tmp/mock-lumix` (`--sessions 8`) and `/tmp/mock-x8`.
+**What to do:**
 
-**What is correct:** the X8 import proposes `2026-11-14 - Test`; after the copy that folder holds `DCIM/` with 250
-photos and `Audio/` with the takes.
+1. `pnpm mock-card lumix-s5d /tmp/mock-lumix --sessions 8` and `pnpm mock-card tascam-x8 /tmp/mock-x8`; set the
+   *Zielwurzel* to an empty folder.
+2. *Import* → *Ordner wählen…* `/tmp/mock-lumix` → tick its session (2026-11-14) → event `Test` → *Prüfen* →
+   *Kopieren*.
+3. *Ordner wählen…* `/tmp/mock-x8` → tick the first session (2026-11-14 20:45 → 2026-11-15 02:45). Look under the
+   event name, then click *Übernehmen* → *Prüfen* → *Kopieren*.
+4. Tick the second session (2026-11-28) instead.
+5. Clear the event name and type `Ueberschall` (or `test`); with an existing `… - Überschall` folder under the root,
+   it is offered too.
 
-**What would be wrong:** a second folder `2026-11-14 - …` or an X8 session proposed for an event of another night.
+**What is correct:**
+
+1. —
+2. `<root>/2026-11-14 - Test/DCIM/` holds 250 photos.
+3. *Zur selben Zeit: 2026-11-14 - Test* with *Übernehmen*; after it the event name is `Test`, the target reads
+   `…/2026-11-14 - Test/Audio` with *bestehender Ordner: es kommt nur dazu…*, the plan shows 21 new files. After the
+   copy the folder holds `DCIM/` with the same 250 photos and `Audio/` with 21 files (7 takes × MIX, 3-4, .bin); the
+   root holds only this one folder.
+4. No proposal: that night has no event folder yet.
+5. *Bestehende Namen* lists `Test` for `test`, `Überschall` for `Ueberschall`; a click puts it into the field.
+
+**A deviation to know:** criterion 4 gives the X8 set as 20:45 – 03:22; the session shows 20:45 → 02:45, the START
+of its last take, because sessions are cut by start times (Task-5). The proposal is the same either way.
+
+**What would be wrong:** a second folder `2026-11-14 - …`, the X8's 2026-11-28 set proposed for the 2026-11-14 event,
+or any file in `DCIM/` changed.
 
 ## Needs input
 
@@ -126,7 +148,7 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 34af7066-e9fb-421d-8829-5929c9d76040 | main | Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 54 | 114 | 0 | 197,078 | 9,237,346 | 45,290 | 0 | 0 | 0:06:30.688 | 0:08:41.239 | 2026-12-10 15:47:28 | 2026-12-10 15:59:19 |
-| ada6e6f500cc2528d | reviewer | Review Task-6 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 22 | 107,497 | 0 | 686,621 | 23,032 | 0 | 0 | 0:03:45.612 | 0:03:47.870 | 2026-12-10 15:53:10 | 2026-12-10 15:58:48 |
+| 34af7066-e9fb-421d-8829-5929c9d76040 | main | Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 60 | 128 | 0 | 203,790 | 10,609,994 | 47,089 | 0 | 0 | 0:06:48.338 | 0:09:02.998 | 2026-12-10 15:47:28 | 2026-12-10 16:00:19 |
+| ada6e6f500cc2528d | reviewer | Review Task-6 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 28 | 112,841 | 0 | 904,924 | 24,277 | 0 | 0 | 0:03:58.518 | 0:04:01.049 | 2026-12-10 15:53:10 | 2026-12-10 16:00:10 |
 | a2b0be572ab24fa6d | security | Security review Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 7 | 14 | 69,566 | 0 | 367,082 | 6,016 | 0 | 0 | 0:00:59.612 | 0:01:01.302 | 2026-12-10 15:53:17 | 2026-12-10 15:54:08 |
-| **Total** |  |  |  |  |  |  |  | 71 | 150 | 177,063 | 197,078 | 10,291,049 | 74,338 | 0 | 0 | 0:11:15.912 | 0:13:30.411 | 2026-12-10 15:47:28 | 2026-12-10 15:59:19 |
+| **Total** |  |  |  |  |  |  |  | 79 | 170 | 182,407 | 203,790 | 11,882,000 | 77,382 | 0 | 0 | 0:11:46.468 | 0:14:05.349 | 2026-12-10 15:47:28 | 2026-12-10 16:00:19 |
