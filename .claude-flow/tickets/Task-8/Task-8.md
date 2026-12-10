@@ -3,7 +3,7 @@ id: Task-8
 title: 'GitHub Actions build only when releases.yml names a new version and its commit'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 3000000
 depends: []
 touches: [.github/workflows/ci.yml, .github/workflows/build.yml, .github/scripts/release-entry.mjs, releases.yml, CLAUDE.md, README.md, .claude-flow/rules/project/DEPLOY.md, .claude-flow/rules/project/TESTING.md, apps/desktop/scripts/set-version.mjs, apps/desktop/scripts/validate-builder-config.mjs]
 created: '2026-12-10T16:03+01:00'
-statusdate: '2026-12-10T16:04+01:00'
-touched: '2026-12-10T16:12+01:00'
+statusdate: '2026-12-10T16:13+01:00'
+touched: '2026-12-10T16:13+01:00'
 ---
 
 # Task-8 · GitHub Actions build only when releases.yml names a new version and its commit
@@ -92,7 +92,10 @@ candidate (`version: 1.9.0-rc.1`, `commit:` the current `main`) and let its pull
   and Windows, then the packaging; the tag `v1.9.0-rc.1` points to the named commit; the Release carries the six
   artifacts.
 - A second PR that only reformats `releases.yml` starts a run whose first job ends with "version unchanged" and no
-  macOS or Windows job.
+  macOS or Windows job. (This short Ubuntu job is what criterion 3's "no runner at all" comes to for a push touching
+  `releases.yml`: a `paths` filter cannot look at `version`; see the work log.)
+- A refused entry (e.g. a `commit` not on `main`, or a version not above `1.9.0-rc.1`) fails in `decide` with the
+  reason, and no macOS or Windows job starts.
 - *Run workflow* on `CI` in the Actions tab still runs the checks on demand.
 
 **What would be wrong:** a run on a normal merge or pull request, a tag before the checks passed, a release of a commit
@@ -150,13 +153,20 @@ not on `main`, a second definition of the checks.
   entry's `commit` — in the scratch repo a tag named like the prefix is refused, without it released.
 - actionlint and prettier clean again.
 
+### 2026-12-10 — second reviews of d436ff5 clean, UAT written
+
+- Reviewer and security, second round over `git diff d1e833a d436ff5`: no defects; security notes a 2^28-prefix
+  collision as the one theoretical case of its finding 2 left, not a finding. Gate (format, lint, typecheck, test,
+  build) green on d1e833a; d436ff5 changes only workflows, Markdown and the ticket, re-checked by actionlint and
+  prettier. UAT amended (the reformat run, a refused entry); `gh workflow enable CI` follows the merge.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 2fa4d5ed-1b53-4985-acbe-8133d01e7382 | main | Task-8 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 29 | 62 | 0 | 141,414 | 3,893,747 | 36,226 | 0 | 0 | 0:05:16.490 | 0:06:16.097 | 2026-12-10 15:05:05 | 2026-12-10 15:11:46 |
-| a728cf6862e36032f | reviewer | Review Task-8 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 76,571 | 0 | 284,427 | 12,496 | 0 | 0 | 0:01:58.403 | 0:02:00.324 | 2026-12-10 15:09:32 | 2026-12-10 15:11:17 |
-| a192931a2b7332fc8 | security | Security review Task-8 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 5 | 10 | 71,053 | 0 | 238,029 | 8,235 | 0 | 0 | 0:01:19.530 | 0:01:20.857 | 2026-12-10 15:09:38 | 2026-12-10 15:10:45 |
-| **Total** |  |  |  |  |  |  |  | 40 | 84 | 147,624 | 141,414 | 4,416,203 | 56,957 | 0 | 0 | 0:08:34.423 | 0:09:37.278 | 2026-12-10 15:05:05 | 2026-12-10 15:11:46 |
+| 2fa4d5ed-1b53-4985-acbe-8133d01e7382 | main | Task-8 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 35 | 78 | 0 | 150,924 | 4,948,056 | 38,588 | 0 | 0 | 0:05:40.029 | 0:06:42.125 | 2026-12-10 15:05:05 | 2026-12-10 15:12:54 |
+| a728cf6862e36032f | reviewer | Review Task-8 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 20 | 86,508 | 0 | 523,885 | 15,907 | 0 | 0 | 0:02:31.027 | 0:02:33.597 | 2026-12-10 15:09:32 | 2026-12-10 15:12:47 |
+| a192931a2b7332fc8 | security | Security review Task-8 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 7 | 16 | 76,307 | 0 | 387,162 | 10,821 | 0 | 0 | 0:01:44.833 | 0:01:46.461 | 2026-12-10 15:09:38 | 2026-12-10 15:12:41 |
+| **Total** |  |  |  |  |  |  |  | 51 | 114 | 162,815 | 150,924 | 5,859,103 | 65,316 | 0 | 0 | 0:09:55.889 | 0:11:02.183 | 2026-12-10 15:05:05 | 2026-12-10 15:12:54 |
