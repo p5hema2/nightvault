@@ -2,7 +2,7 @@
  * Golden fixture: the ORIGINAL Perl engine's answers, captured verbatim.
  *
  * Produced by extracting `parse_stamp` and `stamp_epoch` from
- * H:\rename-by-date\lib\rename-by-date.pl — the real subroutines, not a
+ * legacy/rename-by-date/lib/rename-by-date.pl — the real subroutines, not a
  * transcription — and running them over 937 inputs: 37 hand-picked edge cases
  * plus 900 generated from a seeded PRNG sweeping years 1985-2109, months 0-13,
  * days 0-33, hours 0-25, fractional seconds of 1-6 digits, and timezone

@@ -440,7 +440,7 @@ export async function rotateImage(
  *
  * NOT `-api QuickTimeUTC`. QuickTime stores its dates in UTC per the spec, and
  * that option would convert them to local time on the way out — but
- * H:\rename-by-date does not pass it either, and the whole point of this read
+ * legacy/rename-by-date does not pass it either, and the whole point of this read
  * is that both tools name a file identically. Cameras write local time into
  * that field in practice, so the default is also the right answer.
  *

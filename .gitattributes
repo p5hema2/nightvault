@@ -1,2 +1,5 @@
 # Enforce LF line endings for all text files (cross-platform consistency)
 * text=auto eol=lf
+
+# Windows batch files of legacy/rename-by-date need CRLF to run under cmd.exe
+*.bat text eol=crlf

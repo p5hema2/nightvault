@@ -1,7 +1,7 @@
 /**
  * Turning capture times into a rename plan.
  *
- * Ported from `allocate_names` in H:\rename-by-date\lib\rename-by-date.pl, with
+ * Ported from `allocate_names` in legacy/rename-by-date/lib/rename-by-date.pl, with
  * one change of purpose: that tool COPIES a card into a fresh event folder,
  * this one renames IN PLACE. The naming rules are identical on purpose — a
  * folder processed by either tool must be indistinguishable — but in-place work

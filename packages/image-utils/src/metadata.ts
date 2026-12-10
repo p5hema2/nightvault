@@ -229,7 +229,7 @@ export async function readImageMetadata(filePath: string): Promise<ImageMetadata
  *
  * The rename planner used to read these tags with exiftool, one round trip per
  * file through the `-stay_open` child. Measured on the user's archive that is
- * **28.55 ms per file** — and batching it the way H:\rename-by-date does, 200
+ * **28.55 ms per file** — and batching it the way legacy/rename-by-date does, 200
  * files per process invocation with `-@`, came out at 28.5 ms too. So the cost
  * is not the round trip; it is exiftool. exifr reads the same EXIF block in
  * **0.63 ms**, cold, which makes a 9354-file folder six seconds instead of four

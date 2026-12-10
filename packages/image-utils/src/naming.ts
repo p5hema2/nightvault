@@ -1,5 +1,5 @@
 /**
- * Capture-time filenames, ported from H:\rename-by-date (lib/rename-by-date.pl).
+ * Capture-time filenames, ported from legacy/rename-by-date (lib/rename-by-date.pl).
  *
  * That tool is the authority for the FORMAT — it has renamed the user's archive
  * for years and its `--compare` mode is verified against 1479 real files — so
@@ -207,7 +207,7 @@ export function splitBasename(basename: string): { stem: string; ext: string } {
  * lower case beside a sidecar that shouts is the inconsistency this exists to
  * prevent.
  *
- * **A deliberate divergence from H:\rename-by-date**, which reattaches
+ * **A deliberate divergence from legacy/rename-by-date**, which reattaches
  * `$m->{ext}` verbatim (`rename-by-date.pl:466`, with `lc` used only for the
  * case-insensitive `%taken` lookup on line 454) and therefore leaves a card
  * full of `.JPG` shouting. Requested, and it costs nothing the contract

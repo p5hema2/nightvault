@@ -6,3 +6,7 @@ dist/
 .turbo/
 vendor/
 sharp-vendor/
+
+# Gebuendeltes ExifTool von rename-by-date (56 MB), liegt auf der Lumix-Karte
+legacy/rename-by-date/win/
+legacy/rename-by-date/mac/

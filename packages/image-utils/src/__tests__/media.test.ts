@@ -62,7 +62,7 @@ describe('the two sets', () => {
   });
 
   it('carry the video half of rename-by-date\u2019s @EXT list, so both tools agree', () => {
-    // H:\rename-by-date\lib\rename-by-date.pl:14 — mp4 mov m4v avi mkv mts
+    // legacy/rename-by-date/lib/rename-by-date.pl:14 — mp4 mov m4v avi mkv mts
     // m2ts 3gp. webm is this app's one addition and is documented as such.
     for (const ext of ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mts', 'm2ts', '3gp']) {
       expect(VIDEO_EXTENSIONS.has(ext)).toBe(true);

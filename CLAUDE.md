@@ -19,7 +19,7 @@ right-click menu, and a selection can be dragged onto a folder to move it.
 Videos are listed alongside the photos and can be viewed, renamed and deleted — but never rated,
 scored or rotated. Renaming is the second thing that changes a user's files: right-click a photo or
 a section header and the whole shoot can be renamed to its capture time, in the exact format
-`H:\rename-by-date` produces.
+`legacy/rename-by-date` produces.
 
 No server, no accounts, no network calls. All state lives beside the user's photos:
 `.photo-culler-results.json` (quality scores and nothing else) and a `.photo-culler-thumbs/`
@@ -213,7 +213,7 @@ a 38x difference.** Measured on the user's 22 108-file archive:
 | reader | ms per file |
 |---|---|
 | exiftool, one round trip per file through the `-stay_open` child | 28.55 |
-| exiftool, 200 files per invocation with `-@` the way H:\rename-by-date does | 28.5 |
+| exiftool, 200 files per invocation with `-@` the way legacy/rename-by-date does | 28.5 |
 | exifr | **0.63** (cold: 0.87 over 1000 files never read) |
 
 The batching row is the one that matters: it rules out the round trip as the cost. It is exiftool
@@ -419,7 +419,7 @@ against a listing that is a moment old — `link()` would also give an atomic EE
 here, because SD cards are exFAT and have no hard links.
 
 **The naming rules are a contract with a program outside this repo.** `naming.ts` is a port of
-`H:\rename-by-date\lib\rename-by-date.pl`, and `naming.test.ts` proves it: the Perl's own
+`legacy/rename-by-date/lib/rename-by-date.pl`, and `naming.test.ts` proves it: the Perl's own
 `parse_stamp` and `stamp_epoch` were extracted and run over 937 inputs — 37 edge cases plus 900 from
 a seeded PRNG — and the TypeScript matched all 937. `__tests__/fixtures/naming-golden.ts` holds those
 answers so the guarantee survives without Perl and without the H: drive, which CI has neither of.

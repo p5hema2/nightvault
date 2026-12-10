@@ -234,7 +234,7 @@ const LADDER_CONCURRENCY = 16;
  *
  * **exifr for stills, exiftool for videos.** Measured on the user's archive,
  * exiftool costs 28.55 ms per file — and batching it 200-per-invocation the way
- * H:\rename-by-date does measured 28.5 ms too, so the cost is exiftool itself
+ * legacy/rename-by-date does measured 28.5 ms too, so the cost is exiftool itself
  * rather than the round trip. exifr reads the same EXIF block in 0.63 ms cold.
  * That is the difference between six seconds and four and a half minutes on a
  * 9354-file folder, which is what made the preview unusable.

@@ -30,7 +30,7 @@ export const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
 /**
  * Video containers the app lists, thumbnails and renames.
  *
- * This is `@EXT`'s video half from H:\rename-by-date\lib\rename-by-date.pl:14,
+ * This is `@EXT`'s video half from legacy/rename-by-date/lib/rename-by-date.pl:14,
  * so the two tools agree on what a video is and a folder cannot come out
  * half-renamed. `webm` is the one addition — Chromium plays it natively and it
  * would be odd to show a file the app refuses to rename.

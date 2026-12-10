@@ -12,7 +12,7 @@ import { PERL_GOLDEN } from './fixtures/naming-golden';
 
 describe('parity with the original Perl engine', () => {
   // The whole point of this module is that it produces the SAME names as
-  // H:\rename-by-date, so that a folder renamed by either tool is
+  // legacy/rename-by-date, so that a folder renamed by either tool is
   // indistinguishable. That is a contract with a program outside this repo,
   // and a unit test written from the spec would only ever prove that the spec
   // and the code agree. These rows came out of the Perl itself.
