@@ -43,6 +43,7 @@ describe('selectFiles', () => {
     const { files } = await loadCard('lumix-s5d');
     const chosen = selectFiles(files, { sessions: [2, 4], limit: 3 });
     const media = chosen.filter((f) => f.path.startsWith('DCIM/'));
+    // A Lumix photo is a take of one file.
     const sessions = sessionsOf(files);
     expect(media).toEqual(
       expect.arrayContaining([...sessions[1]!.slice(0, 3), ...sessions[3]!.slice(0, 3)]),
@@ -52,9 +53,9 @@ describe('selectFiles', () => {
     expect(chosen.filter((f) => !f.path.startsWith('DCIM/'))).toEqual(rest);
   });
 
-  it("takes an X8 take's .bin along with its WAVs, and leaves out the others", async () => {
+  it('takes whole X8 takes while their files fit the limit', async () => {
     const { files } = await loadCard('tascam-x8');
-    const chosen = selectFiles(files, { sessions: [2], limit: 2 }).map((f) => f.path);
+    const chosen = selectFiles(files, { sessions: [2], limit: 5 }).map((f) => f.path);
     expect(chosen).toEqual([
       'dr-1.sys',
       'SOUND/261128_0064.bin',
@@ -62,9 +63,12 @@ describe('selectFiles', () => {
       'SOUND/261128_0064_MIX.wav',
     ]);
   });
-});
 
-describe('selectFiles, refusing', () => {
+  it('never writes half a take', async () => {
+    const { files } = await loadCard('tascam-x8');
+    expect(selectFiles(files, { limit: 2 }).map((f) => f.path)).toEqual(['dr-1.sys']);
+  });
+
   it('refuses a session the card does not have', async () => {
     const { files } = await loadCard('tascam-x8');
     expect(() => selectFiles(files, { sessions: [1, 3] })).toThrow(/no session 3: this card has 2/);

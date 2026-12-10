@@ -13,7 +13,7 @@ const USAGE = `usage: pnpm mock-card <${CARDS.join('|')}> <dir> [--sessions n,â€
 
 Writes a mock of a recorded card (fixtures/cards/) into <dir>, which must be absent or empty.
   --sessions n,â€¦  only these sessions (90-minute gap between captures, numbered from 1)
-  --limit n       at most n media files per session, the earliest first
+  --limit n       at most n files per session, in whole takes, the earliest first
   --mixed         the X8's SOUND/ and the Lumix's DCIM/ on one card, whichever card is named`;
 
 function fail(message: string): never {

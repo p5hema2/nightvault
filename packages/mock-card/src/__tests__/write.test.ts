@@ -89,11 +89,15 @@ describe('writeMockCard', () => {
 
   it('writes the mixed card with only DCIM and SOUND', async () => {
     const dir = join(root, 'mixed');
-    await writeMockCard('lumix-s5d', dir, { mixed: true, sessions: [8], limit: 2 });
+    await writeMockCard('lumix-s5d', dir, { mixed: true, sessions: [8] });
     expect((await readdir(dir)).sort()).toEqual(['DCIM', 'SOUND']);
     // Session 8 of the mixed card is the Lumix's 2026-11-14 evening plus the X8's first set.
     const sound = await readdir(join(dir, 'SOUND'));
-    expect(sound.length).toBeGreaterThan(0);
+    expect(
+      sound.filter((name) => name.startsWith('261114_') || name.startsWith('261115_')),
+    ).toHaveLength(21);
+    expect(sound).toHaveLength(21);
+    expect((await readdir(join(dir, 'DCIM'))).length).toBeGreaterThan(0);
   });
 
   it('gives no two files the same bytes, so a hash cannot mistake one for another', async () => {

@@ -37,11 +37,12 @@ recorded row, with ExifTool and, for the JPEGs, exifr.
 
 - `--sessions 1,4`: only these sessions — a gap of more than 90 minutes between two captures starts the next,
   numbered from 1 in time order (the Lumix has ten, the X8 two).
-- `--limit n`: at most `n` media files per session, the earliest first.
+- `--limit n`: at most `n` files per session, the earliest first, in whole takes: an X8 take is its `_MIX.wav`,
+  `_3-4.wav` and `.bin` and is never split (`--limit 2` writes none of it), a Lumix photo or video is a take of one.
 - `--mixed`: the X8's `SOUND/` and the Lumix's `DCIM/` on one card, whichever card is named; sessions are then
   cut over both, so the Lumix's 2026-11-14 and 2026-11-29 sessions take in the X8's sets.
-- Sessions and the limit choose among the media. A file that belongs to a take (the X8's `.bin`) goes with it;
-  every other non-media file (`PRIVATE/`, `.Trashes/`, `dr-1.sys`) is always written, as part of the card.
+- Sessions are cut over the media; a file of a take (the X8's `.bin`) goes with it, and every other non-media
+  file (`PRIVATE/`, `.Trashes/`, `dr-1.sys`) is always written, as part of the card.
 
 What a mock file holds, and why:
 

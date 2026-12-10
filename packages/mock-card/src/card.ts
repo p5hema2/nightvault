@@ -67,7 +67,11 @@ export async function loadMixedCard(): Promise<RecordedCard> {
   };
 }
 
-/** The capture-time ladder, best rung first, as `naming.ts` climbs it. */
+/**
+ * The capture-time ladder, best rung first, as `naming.ts` climbs it — down to the tags the
+ * recording holds. Its last rung there, `FileModifyDate`, is left out on purpose: every file has an
+ * mtime, and it would put `PRIVATE/` and `.Trashes/` into sessions.
+ */
 const LADDER = [
   'SubSecDateTimeOriginal',
   'DateTimeOriginal',
@@ -116,7 +120,7 @@ export function sessionsOf(files: RecordedFile[]): RecordedFile[][] {
 export interface SelectOptions {
   /** Only these sessions, numbered from 1; all when absent. */
   sessions?: number[];
-  /** At most this many media files per session, the earliest first; all when absent. */
+  /** At most this many files per session, in whole takes, the earliest first; all when absent. */
   limit?: number;
 }
 
@@ -124,29 +128,26 @@ const dirOf = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')));
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const stemOf = (name: string) => (name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name);
 
-/**
- * The media file a non-media file travels with, if any: the X8's `261114_0050.bin` belongs to the
- * take `261114_0050_MIX.wav` beside it. Matched on the stem plus a separator, so `P1_1` cannot
- * claim `P1_10.JPG`.
- */
-function takeOf(file: RecordedFile, media: RecordedFile[]): RecordedFile | undefined {
-  const dir = dirOf(file.path);
+/** Whether a media file belongs to the take a non-media file names: `261114_0050_MIX.wav` to
+ * `261114_0050.bin`. Matched on the stem plus a separator, so `P1_1` cannot claim `P1_10.JPG`. */
+function belongsTo(media: RecordedFile, file: RecordedFile): boolean {
   const stem = stemOf(baseOf(file.path));
-  return media.find((m) => {
-    const name = baseOf(m.path);
-    return (
-      dirOf(m.path) === dir &&
-      name.length > stem.length &&
-      name.startsWith(stem) &&
-      /[^A-Za-z0-9]/.test(name[stem.length]!)
-    );
-  });
+  const name = baseOf(media.path);
+  return (
+    dirOf(media.path) === dirOf(file.path) &&
+    name.length > stem.length &&
+    name.startsWith(stem) &&
+    /[^A-Za-z0-9]/.test(name[stem.length]!)
+  );
 }
 
 /**
- * The files a mock writes. Sessions and the limit choose among the MEDIA; a non-media file that
- * belongs to a take follows it, and every other non-media file (`PRIVATE/`, `.Trashes/`,
- * `dr-1.sys`) is always written, because it is part of what the card looks like.
+ * The files a mock writes. A TAKE is the unit: a media file with every file of its take (the X8
+ * writes `_MIX.wav`, `_3-4.wav` and `.bin` for one), or a media file alone. Sessions choose takes,
+ * and the limit takes whole takes, the earliest first, while their files fit — so `--limit` counts
+ * files as the ticket says, and never writes half a take, which no real card holds. A non-media
+ * file of no take (`PRIVATE/`, `.Trashes/`, `dr-1.sys`) is always written, because it is part of
+ * what the card looks like.
  */
 export function selectFiles(files: RecordedFile[], options: SelectOptions = {}): RecordedFile[] {
   const sessions = sessionsOf(files);
@@ -155,15 +156,33 @@ export function selectFiles(files: RecordedFile[], options: SelectOptions = {}):
     throw new Error(`no session ${missing.join(', ')}: this card has ${sessions.length}`);
   }
   const media = sessions.flat();
-  const chosen = new Set<RecordedFile>();
+  const isMedia = new Set(media);
+
+  // Each file's take, named by the take's non-media file or by the lone media file.
+  const takeOf = new Map<RecordedFile, string>(media.map((m) => [m, m.path]));
+  for (const file of files) {
+    if (isMedia.has(file)) continue;
+    const members = media.filter((m) => belongsTo(m, file));
+    if (members.length === 0) continue;
+    takeOf.set(file, file.path);
+    for (const m of members) takeOf.set(m, file.path);
+  }
+  const sizeOf = new Map<string, number>();
+  for (const take of takeOf.values()) sizeOf.set(take, (sizeOf.get(take) ?? 0) + 1);
+
+  const chosen = new Set<string>();
   sessions.forEach((session, i) => {
     if (options.sessions && !options.sessions.includes(i + 1)) return;
-    session.slice(0, options.limit ?? session.length).forEach((f) => chosen.add(f));
+    let used = 0;
+    for (const take of new Set(session.map((m) => takeOf.get(m)!))) {
+      const size = sizeOf.get(take)!;
+      if (options.limit !== undefined && used + size > options.limit) break;
+      chosen.add(take);
+      used += size;
+    }
   });
-  const isMedia = new Set(media);
   return files.filter((file) => {
-    if (isMedia.has(file)) return chosen.has(file);
-    const take = takeOf(file, media);
+    const take = takeOf.get(file);
     return take === undefined || chosen.has(take);
   });
 }

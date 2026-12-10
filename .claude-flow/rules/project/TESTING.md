@@ -10,7 +10,7 @@ All from the repository root.
 | Command | Runs |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | the dependencies; the flow's `setup` hook in a new worktree |
-| `pnpm test` | Vitest in `apps/desktop` (main: `node`, renderer: `jsdom`) and `packages/image-utils` |
+| `pnpm test` | Vitest in `apps/desktop` (main: `node`, renderer: `jsdom`), `packages/image-utils` and `packages/mock-card` |
 | `pnpm typecheck` | `tsc` across all packages; strict with `noUncheckedIndexedAccess`, it can fail |
 | `pnpm lint` | ESLint across all packages |
 | `pnpm format:check` / `pnpm format` | Prettier check / write (Markdown is ignored) |
