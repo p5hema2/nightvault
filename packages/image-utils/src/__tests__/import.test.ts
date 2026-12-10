@@ -454,6 +454,47 @@ describe('planImport', () => {
     ]);
   });
 
+  it('keeps a photo’s sidecar and THM with the photo, not with a voice memo of its stem', async () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/IMG_0001.WAV', { MIMEType: 'audio/x-wav', ...at('2026:11:14 09:00:05') }),
+      record('/c/DCIM/IMG_0001.JPG', at('2026:11:14 09:00:00')),
+      record('/c/DCIM/IMG_0001.JPG.xmp'),
+      record('/c/DCIM/IMG_0001.THM'),
+    ]);
+    const entries = await planImport(files, event, {
+      listing: listingOf([
+        '/c/DCIM/IMG_0001.WAV',
+        '/c/DCIM/IMG_0001.JPG',
+        '/c/DCIM/IMG_0001.JPG.xmp',
+        '/c/DCIM/IMG_0001.THM',
+      ]),
+      contentKey: async () => 'ffff0000',
+    });
+    expect(entries.map((e) => e.targetPath).sort()).toEqual([
+      `${event}/Audio/2026-11-14 09-00-05-000.wav`,
+      `${dcim}/2026-11-14 09-00-00-000.jpg`,
+      `${dcim}/2026-11-14 09-00-00-000.jpg.xmp`,
+      `${dcim}/2026-11-14 09-00-00-000.thm`,
+    ]);
+  });
+
+  it('carries no medium it was not asked to plan, of an unticked session or none', async () => {
+    // Two tracks of a take are planned; a clip of their stem lies beside them but was not sent.
+    const tracks = classifyCard(
+      ['/c/Z/ZOOM0001_LR.WAV', '/c/Z/ZOOM0001_MS.WAV'].map((p) =>
+        record(p, { MIMEType: 'audio/x-wav', ...at('2026:11:14 21:45:03') }),
+      ),
+    ).files;
+    const entries = await planImport(tracks, event, {
+      listing: listingOf([...tracks.map((f) => f.path), '/c/Z/ZOOM0001.MOV']),
+      contentKey: async () => 'ffff0000',
+    });
+    expect(entries.map((e) => e.targetName)).toEqual([
+      '2026-11-14 21-45-03-000 LR.wav',
+      '2026-11-14 21-45-03-000 MS.wav',
+    ]);
+  });
+
   describe('an X8 take', () => {
     /** Take 0050's BWF tags: the two tracks carry the same start, 20:45:02.952. */
     const BWF = {

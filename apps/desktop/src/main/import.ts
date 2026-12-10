@@ -512,7 +512,8 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
     );
     // A take's track label makes a name longer than the photo form (`… MIX.wav`): the longest
     // name this plan writes counts, at least the photo form's.
-    const longest = Math.max(LONGEST_NAME, ...copies.map((e) => e.targetName.length));
+    // A reduce, not a spread: a card can hold more files than a call takes arguments.
+    const longest = copies.reduce((n, e) => Math.max(n, e.targetName.length), LONGEST_NAME);
     const budget = WINDOWS_MAX_TARGET_PATH - (deepest + 1 + longest);
     add(
       'MAX_PATH-Budget',

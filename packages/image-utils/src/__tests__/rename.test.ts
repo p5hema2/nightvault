@@ -745,6 +745,18 @@ describe('planMoves', () => {
     ]);
   });
 
+  it('moves two recordings that merely share a prefix as the two files they are', async () => {
+    const one = '/s/Rec_1.wav';
+    const two = '/s/Rec_2.wav';
+    const held = `${DEST}/Rec_1.wav`;
+    const plan = await planMoves(
+      [src(one), src(two)],
+      DEST,
+      moveOpts([one, two, held], { contentKey: keyer({ [one]: 'abcd0000' }) }),
+    );
+    expect(plan.entries.map((e) => e.targetName)).toEqual(['Rec_1~abcd.wav', 'Rec_2.wav']);
+  });
+
   it('carries a named take’s .bin along', async () => {
     const named = ['/s/2026-11-14 20-45-02-952 MIX.wav', '/s/2026-11-14 20-45-02-952 3-4.wav'];
     const plan = await planMoves(

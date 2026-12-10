@@ -354,21 +354,22 @@ export async function planImport(
 ): Promise<ImportPlanEntry[]> {
   const planned = files.filter((f) => PLANNED_DESTINATIONS.has(f.destination));
   const destinationOf = new Map(planned.map((f) => [f.path, f.destination]));
-  // A medium the import only lists (a video camera's clip) is not a companion of a planned file
-  // that shares its stem: it would travel into the wrong folder under another file's time, and its
-  // original would become deletable. Out of the SOURCE listings only; a target's listing stays whole.
+  // A medium that is not planned here — a video camera's clip the import only lists, a file of a
+  // session left unticked — is never a companion of a planned file that shares its stem: it would
+  // travel into the wrong folder under another file's time. Out of the SOURCE listings only; a
+  // target's listing stays whole, since there every file holds its name.
   const targets = new Set(
     [...PLANNED_DESTINATIONS].map((d) => destinationFolder(eventFolder, d).toLowerCase()),
   );
-  const unplanned = files.filter((f) => !PLANNED_DESTINATIONS.has(f.destination));
+  const plannedPaths = new Set(planned.map((f) => f.path));
   const listing = new Map(options.listing);
-  for (const f of unplanned) {
-    if (targets.has(f.folder.toLowerCase())) continue; // there it holds its name
-    const names = listing.get(f.folder);
-    if (names?.get(f.name.toLowerCase()) !== f.path) continue;
-    const kept = new Map(names);
-    kept.delete(f.name.toLowerCase());
-    listing.set(f.folder, kept);
+  for (const folder of new Set(planned.map((f) => f.folder))) {
+    const names = listing.get(folder);
+    if (!names || targets.has(folder.toLowerCase())) continue;
+    listing.set(
+      folder,
+      new Map([...names].filter(([name, path]) => !isCardMedia(name) || plannedPaths.has(path))),
+    );
   }
   const plan = await planCaptureNames(
     planned.map((f) => ({ path: f.path, folder: f.folder, name: f.name, tags: f.tags })),

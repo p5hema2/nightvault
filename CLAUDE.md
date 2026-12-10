@@ -348,17 +348,20 @@ database. A `Private` folder anywhere else is an ordinary folder.
   (two times), a lone `Voice_001.mp3` and a photo's voice memo out of it. **It recognises its own
   output too** — `<stamp>[~hash] <track>`, the exact generated stem only — or a second rename over
   an imported event strips every label and splits the take; `splitTake` is that one place. The
-  capture-time plans (rename and import) label after a space; a move finds takes by name alone,
-  keeps each name exactly and only carries the `.bin` along.
+  capture-time plans (rename and import) label after a space. A move has no start to compare, so
+  there only the take's own file proves a take; it keeps each name as it is and carries the `.bin`
+  along (on a collision the whole take shares one suffix, after the take stem).
 - **A group's TARGET folder is part of its key**, so a photo and a voice memo of one stem
-  (`IMG_1.JPG`, `IMG_1.WAV`) go to `DCIM` and `Audio` each; and a companion is planned ONCE
-  (`claimed`), because two groups can now own one stem. `assertNoOverlap` checks targets, not
-  sources, so a second entry for one source would pass it.
+  (`IMG_1.JPG`, `IMG_1.WAV`) go to `DCIM` and `Audio` each. Two groups can then own one stem, so
+  each companion is given to ONE group first (`ownerOf`): the group of the member whose whole name
+  it carries (`IMG_1.JPG.xmp`), else one that is not all audio, else the first. Without that a
+  companion was planned twice — `assertNoOverlap` checks targets, not sources, and passes it — or
+  the photo's XMP followed the memo into `Audio`.
 - **The delete's `fromTheRead` accepts a non-media file of the audio owner's take stem** — wider
   than the planner, which forms a take only under the conditions above, but only a copy verified by
   MD5 is ever deleted. It refuses any companion that is card media itself, and the import's plan
-  drops every medium it only lists (a `Video` clip) from the source listings, so a clip named like a
-  take or a photo never travels as a companion — into the wrong folder, deletable.
+  drops every medium it was not asked to plan (a `Video` clip, a file of an unticked session) from
+  the source listings, so such a file never travels as a companion into the wrong folder.
 
 **The import's copy is the third thing that writes a user's files, and it verifies every one.** `copyVerified` in
 `main/import.ts` hashes the source WHILE reading it (1 MiB blocks; ~8 % against the card's speed), creates the

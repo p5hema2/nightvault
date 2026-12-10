@@ -216,7 +216,9 @@ function findTakes(
       ([name, path]) =>
         name.startsWith(prefix) && !planned.has(path.toLowerCase()) && !isMediaFile(name),
     );
-    if (tracks.length < 2 && !ownFile) continue;
+    // A move has no start to compare, so there only the take's own file proves a take: a
+    // dictaphone's `Rec_1.wav` and `Rec_2.wav` move as the two files they are.
+    if (!ownFile && (tracks.length < 2 || !sameStart)) continue;
     for (const t of tracks) takes.set(t.source.path, { take: t.take, sep: t.sep, track: t.track });
   }
   return takes;
@@ -440,11 +442,32 @@ async function planWith(
   };
 
   /**
-   * Companions already planned, lower case. One file travels once: two groups can own one stem —
-   * a photo and a voice memo of one stem bound for two folders, or a track stem that is another
-   * file's whole stem — and a second entry for the same source would copy or move it twice.
+   * Which group each companion travels with, by lower-cased path. One file travels once, and with
+   * the RIGHT file: two groups can own one stem — a photo and a voice memo of one stem bound for
+   * DCIM and Audio, or a take's track stem that is also a photo's whole stem. A sidecar named after
+   * a member's whole name (`IMG_1.JPG.xmp`) goes with that member's group; otherwise a group that
+   * is not all audio wins, since a photo's XMP and THM are what a stem companion usually is; then
+   * the first group in the allocation order.
    */
-  const claimed = new Set<string>();
+  const ownerOf = new Map<string, string>();
+  {
+    const rank = (group: Group, name: string): number => {
+      const lower = name.toLowerCase().replace(/^\._/, '');
+      if (group.members.some((m) => lower.startsWith(m.source.name.toLowerCase() + '.'))) return 0;
+      return group.members.every((m) => isAudioFile(m.source.name)) ? 2 : 1;
+    };
+    const best = new Map<string, { key: string; rank: number }>();
+    for (const key of [...groups.keys()].sort()) {
+      const group = groups.get(key)!;
+      for (const found of companionsOf(group, listing, sourcePaths, stemsByFolder)) {
+        const path = found.path.toLowerCase();
+        const r = rank(group, found.name);
+        const held = best.get(path);
+        if (!held || r < held.rank) best.set(path, { key, rank: r });
+      }
+    }
+    for (const [path, { key }] of best) ownerOf.set(path, key);
+  }
 
   // --- 3. Allocate, group by group ------------------------------------------
   // Sorted so the plan is a pure function of its inputs: two runs over the same
@@ -555,8 +578,7 @@ async function planWith(
     if (!companions || !groupRenames) continue;
 
     for (const found of companionsOf(group, listing, sourcePaths, stemsByFolder)) {
-      if (claimed.has(found.path.toLowerCase())) continue;
-      claimed.add(found.path.toLowerCase());
+      if (ownerOf.get(found.path.toLowerCase()) !== group.key) continue;
       const entry = allocate(
         { path: found.path, folder: group.srcFolder, name: found.name, tags: {} },
         found.prefix + stemName + found.label + targetExtension(found.tail),

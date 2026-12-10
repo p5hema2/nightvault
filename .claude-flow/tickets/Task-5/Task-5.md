@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:58+01:00'
-touched: '2026-12-10T16:20+01:00'
+touched: '2026-12-10T16:23+01:00'
 ---
 
 # Task-5 · Import the X8 recorder: WAV takes into Audio, named by the start of each take
@@ -160,13 +160,27 @@ the photos'.
 - Checks green again: format, lint (the 7 existing warnings), typecheck, test (image-utils 539, desktop 467, mock-card
   15), build.
 
+### 2026-12-10 — review round 2 of 7a50a88: security clean, 3 minor reviewer findings fixed
+
+- `security` on `cae4074..7a50a88`: its finding closed, nothing new; one robustness note — `Math.max(...copies)` in
+  the MAX_PATH budget overflows the stack past ~125 000 entries → a `reduce`.
+- `reviewer`: 7 of 9 fixed; the fixes for 3 and 6 left three defects, all fixed:
+  - a photo's XMP and THM followed a voice memo of its stem into Audio (the `claimed` set gave them to the first
+    group) → `ownerOf`: the group of the member whose whole name the companion carries, else a group not all audio,
+    else the first; test.
+  - a move grouped a dictaphone's `Rec_1`/`Rec_2` by name and a collision suffixed both → a move needs the take's own
+    file (`.bin`) to form a take; test.
+  - the import dropped only the unplanned media it was sent → it drops every medium it was not asked to plan from
+    the source listings; test.
+- Checks green: format, lint, typecheck, test (image-utils 542), build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 112 | 228 | 0 | 312,731 | 26,546,240 | 99,809 | 0 | 0 | 0:14:18.757 | 0:16:58.139 | 2026-12-10 14:58:31 | 2026-12-10 15:19:31 |
-| a280f156951558b55 | reviewer | Review Task-5 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 68 | 148,083 | 0 | 3,736,501 | 35,251 | 0 | 0 | 0:05:28.905 | 0:05:43.756 | 2026-12-10 15:11:07 | 2026-12-10 15:16:30 |
-| a77142643f3ac5d9b | security | Security review Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 34 | 108,474 | 0 | 1,419,252 | 16,662 | 0 | 0 | 0:02:42.767 | 0:02:48.359 | 2026-12-10 15:11:15 | 2026-12-10 15:13:52 |
-| **Total** |  |  |  |  |  |  |  | 163 | 330 | 256,557 | 312,731 | 31,701,993 | 151,722 | 0 | 0 | 0:22:30.429 | 0:25:30.254 | 2026-12-10 14:58:31 | 2026-12-10 15:19:31 |
+| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 122 | 252 | 0 | 330,231 | 30,054,913 | 109,962 | 0 | 0 | 0:15:48.194 | 0:19:00.934 | 2026-12-10 14:58:31 | 2026-12-10 15:23:15 |
+| a280f156951558b55 | reviewer | Review Task-5 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 43 | 88 | 175,159 | 0 | 5,246,115 | 46,902 | 0 | 0 | 0:07:15.264 | 0:07:32.933 | 2026-12-10 15:11:07 | 2026-12-10 15:22:14 |
+| a77142643f3ac5d9b | security | Security review Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 27 | 56 | 235,075 | 0 | 2,546,783 | 22,833 | 0 | 0 | 0:03:42.069 | 0:03:53.407 | 2026-12-10 15:11:15 | 2026-12-10 15:21:34 |
+| **Total** |  |  |  |  |  |  |  | 192 | 396 | 410,234 | 330,231 | 37,847,811 | 179,697 | 0 | 0 | 0:26:45.527 | 0:30:27.274 | 2026-12-10 14:58:31 | 2026-12-10 15:23:15 |
