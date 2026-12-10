@@ -5,6 +5,7 @@ import type {
   CardReadResult,
   ImportDestination,
   ImportCheckResult,
+  ImportDeleteResult,
   ImportDrive,
   ImportPlanEntry,
   ImportProgress,
@@ -26,7 +27,8 @@ import {
 /**
  * The import view: pick a drive or a folder, read it file by file, tick sessions, name the event,
  * see where every file would go, check the target and copy. The copy is the main process's: it
- * re-runs the check, never overwrites, and verifies every file by MD5. Nothing on the card changes.
+ * re-runs the check, never overwrites, and verifies every file by MD5. The card changes only by
+ * the report's *Delete originals*, two clicks, and only by what that copy verified.
  *
  * Its state is its own and never touches `usePhotoStore`: the culling view's store is keyed by the
  * open folder, and an import reads a card that is usually not that folder at all.
@@ -71,10 +73,8 @@ function baseName(p: string): string {
   return p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
 }
 
-/** A run that finished clean and wrote something goes straight on to culling. */
-function opensOnItsOwn(result: ImportRunResult): boolean {
-  return !result.error && !result.stopped && result.failed === 0 && result.copied > 0;
-}
+/** An armed *Delete originals* falls back to its first state after this long. */
+export const DISARM_MS = 6000;
 
 function formatBytes(bytes: number | null): string {
   if (bytes === null) return '?';
@@ -129,7 +129,12 @@ export function ImportView({
   const [copying, setCopying] = useState(false);
   const [copyProgress, setCopyProgress] = useState<ImportProgress | null>(null);
   const [runResult, setRunResult] = useState<ImportRunResult | null>(null);
-  const copyingRef = useRef(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteResult, setDeleteResult] = useState<ImportDeleteResult | null>(null);
+  /** Originals left the card: what was read is out of date until it is read again. */
+  const [cardChanged, setCardChanged] = useState(false);
+  /** A copy or a delete is running in main: the view stays open to show how it ends. */
+  const busyRef = useRef(false);
 
   /** The read in flight; a report or a result of any other is stale. */
   const readIdRef = useRef(0);
@@ -183,8 +188,8 @@ export function ImportView({
 
   /** Escape removes the field without a blur, so a gap still being typed is committed here. */
   const close = useCallback(() => {
-    // A copy runs on in main whatever the view does; it stays open to show how it ends.
-    if (copyingRef.current) return;
+    // A copy or a delete runs on in main whatever the view does; it stays open to show how it ends.
+    if (busyRef.current) return;
     if (gapTextRef.current !== String(gapRef.current)) commitGap(gapTextRef.current);
     onClose();
   }, [commitGap, onClose]);
@@ -207,6 +212,7 @@ export function ImportView({
     setReading(source);
     setProgress(null);
     setCard(null);
+    setCardChanged(false);
     setPlan(null);
     setTicked(new Set());
     setUndatedTicked(false);
@@ -279,6 +285,7 @@ export function ImportView({
   // A check holds for the plan it checked, and a run's report for the import it ran.
   useEffect(() => setCheck(null), [plan]);
   useEffect(() => setRunResult(null), [eventFolder, selectedFiles]);
+  useEffect(() => setDeleteResult(null), [runResult]);
 
   const planRef = useRef(plan);
   planRef.current = plan;
@@ -301,7 +308,7 @@ export function ImportView({
 
   const runCopy = useCallback(async () => {
     if (!plan || !card || !eventFolder) return;
-    copyingRef.current = true;
+    busyRef.current = true;
     setCopying(true);
     setCopyProgress(null);
     setRunResult(null);
@@ -319,17 +326,37 @@ export function ImportView({
         error: `Kopieren abgebrochen: ${err instanceof Error ? err.message : String(err)}`,
       };
     } finally {
-      copyingRef.current = false;
+      busyRef.current = false;
       setCopying(false);
       // Planned again either way: what was "new" may be in the target now.
       setPlanRevision((r) => r + 1);
     }
-    if (opensOnItsOwn(result)) {
-      onOpenFolder(eventFolder);
-      return;
-    }
+    // Shown even after a clean run, which used to open the culler at once: the report is where
+    // the originals are deleted, and the culler is one click from it.
     setRunResult(result);
-  }, [plan, card, eventFolder, onOpenFolder]);
+  }, [plan, card, eventFolder]);
+
+  const runDelete = useCallback(async (runId: number) => {
+    busyRef.current = true;
+    setDeleting(true);
+    let result: ImportDeleteResult;
+    try {
+      result = await window.api.deleteImported(runId);
+    } catch (err) {
+      result = {
+        deleted: 0,
+        kept: 0,
+        failed: [],
+        error: `Löschen abgebrochen: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    } finally {
+      busyRef.current = false;
+      setDeleting(false);
+    }
+    // A call that failed part-way may have deleted some: the card is read again either way.
+    setCardChanged(true);
+    setDeleteResult(result);
+  }, []);
 
   const selectedCounts = useMemo(() => countBy(selectedFiles), [selectedFiles]);
   const listedOnly = useMemo(
@@ -363,12 +390,13 @@ export function ImportView({
       <header className="flex items-center gap-3 px-4 py-2 bg-gray-800 border-b border-gray-700">
         <h2 className="text-sm font-semibold">Import</h2>
         <span className="text-xs text-gray-500">
-          Karte einlesen, Sessions wählen, prüfen, kopieren — die Karte bleibt, wie sie ist
+          Karte einlesen, Sessions wählen, prüfen, kopieren — Originale löschen ist ein eigener
+          Schritt
         </span>
         <button
           type="button"
           onClick={close}
-          disabled={copying}
+          disabled={copying || deleting}
           className="ml-auto px-2 py-1 text-xs text-gray-400 hover:text-white hover:bg-gray-700 rounded disabled:opacity-50"
           data-testid="import-close"
         >
@@ -379,8 +407,8 @@ export function ImportView({
       <div className="flex-1 min-h-0 grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.2fr)]">
         {/* ------------------------------------------------------------- source */}
         <section
-          inert={copying}
-          className={`border-r border-gray-700 p-3 overflow-y-auto text-xs space-y-3 ${copying ? 'opacity-50' : ''}`}
+          inert={copying || deleting}
+          className={`border-r border-gray-700 p-3 overflow-y-auto text-xs space-y-3 ${copying || deleting ? 'opacity-50' : ''}`}
         >
           <div className="flex items-center justify-between">
             <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Laufwerke</h3>
@@ -450,6 +478,11 @@ export function ImportView({
           {card && (
             <div className="space-y-1" data-testid="import-card">
               <p className="text-gray-300 break-all font-mono">{card.root}</p>
+              {cardChanged && (
+                <p className="text-amber-400" data-testid="import-card-changed">
+                  Originale gelöscht — neu einlesen, um den Stand der Karte zu sehen
+                </p>
+              )}
               {card.error ? (
                 <p className="text-red-400">{card.error}</p>
               ) : (
@@ -486,8 +519,8 @@ export function ImportView({
 
         {/* ----------------------------------------------------------- sessions */}
         <section
-          inert={copying}
-          className={`border-r border-gray-700 flex flex-col min-h-0 ${copying ? 'opacity-50' : ''}`}
+          inert={copying || deleting}
+          className={`border-r border-gray-700 flex flex-col min-h-0 ${copying || deleting ? 'opacity-50' : ''}`}
         >
           <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-700 text-xs">
             <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Sessions</h3>
@@ -641,7 +674,8 @@ export function ImportView({
               <button
                 type="button"
                 onClick={() => void runCheck()}
-                disabled={!plan || planning || checking || copying}
+                disabled={!plan || planning || checking || copying || deleting || cardChanged}
+                title={cardChanged ? 'Erst die Karte neu einlesen' : undefined}
                 className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
                 data-testid="import-check"
               >
@@ -650,7 +684,7 @@ export function ImportView({
               <button
                 type="button"
                 onClick={() => void runCopy()}
-                disabled={!check?.ok || planning || copying}
+                disabled={!check?.ok || planning || copying || deleting || cardChanged}
                 title={
                   check?.ok
                     ? undefined
@@ -667,7 +701,13 @@ export function ImportView({
           {check && !copying && <CheckList check={check} />}
           {copying && <CopyProgress progress={copyProgress} />}
           {runResult && eventFolder && (
-            <RunReport result={runResult} onOpen={() => onOpenFolder(eventFolder)} />
+            <RunReport
+              result={runResult}
+              onOpen={() => onOpenFolder(eventFolder)}
+              deleting={deleting}
+              deleteResult={deleteResult}
+              onDelete={(runId) => void runDelete(runId)}
+            />
           )}
           <div className="flex-1 overflow-y-auto px-3 py-1" data-testid="import-plan">
             <table className="w-full">
@@ -749,10 +789,17 @@ function CopyProgress({ progress }: { progress: ImportProgress | null }): React.
 function RunReport({
   result,
   onOpen,
+  deleting,
+  deleteResult,
+  onDelete,
 }: {
   result: ImportRunResult;
   onOpen: () => void;
+  deleting: boolean;
+  deleteResult: ImportDeleteResult | null;
+  onDelete: (runId: number) => void;
 }): React.JSX.Element {
+  const runId = result.runId;
   const problems = result.results.filter((r) => r.status === 'failed');
   const notReached = result.results.filter((r) => r.status === 'not-reached').length;
   return (
@@ -781,15 +828,98 @@ function RunReport({
           ))}
         </ul>
       )}
-      {result.copied + result.alreadyThere > 0 && (
-        <button
-          type="button"
-          onClick={onOpen}
-          className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600"
-          data-testid="import-open"
-        >
-          Im Culler öffnen
-        </button>
+      {deleteResult && <DeleteReport result={deleteResult} />}
+      <div className="flex gap-2">
+        {result.copied + result.alreadyThere > 0 && (
+          <button
+            type="button"
+            onClick={onOpen}
+            disabled={deleting}
+            className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+            data-testid="import-open"
+          >
+            Im Culler öffnen
+          </button>
+        )}
+        {runId !== undefined && result.copied > 0 && !deleteResult && (
+          <DeleteOriginals
+            count={result.copied}
+            deleting={deleting}
+            onDelete={() => onDelete(runId)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Two clicks, the second within `DISARM_MS`: the delete is permanent, and an armed button left
+ * standing would turn any later stray click into it.
+ */
+function DeleteOriginals({
+  count,
+  deleting,
+  onDelete,
+}: {
+  count: number;
+  deleting: boolean;
+  onDelete: () => void;
+}): React.JSX.Element {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(() => setArmed(false), DISARM_MS);
+    return () => clearTimeout(timer);
+  }, [armed]);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (!armed) {
+          setArmed(true);
+          return;
+        }
+        setArmed(false);
+        onDelete();
+      }}
+      disabled={deleting}
+      className={`px-2 py-1 rounded disabled:opacity-50 ${
+        armed ? 'bg-red-600 hover:bg-red-700 font-medium' : 'bg-gray-700 hover:bg-gray-600'
+      }`}
+      data-testid="import-delete"
+    >
+      {deleting
+        ? 'lösche…'
+        : armed
+          ? `Wirklich ${count} Originale endgültig von der Karte löschen? Nochmal klicken`
+          : `Originale löschen (${count} geprüft kopiert)`}
+    </button>
+  );
+}
+
+function DeleteReport({ result }: { result: ImportDeleteResult }): React.JSX.Element {
+  return (
+    <div className="space-y-1" data-testid="import-delete-report">
+      {result.error ? (
+        <p className="text-red-400">{result.error}</p>
+      ) : (
+        <p>
+          <span className="text-green-400">{result.deleted} Originale gelöscht</span>
+          <span className="text-gray-400"> · {result.kept} behalten</span>
+          {result.failed.length > 0 && (
+            <span className="text-red-400"> · {result.failed.length} nicht gelöscht</span>
+          )}
+        </p>
+      )}
+      {result.failed.length > 0 && (
+        <ul className="max-h-32 overflow-y-auto space-y-0.5">
+          {result.failed.map((f) => (
+            <li key={f.src} className="text-gray-500">
+              <span className="font-mono text-gray-400">{baseName(f.src)}</span>: {f.reason}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

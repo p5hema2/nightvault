@@ -85,11 +85,11 @@ Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
 **P2: Kopier-Executor** (`apps/desktop/src/main/import.ts`)
 - ✅ (Task-3) Kopieren in 1-MiB-Blöcken, die Quelle dabei hashen, das Ziel mit `wx` anlegen, danach das Ziel zurücklesen und vergleichen, `utime` setzen.
 - ✅ (Task-3, dazu: keine Zähler-Namen im Ziel, Quelle nicht im Ziel) Vorabprüfung: Platz, Schreibprobe, MAX_PATH, Ziel in der Quelle, Eventname für Windows gültig.
-- Originale löschen ist ein **eigener** Schritt, nur bei verifizierten Dateien und mit Rückfrage.
+- ✅ (Task-4: zwei Klicks binnen 6 s, nur was der Lauf per MD5 geprüft kopiert hat, Größe vor jedem `unlink` erneut geprüft, `._`-Zwilling geht mit) Originale löschen ist ein **eigener** Schritt, nur bei verifizierten Dateien und mit Rückfrage.
 
 **P3: Import-Oberfläche**
 - Laufwerke anzeigen (Kartenerkennung), Sessions mit Häkchen, Event-Name mit Vorschlägen aus den vorhandenen Ordnern (damit „Überschall“ nicht wieder als „Ueberschall“ angelegt wird), Vorschau des Zielpfads.
-- ✅ (Task-3; ein Lauf, der nichts kopiert oder Fehler hatte, zeigt erst seinen Bericht) Nach dem Kopieren öffnet der Event-Ordner direkt im Culler, die Thumbnails werden im Hintergrund erzeugt.
+- ✅ (Task-3; seit Task-4 zeigt jeder Lauf erst seinen Bericht, denn dort wird gelöscht, und öffnet den Culler mit einem Klick) Nach dem Kopieren öffnet der Event-Ordner im Culler, die Thumbnails werden im Hintergrund erzeugt.
 - Neue IPC-Kanäle: `PLAN_IMPORT`, `EXECUTE_IMPORT`, `DELETE_IMPORTED`, Fortschritt per Push.
 
 **P4: Audio (TASCAM Portacapture X8)**, kommt direkt nach dem Lumix-Import

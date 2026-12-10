@@ -1,0 +1,166 @@
+// @vitest-environment node
+// Explicit for the same reason as import.test.ts: the mock-card builder needs a file URL.
+import { describe, it, expect, afterAll, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { appendFile, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { CardFile, ImportRunRequest } from '@photo-culler/types';
+import { buildSessions } from '@photo-culler/image-utils/import';
+
+/**
+ * Deleting the originals after an import, on the Task-1 Lumix mock: only what this run copied and
+ * verified leaves the card, and only while its copy is still what was verified. Real files on a
+ * real disk, because what matters is what is left on the card.
+ */
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }));
+
+const { readCard, planImport, executeImport, deleteImported } = await import('../import');
+const { endExifTool } = await import('../exiftool');
+
+/** The builder, by a path `tsc` does not follow — see import.test.ts. */
+const WRITE = path.resolve(__dirname, '../../../../../packages/mock-card/src/write.ts');
+const { writeMockCard } = (await import(/* @vite-ignore */ WRITE)) as {
+  writeMockCard: (
+    card: string,
+    dir: string,
+    options: { sessions?: number[]; limit?: number },
+  ) => Promise<unknown>;
+};
+
+const SLOW = 120_000;
+const roots: string[] = [];
+
+afterAll(async () => {
+  await endExifTool();
+  await Promise.all(roots.map((r) => rm(r, { recursive: true, force: true })));
+});
+
+/** A fresh card of three short sessions, and its files cut into those sessions. */
+async function freshCard(): Promise<{ root: string; card: string; sessions: CardFile[][] }> {
+  const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
+  roots.push(root);
+  const card = path.join(root, 'card');
+  await writeMockCard('lumix-s5d', card, { sessions: [1, 2, 3], limit: 3 });
+  const { files } = await readCard(card, () => undefined);
+  const { sessions } = buildSessions(files, 90);
+  expect(sessions).toHaveLength(3);
+  return { root, card, sessions: sessions.map((s) => s.files) };
+}
+
+async function plan(card: string, eventFolder: string, files: CardFile[]) {
+  const result = await planImport({ eventFolder, files });
+  expect(result.error).toBeUndefined();
+  return { source: card, eventFolder, entries: result.entries! } satisfies ImportRunRequest;
+}
+
+/** Every file below `dir`, relative, `/`-separated. */
+async function tree(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
+    .sort();
+}
+
+const md5 = async (file: string): Promise<string> =>
+  createHash('md5')
+    .update(await readFile(file))
+    .digest('hex');
+
+const run = (request: ImportRunRequest) => executeImport(request, () => undefined);
+
+describe('deleting the originals', () => {
+  it(
+    'removes only the verified ones whose copy is intact, with their AppleDouble twin',
+    async () => {
+      const { root, card, sessions } = await freshCard();
+      const [one, two] = sessions;
+      const request = await plan(card, path.join(root, 'out', '2026-09-27 - Test'), [
+        ...one!,
+        ...two!,
+      ]);
+      const result = await run(request);
+      expect(result.copied).toBe(request.entries.length);
+      expect(result.runId).toBeDefined();
+
+      const [corrupted, removed, twinned, ...rest] = request.entries;
+      // A copy that changed since, a copy that went, and an original with a `._` twin.
+      await appendFile(corrupted!.targetPath, 'a sector gone bad');
+      await rm(removed!.targetPath);
+      const twin = path.join(path.dirname(twinned!.src), `._${path.basename(twinned!.src)}`);
+      await writeFile(twin, 'AppleDouble');
+
+      const before = await tree(card);
+      const sums = new Map(
+        await Promise.all(rest.map(async (e) => [e.targetPath, await md5(e.src)] as const)),
+      );
+
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted.error).toBeUndefined();
+      expect(deleted.deleted).toBe(request.entries.length - 2);
+      expect(deleted.kept).toBe(0);
+      expect(deleted.failed).toEqual([
+        { src: corrupted!.src, reason: expect.stringMatching(/Größe weicht/) },
+        { src: removed!.src, reason: expect.stringMatching(/Kopie nicht mehr vorhanden/) },
+      ]);
+
+      // The card lost exactly the deleted originals and the twin: the third session,
+      // PRIVATE/ and .Trashes/ are as they were.
+      const gone = new Set(
+        [twinned!, ...rest].map((e) => path.relative(card, e.src).split(path.sep).join('/')),
+      );
+      gone.add(path.relative(card, twin).split(path.sep).join('/'));
+      expect(await tree(card)).toEqual(before.filter((f) => !gone.has(f)));
+      expect(before.some((f) => f.startsWith('PRIVATE/'))).toBe(true);
+      await expect(stat(corrupted!.src)).resolves.toBeDefined();
+      await expect(stat(removed!.src)).resolves.toBeDefined();
+
+      // The copies are untouched.
+      for (const [target, sum] of sums) expect(await md5(target)).toBe(sum);
+
+      // Taken once: a second click on a stale button deletes nothing.
+      expect((await deleteImported(result.runId!)).error).toMatch(/nichts gelöscht/);
+    },
+    SLOW,
+  );
+
+  it(
+    'keeps what was already there, and refuses a run that is not the last',
+    async () => {
+      const { root, card, sessions } = await freshCard();
+      const [one, two] = sessions;
+      const event = path.join(root, 'out', '2026-09-27 - Test');
+      const first = await run(await plan(card, event, one!));
+      expect(first.copied).toBe(one!.length);
+
+      // The second run finds the first session in the target and copies the second.
+      const request = await plan(card, event, [...one!, ...two!]);
+      const second = await run(request);
+      expect(second).toMatchObject({ copied: two!.length, alreadyThere: one!.length });
+
+      expect((await deleteImported(first.runId!)).error).toMatch(/nichts gelöscht/);
+      const before = await tree(card);
+
+      const deleted = await deleteImported(second.runId!);
+      expect(deleted).toEqual({ deleted: two!.length, kept: one!.length, failed: [] });
+      for (const f of one!) await expect(stat(f.path)).resolves.toBeDefined();
+      for (const f of two!) await expect(stat(f.path)).rejects.toThrow();
+      expect(await tree(card)).toHaveLength(before.length - two!.length);
+    },
+    SLOW,
+  );
+
+  it('is refused when the run was refused, and forgotten by the next run', async () => {
+    const { root, card, sessions } = await freshCard();
+    const event = path.join(root, 'out', '2026-09-27 - Test');
+    const copied = await run(await plan(card, event, sessions[0]!));
+    // A run that is refused before its first file still ends the last run's offer.
+    const refused = await run({ source: card, eventFolder: 'relative', entries: [] });
+    expect(refused.error).toBeDefined();
+    expect(refused.runId).toBeUndefined();
+    expect((await deleteImported(copied.runId!)).error).toMatch(/nichts gelöscht/);
+    for (const f of sessions[0]!) await expect(stat(f.path)).resolves.toBeDefined();
+  });
+});

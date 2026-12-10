@@ -146,7 +146,7 @@ certificate is trusted on sight.
 | Ctrl/Cmd+I | Toggle the info panel |
 | P / C / A | Toggle focus peaking / exposure clipping / AF point |
 | Ctrl/Cmd+O | Open a folder |
-| Ctrl/Cmd+Shift+O | Import — read a card, pick its sessions, check the target and copy it verified |
+| Ctrl/Cmd+Shift+O | Import — read a card, pick its sessions, check the target, copy it verified, delete the originals |
 | F5 | Rescan the folder — new images in, missing ones out, scores and ratings kept |
 | Ctrl/Cmd+S | Execute — delete the low-rated images |
 | ? | Show / hide the shortcuts panel |

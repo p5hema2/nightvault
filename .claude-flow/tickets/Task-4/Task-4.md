@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:37+01:00'
-touched: '2026-12-10T15:37+01:00'
+touched: '2026-12-10T15:44+01:00'
 ---
 
 # Task-4 · Delete the originals on the card once their copy is verified
@@ -63,8 +63,47 @@ unchanged; the copies on the target are intact.
 
 ## Work log
 
+### 2026-12-10 — analysed: Task-3 is merged on origin/main; the delete is the operator's decision already
+
+Task-3 (the verified copy) is on `origin/main` (348c8bf). Deleting originals is decided in `docs/nightvault-plan.md`
+("Entscheidungen": originals are deleted once checked against the copy), so it is no open architecture question. No
+area agent exists (`agents.mjs`: "no agent for: code"), so the session builds every part itself; no external reviewer
+is configured (`external-review.mjs --list`: exit 3). The cut:
+
+- `packages/types`: `ImportRunResult.runId`, `ImportDeleteResult` (deleted, kept, failed with reasons), IPC
+  `DELETE_IMPORTED` and `ElectronAPI.deleteImported(runId)`, wired in preload and `ipc-handlers.ts`.
+- `main/import.ts`: `executeImport` records the run's verified copies (`src`, `targetPath`, the size copied) in
+  module state `lastRun`, cleared by the start of every run; `deleteImported(runId)` refuses any id but the last
+  run's, takes the set once, re-checks source-not-in-target, and before each `unlink` checks that the copy exists and
+  that original and copy still have the verified size; the `._` twin goes with the original. `already-there` entries
+  are never deleted: `contentKey` matched them on size plus 64 kB only (CLAUDE.md's copy trap).
+- `ImportView`: the report stays after every run — a clean run used to open the culler at once, which would have hidden
+  the offer the first criterion asks for; *Im Culler öffnen* is one click from it. *Originale löschen* arms on the first
+  click, deletes on the second, disarms after 6 s; the delete report names deleted, kept and not deleted with reasons;
+  afterwards *Prüfen*/*Kopieren* stay locked until the card is read again, because the read is stale.
+
+Technical call, recorded here: the check before each `unlink` is size, as the criterion and rename-by-date say, not a
+re-hash of the copy — the copy was read back in full moments before, and a re-hash would read a whole event again.
+
+### 2026-12-10 — built and green
+
+`main/__tests__/import-delete.test.ts` on a fresh Lumix mock per test (sessions 1–3, three files each): copy sessions
+1 and 2, append to one copy, remove another, give a third original a `._` twin → the two originals stay with their
+reasons, every other original and the twin are gone, the card's tree is otherwise unchanged (session 3, `PRIVATE/`,
+`.Trashes/`), the copies' MD5s are unchanged, a second call deletes nothing. A second run that finds session 1
+already there deletes only session 2 and counts session 1 kept; the first run's id is refused. A refused run ends the
+offer of the run before it. Mutation check: dropping the copy's size comparison turns the first test red.
+`import-view.test.ts`: the report stays after a copy and opens the culler on request; the delete needs two clicks,
+disarms after `DISARM_MS`, calls `deleteImported(7)` once, shows the report, is offered once, and locks *Prüfen*; a run
+that copied nothing offers no delete. `pnpm format:check`, `lint`, `typecheck`, `test` (desktop 456, image-utils 503,
+mock-card 15) green. Documents: CLAUDE.md (the Import paragraph and a new trap), `docs/nightvault-plan.md` (P2, P3),
+README's shortcut line.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| fe0af08b-f31d-4540-83b5-5a5cd30e59e9 | main | Task-4 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 38 | 76 | 0 | 172,649 | 5,844,833 | 37,895 | 0 | 0 | 0:05:15.270 | 0:06:16.834 | 2026-12-10 14:37:56 | 2026-12-10 14:44:11 |
+| **Total** |  |  |  |  |  |  |  | 38 | 76 | 0 | 172,649 | 5,844,833 | 37,895 | 0 | 0 | 0:05:15.270 | 0:06:16.834 | 2026-12-10 14:37:56 | 2026-12-10 14:44:11 |

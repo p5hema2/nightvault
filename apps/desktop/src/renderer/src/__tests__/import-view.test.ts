@@ -5,15 +5,17 @@ import type {
   CardFile,
   CardReadResult,
   ImportCheckResult,
+  ImportDeleteResult,
   ImportPlanRequest,
   ImportRunResult,
 } from '@photo-culler/types';
-import { ImportView } from '../components/ImportView';
+import { DISARM_MS, ImportView } from '../components/ImportView';
 
 /**
  * The import view's path, against a stubbed main process: read a card, tick a session, name the
- * event, see the target and the plan, check, copy and hand over to the culler. Asserts what the
- * UAT asks to see, and that a copy only starts after a passing check.
+ * event, see the target and the plan, check, copy, delete the originals and hand over to the
+ * culler. Asserts what the UAT asks to see, that a copy only starts after a passing check, and
+ * that a delete takes two clicks.
  */
 
 function file(
@@ -51,6 +53,7 @@ const card: CardReadResult = {
 let planImport: ReturnType<typeof vi.fn>;
 let checkImport: ReturnType<typeof vi.fn>;
 let executeImport: ReturnType<typeof vi.fn>;
+let deleteImported: ReturnType<typeof vi.fn>;
 let onOpenFolder: ReturnType<typeof vi.fn<(folder: string) => void>>;
 
 const passed: ImportCheckResult = {
@@ -67,12 +70,19 @@ const refused: ImportCheckResult = {
 };
 
 function ran(copied: number, alreadyThere: number): ImportRunResult {
-  return { results: [], copied, alreadyThere, failed: 0, stopped: false };
+  return { results: [], copied, alreadyThere, failed: 0, stopped: false, runId: 7 };
 }
+
+const deletedTwo: ImportDeleteResult = {
+  deleted: 1,
+  kept: 0,
+  failed: [{ src: '/card/DCIM/P2.MP4', reason: 'Kopie nicht mehr vorhanden — nicht gelöscht' }],
+};
 
 beforeEach(() => {
   checkImport = vi.fn(async () => passed);
   executeImport = vi.fn(async () => ran(2, 0));
+  deleteImported = vi.fn(async () => deletedTwo);
   onOpenFolder = vi.fn<(folder: string) => void>();
   planImport = vi.fn(async (request: ImportPlanRequest) => ({
     entries: request.files
@@ -103,6 +113,7 @@ beforeEach(() => {
       planImport,
       checkImport,
       executeImport,
+      deleteImported,
       onImportProgress: vi.fn(),
       removeImportProgressListener: vi.fn(),
     },
@@ -171,7 +182,7 @@ describe('ImportView', () => {
     expect(view.getByTestId('import-target').textContent).toContain('2026-11-14 - Gig\\Audio');
   });
 
-  it('copies only after a passing check, then opens the event folder in the culler', async () => {
+  it('copies only after a passing check, then reports and opens the culler on request', async () => {
     const view = await planned();
     const copy = view.getByTestId('import-copy');
     expect(copy).toHaveProperty('disabled', true);
@@ -189,10 +200,48 @@ describe('ImportView', () => {
     expect(request.source).toBe('/card');
     expect(request.eventFolder).toBe(EVENT);
     expect(request.entries).toHaveLength(2);
-    expect(onOpenFolder).toHaveBeenCalledWith(EVENT);
+    // The report stays, because it is where the originals are deleted.
+    expect(onOpenFolder).not.toHaveBeenCalled();
+    expect(view.getByTestId('import-report').textContent).toContain('2 kopiert und geprüft');
     // Planned again, so the import opened next time shows what is in the target now.
     await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
     expect(copy).toHaveProperty('disabled', true);
+    fireEvent.click(view.getByTestId('import-open'));
+    expect(onOpenFolder).toHaveBeenCalledWith(EVENT);
+  });
+
+  it('deletes the originals on the second click only, and disarms after six seconds', async () => {
+    const view = await planned();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+
+    const button = view.getByTestId('import-delete');
+    expect(button.textContent).toContain('2 geprüft kopiert');
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button);
+      expect(button.textContent).toContain('Nochmal klicken');
+      act(() => vi.advanceTimersByTime(DISARM_MS));
+      expect(button.textContent).not.toContain('Nochmal klicken');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(deleteImported).not.toHaveBeenCalled();
+
+    fireEvent.click(button);
+    await act(async () => fireEvent.click(button));
+    expect(deleteImported).toHaveBeenCalledTimes(1);
+    expect(deleteImported).toHaveBeenCalledWith(7);
+
+    const report = view.getByTestId('import-delete-report').textContent;
+    expect(report).toContain('1 Originale gelöscht');
+    expect(report).toContain('0 behalten');
+    expect(report).toContain('1 nicht gelöscht');
+    expect(report).toContain('P2.MP4: Kopie nicht mehr vorhanden');
+    // Offered once; the card is read again before anything else is checked or copied.
+    expect(view.queryByTestId('import-delete')).toBeNull();
+    expect(view.getByTestId('import-card-changed')).toBeTruthy();
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
   });
 
   it('reports a second run that copied nothing, and opens the folder on request', async () => {
@@ -204,6 +253,8 @@ describe('ImportView', () => {
     expect(onOpenFolder).not.toHaveBeenCalled();
     expect(view.getByTestId('import-report').textContent).toContain('0 kopiert und geprüft');
     expect(view.getByTestId('import-report').textContent).toContain('2 schon da');
+    // Nothing was copied and verified in this run, so nothing may leave the card.
+    expect(view.queryByTestId('import-delete')).toBeNull();
     // The plan is read again against what is now in the target.
     await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
     fireEvent.click(view.getByTestId('import-open'));

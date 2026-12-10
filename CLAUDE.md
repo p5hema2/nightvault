@@ -23,8 +23,9 @@ a section header and the whole shoot can be renamed to its capture time, in the 
 
 **Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions and the
 event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. *Check* runs the preflight and
-*Copy* copies the photos and the photo camera's videos into `DCIM`, every file verified by a full MD5; a clean run
-opens the event folder in the culler. It never touches the card: deleting the originals and the audio and
+*Copy* copies the photos and the photo camera's videos into `DCIM`, every file verified by a full MD5, and shows its
+report, from which the event folder opens in the culler. *Delete originals* in that report, two clicks within 6 s, is the
+only thing that changes the card: it removes the originals this run copied and verified, nothing else. The audio and
 video-camera imports are later tickets. Its state lives in `ImportView`, never in `usePhotoStore`.
 
 No server, no accounts, no network calls. All state lives beside the user's photos:
@@ -346,6 +347,19 @@ folder on the way to `DCIM`, by its real path: an event `DCIM` that is a link in
 every file reads as already there, and nothing is copied. The write probe runs only once both containment checks
 pass, so not even a probe is written onto a card. And an `already-there` entry is re-checked at the copy: a holder
 culled since the plan is reported, not counted.
+
+**Deleting the originals trusts main's record of the run, never the renderer, and never *already there*.**
+`deleteImported(runId)` in `main/import.ts` removes exactly the files `executeImport` copied and proved by MD5 in the
+LAST run — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
+call, gone on restart. The renderer only passes the id it was given, so a stale button or a forged list cannot name a
+file; `runId` on `ImportRunResult` is what ties the two. An `already-there` entry is never deleted, because
+`contentKey` matched it on size plus 64 kB only (see the copy trap above). Right before each `unlink` the original and
+the copy must both still have the size the copy was verified at, and the copy must exist — size, as rename-by-date's
+delete step does (rename-by-date.pl:2284-2343); a copy changed to the same size is not caught, and the read-back has
+just proven every byte, so a full re-hash of the target was judged not worth reading a 30 GB event again. The
+original's AppleDouble `._` twin goes with it. Before this step a clean copy opened the culler on its own; it now
+stays on its report, because that report is where the delete is offered, and the culler is one click from it. After a
+delete the card that was read is stale, so *Check* and *Copy* stay locked until it is read again.
 
 **`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
 `.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project

@@ -76,6 +76,7 @@ const api: ElectronAPI = {
   removeImportProgressListener: () => {
     ipcRenderer.removeAllListeners(IPC_CHANNELS.IMPORT_PROGRESS);
   },
+  deleteImported: (runId) => ipcRenderer.invoke(IPC_CHANNELS.DELETE_IMPORTED, runId),
 };
 
 contextBridge.exposeInMainWorld('api', api);
