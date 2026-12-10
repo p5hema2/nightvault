@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "config.tickets.yaml, the project's ticket words",
+  "description": "The prefix of every ticket ID and the suggested scopes; the project owns this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["prefix", "scopes"],
+  "properties": {
+    "prefix": { "type": "string", "pattern": "^[A-Z][A-Za-z]+$", "description": "the prefix of every ID, a capital letter followed by letters, numbered from 1" },
+    "scopes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "the suggested values of scope, each with when it fits; a ticket may name another",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$", "description": "the scope, lower-case letters, digits and hyphens" },
+          "description": { "type": "string", "pattern": "\\S", "description": "when it fits" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The tracked usage",
+  "description": "USAGE.json on the coordination branch: one entry per machine and account, all W in weighted tokens (rules/flow/5-worker/02-usage-check.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["usage"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "usage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["host", "account", "weekAt", "point", "tickets", "total", "totalAt"],
+        "properties": {
+          "host": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the machine" },
+          "account": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "the account's id" },
+          "weekAt": { "type": "integer", "minimum": 0, "description": "the end of the week window, epoch seconds" },
+          "point": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["t", "u"],
+            "properties": {
+              "t": { "type": "integer", "minimum": 0, "description": "when, epoch seconds" },
+              "u": { "type": "integer", "minimum": 0, "description": "the whole week points" }
+            },
+            "description": "the latest probe reading of the window on this machine"
+          },
+          "tickets": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "the W this machine's sessions of each ticket spent in the window" },
+          "total": { "type": "integer", "minimum": 0, "description": "the account's week total as this machine holds it" },
+          "totalAt": { "type": "integer", "minimum": 0, "description": "when that total was stated, epoch seconds; 0 for the default nobody stated" }
+        }
+      }
+    }
+  }
+}

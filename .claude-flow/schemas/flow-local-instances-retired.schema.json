@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The retired slots",
+  "description": "flow-local-instances.retired.json in the common git dir: the slot and worktree of each project whose worktree is gone, by project, until a new entry of that project clears it; written only under the registry lock (lib/slots.mjs).",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["slot", "root"],
+    "properties": {
+      "slot": { "type": "integer", "minimum": 1, "description": "the port slot it held" },
+      "root": { "type": "string", "minLength": 1, "description": "the worktree it was" }
+    }
+  }
+}

@@ -1,0 +1,129 @@
+/* managed by the flow -- an update replaces this file */
+.tour-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: transparent;
+}
+.tour-scrim.dim {
+  background: var(--scrim);
+}
+.tour-spot {
+  position: fixed;
+  z-index: 1000;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 2px var(--focus),
+    0 0 0 100vmax var(--scrim);
+  pointer-events: none;
+}
+.tour-live {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tour-card {
+  position: fixed;
+  z-index: 1001;
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100vw - 24px);
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: 400 13.5px/20px var(--font);
+  animation: tour-in 150ms ease-out;
+}
+.tour-card.centre {
+  top: 50%;
+  left: 50%;
+  width: 440px;
+  transform: translate(-50%, -50%);
+}
+.tour-card.docked {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  max-width: none;
+  padding: 14px 16px;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: 12px 12px 0 0;
+  transform: none;
+}
+.tour-card:focus-visible,
+.tour-card button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tour-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tour-count {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.tour-dots {
+  display: flex;
+  gap: 4px;
+}
+.tour-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--track);
+}
+.tour-dots i.seen {
+  background: var(--muted);
+}
+.tour-dots i.cur {
+  width: 16px;
+  background: var(--accent);
+}
+.tour-title {
+  margin: 8px 0 0;
+  font: 700 17px/24px var(--font);
+}
+.tour-q {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14px;
+}
+.tour-text {
+  margin: 8px 0 0;
+}
+.tour-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.tour-acts .tour-back {
+  margin-left: auto;
+}
+.tour-acts .tour-skip {
+  color: var(--muted);
+}
+@keyframes tour-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-card {
+    animation: none;
+  }
+}

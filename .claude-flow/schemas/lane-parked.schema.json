@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's parked tickets",
+  "description": "<lane>.parked.json in .claude-flow/runtime/ of the main checkout: one record per ticket the lane parked behind the merge queue, written by end.mjs and lane.mjs (lib/parked.mjs).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["ticket", "title", "branch", "dir", "session", "transcript", "name", "head", "position", "parkedAt"],
+    "properties": {
+      "ticket": { "type": "string", "minLength": 1, "description": "the ticket's ID" },
+      "title": { "type": "string", "description": "the ticket's title" },
+      "branch": { "type": "string", "minLength": 1, "description": "the ticket's branch" },
+      "dir": { "type": "string", "minLength": 1, "description": "the ticket's worktree" },
+      "session": { "type": "string", "minLength": 1, "description": "the Claude session's id" },
+      "transcript": { "type": "string", "description": "the session's transcript" },
+      "name": { "type": "string", "description": "the session's name" },
+      "model": { "type": "string", "description": "the session's model" },
+      "head": { "type": "string", "minLength": 1, "description": "the branch's commit when it was parked" },
+      "position": { "type": ["integer", "null"], "minimum": 1, "description": "its place in the merge queue, null when not in it" },
+      "parkedAt": { "type": "string", "minLength": 1, "description": "when it was parked, in ISO form" },
+      "held": { "type": "string", "minLength": 1, "description": "why the lane does not land it in this run" },
+      "heldKind": { "enum": ["stacked"], "description": "the kind of a stacked hold" },
+      "heldBase": { "type": "string", "description": "the ticket a stacked hold waits for" },
+      "heldReason": { "type": "string", "description": "the reason of a stacked hold" },
+      "heldAt": { "type": "string", "description": "when a stacked hold began, in ISO form" },
+      "heldPosted": { "type": "boolean", "description": "whether the stacked hold is written into the ticket" },
+      "problem": { "type": "string", "description": "the last failure of a take or of the park at needs-input" },
+      "refused": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "line", "at", "state", "wakes"],
+        "description": "a refused take (lib/take-refusal.mjs)",
+        "properties": {
+          "text": { "type": "string", "description": "the refusal" },
+          "line": { "type": "string", "description": "its first line" },
+          "at": { "type": "string", "description": "when, in ISO form" },
+          "state": { "enum": ["fixing", "fixed", "needs-input"], "description": "where its fix stands" },
+          "wakes": { "type": "integer", "minimum": 0, "description": "how often its session was woken to fix it" },
+          "cause": { "type": ["string", "null"], "description": "why the lane parks it at needs-input" }
+        }
+      },
+      "renew": { "enum": ["rebuild"], "description": "a rebuild verdict not yet renewed" }
+    }
+  }
+}

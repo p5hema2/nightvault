@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The reserved ticket numbers",
+  "description": "RESERVED.json on the coordination branch: one entry per ticket number handed out (rules/flow/2-tickets/01-filing.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reserved"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "reserved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "lane", "at"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z][A-Za-z]+-[1-9][0-9]*$", "description": "the ticket's ID" },
+          "lane": { "type": "string", "pattern": "^[^\\s\\p{C}]+$", "description": "the lane that reserved it, or (dropped) for the mark that keeps the highest number spent" },
+          "at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$", "description": "when, in ISO form (UTC)" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's rest",
+  "description": "<lane>.rest.json in .claude-flow/runtime/: the lane's working session rests while a parked ticket of the lane lands (lanes/lane-rest.mjs writeRest).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at", "ticket", "phase"],
+  "properties": {
+    "at": { "type": "string", "minLength": 1, "description": "when the rest began, in ISO form" },
+    "ticket": { "type": "string", "minLength": 1, "description": "the resting session's ticket" },
+    "session": { "type": ["string", "null"], "description": "the resting session's id" },
+    "dir": { "type": ["string", "null"], "description": "its worktree, whose instance goes down" },
+    "phase": { "enum": ["waiting", "down", "lifting"], "description": "waiting for a commit or the process list, frozen and down, or being lifted" },
+    "frozen": { "$ref": "#/$defs/frozen" },
+    "committing": { "type": "integer", "description": "the pid of a commit the rest waits for" },
+    "unread": { "type": "boolean", "description": "true while the process list could not be read" },
+    "lifting": { "type": "boolean", "description": "true once the lift began" },
+    "down": { "type": "boolean", "description": "whether the rest went down before the lift" },
+    "thawed": { "type": "boolean", "description": "true once the lift thawed the frozen commands" },
+    "tries": { "type": "integer", "minimum": 0, "description": "the failed starts of the instance" },
+    "up": { "type": "boolean", "description": "true once the lift started the instance, or gave up" },
+    "upWords": { "type": "string", "description": "what the lift says of the instance" }
+  },
+  "$defs": {
+    "frozen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "ticket", "session", "groups", "pids", "left"],
+      "description": "the session's frozen commands",
+      "properties": {
+        "at": { "type": "string", "description": "when the rest began" },
+        "ticket": { "type": "string", "description": "the session's ticket" },
+        "session": { "type": ["string", "null"], "description": "the session's id" },
+        "groups": { "type": "array", "items": { "$ref": "#/$defs/group" }, "description": "the process groups stopped" },
+        "pids": { "type": "array", "items": { "$ref": "#/$defs/process" }, "description": "the processes stopped" },
+        "left": { "type": "array", "items": { "$ref": "#/$defs/left" }, "description": "the commands left running" }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pgid", "pid", "start", "cmd"],
+      "properties": {
+        "pgid": { "type": "integer", "description": "the group" },
+        "pid": { "type": "integer", "description": "its head" },
+        "start": { "type": "string", "description": "its head's start, as ps gives it" },
+        "cmd": { "type": "string", "description": "its head's command, shortened" }
+      }
+    },
+    "process": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pid", "start", "cmd"],
+      "properties": {
+        "pid": { "type": "integer", "description": "the process" },
+        "start": { "type": "string", "description": "its start, as ps gives it" },
+        "cmd": { "type": "string", "description": "its command, shortened" }
+      }
+    },
+    "left": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pid", "cmd", "why"],
+      "properties": {
+        "pid": { "type": "integer", "description": "the process" },
+        "cmd": { "type": "string", "description": "its command, shortened" },
+        "why": { "type": "string", "description": "why it was not frozen" },
+        "pgid": { "type": "integer", "description": "its group" }
+      }
+    }
+  }
+}

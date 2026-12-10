@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's wait",
+  "description": "<lane>.wait.json in .claude-flow/runtime/: the runner waits on a usage limit or a retry (lanes/lane.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pid", "until", "why"],
+  "properties": {
+    "pid": { "type": "integer", "minimum": 1, "description": "the runner's process" },
+    "until": { "type": "number", "description": "until when, in milliseconds since the epoch" },
+    "why": { "type": "string", "minLength": 1, "description": "what it waits for" }
+  }
+}

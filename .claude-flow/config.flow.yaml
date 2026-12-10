@@ -1,0 +1,117 @@
+# managed by the flow -- an update replaces this file
+# yaml-language-server: $schema=schemas/config.flow.schema.json
+# The board's vocabulary, the flow's own: every script of the board and the flow reads it, with config.tickets.yaml, through
+# .claude-flow/scripts/lib/board-vocabulary.mjs, which holds it to its schema (the first line); a commit that breaks it is
+# refused. A new status, priority, effort or type is an entry here, never an edit of a script, and an update of the flow
+# replaces the file. What the statuses and their roles mean: .claude-flow/rules/flow/2-tickets/02-statuses.md, whose
+# tables .claude-flow/scripts/docs/build-board-vocabulary.mjs generates from this file, with the lists of the ticket's
+# schema (schemas/ticket.schema.json). A value that starts with [ or holds " #" or ": " is quoted.
+
+# every value of status, in the order the messages and the generated tables list them; a role left out is false.
+statuses:
+  - name: todo
+    open: true
+    startable: true
+    description: queued on the base branch, and unclaimed unless a branch already carries it
+  - name: reopened
+    open: true
+    startable: true
+    description: a UAT found it not delivered as asked; queued like `todo` at its own rank, and ends at `uat` once more
+  - name: wip
+    open: true
+    description: claimed by the branch that carries it, in progress
+  - name: uat
+    delivered: true
+    record: true
+    description: implemented and merged; waits for the operator's acceptance by the ticket's `## UAT`
+  - name: needs-input
+    open: true
+    description: stopped on what only a person can answer, supply or do; the ticket's `## Needs input` holds it
+  - name: done
+    delivered: true
+    record: true
+    description: accepted by the operator
+  - name: dropped
+    record: true
+    description: abandoned; the reason is in the ticket
+  - name: deferred
+    description: 'intentionally postponed: wanted some day, so no lane takes it; its `statusnote` the reason'
+
+# the kinds of a lane's feed, which worker.mjs status prints.
+feeds:
+  - name: list
+    description: a lane takes its tickets from an ordered list of tickets and blocks (a pool), each only when its depends are met
+  - name: ticket
+    description: a lane works one ticket
+
+# the states of a ticket on a lane, which worker.mjs status prints.
+ticketStates:
+  - name: working
+    description: the ticket is worked; it counts against the machine limit
+  - name: gate
+    description: the ticket is first in the merge queue and its working session is in the gate; it counts against the machine limit
+  - name: landing
+    description: a parked ticket's line is first and its landing session lands it; it counts against the machine limit, and the lane's working session rests meanwhile
+  - name: resting
+    description: 'the lane''s working session rests while a parked ticket of the lane lands: commands frozen, instance down; it counts for nothing once frozen'
+  - name: parked
+    description: the ticket waits in the merge queue and the lane works another; it counts against the machine limit for nothing, against the lane's tickets as one
+  - name: paused
+    description: the ticket is frozen until the resume; it counts for nothing
+  - name: claimed
+    description: the lane holds the claim and the worktree and no session runs it yet (it is about to be resumed, or its lane is not running)
+  - name: stopped
+    description: the ticket stays wip with its worktree, branch and claim and no session runs; the resume reopens it
+
+# the levels a ticket's session runs at, and the one the control report counts a landed ticket at when its run
+# recorded no effort and neither it nor session of config.project.yaml names one.
+modes:
+  levels: [low, medium, high, xhigh, max]
+  default: high
+
+# the size of an estimate in W: below or up to its bound; the last band has none.
+sizeBands:
+  - name: XS
+    below: 2000000
+  - name: S
+    below: 5000000
+  - name: M
+    below: 10000000
+  - name: L
+    upTo: 15000000
+  - name: XL
+
+# every value of effort, the size an estimate's band gives.
+efforts:
+  - name: XS
+  - name: S
+  - name: M
+  - name: L
+  - name: XL
+  - name: —
+
+# every value of prio.
+priorities:
+  - name: P0
+    description: blocks everything or actively exploitable
+  - name: P1
+    description: required for launch
+  - name: P2
+    description: important, postponable
+  - name: P3
+    description: nice to have
+  - name: —
+    description: unset
+
+# every value of type.
+types:
+  - name: feature
+    description: everything new
+  - name: bug
+    description: something that already landed works wrong
+
+# what tasks-new.mjs writes when no option names a type, prio or effort.
+defaults:
+  type: feature
+  prio: —
+  effort: —

@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+
+node .claude-flow/scripts/gate/flow-hook.mjs post-commit "$@" || exit 1 # flow-hook: runs first; the project's steps follow

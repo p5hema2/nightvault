@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane starting",
+  "description": "<lane>.starting.json in .claude-flow/runtime/: worker.mjs started the lane's runner, which counts toward the machine's lanes until it runs or STARTING_MS passed (lib/lane-pids.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at"],
+  "properties": {
+    "at": { "type": "integer", "minimum": 0, "description": "when it was started, in milliseconds since the epoch" }
+  }
+}

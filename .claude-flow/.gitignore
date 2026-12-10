@@ -1,0 +1,18 @@
+# managed by the flow -- an update replaces this file
+# the flow's state and scratch folders on this machine
+/runtime/
+# this machine's own settings of the flow
+/config.local.yaml
+# the lanes' links to their sessions' transcripts, in the person's own Claude folder
+/tickets/*/logs/
+# the folders of the flow's own files stay in git whatever folder names the project's own ignore lines take out (a lib/,
+# a build or a scripts/ line); a line on a file's name still counts
+!/scripts/
+!/scripts/**/
+!/gui/
+!/gui/**/
+!/rules/
+!/rules/flow/
+!/rules/flow/**/
+# but no dependency folder a tool may lay among them
+node_modules/

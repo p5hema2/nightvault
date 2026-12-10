@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A process's flow code",
+  "description": "flow-code/<kind>-<lane>[-<ticket>].json in .claude-flow/runtime/: the flow code a runner or a take loaded, written by codeFollower and removed at its exit (lib/flow-code.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "lane", "ticket", "pid", "code", "config", "vocabulary", "startedAt"],
+  "properties": {
+    "kind": { "type": "string", "enum": ["runner", "take"], "description": "a lane's runner or a ticket's take" },
+    "lane": { "type": "string", "minLength": 1, "description": "the lane" },
+    "ticket": { "type": "string", "description": "the take's ticket; empty for a runner" },
+    "pid": { "type": "integer", "minimum": 1, "description": "the process" },
+    "code": { "type": ["string", "null"], "description": "the tree id of .claude-flow/scripts it started on; null when git could not tell" },
+    "config": { "type": ["string", "null"], "description": "the blob id of config.project.yaml it started on" },
+    "vocabulary": { "type": ["string", "null"], "description": "the blob id of config.flow.yaml it started on" },
+    "startedAt": { "type": "string", "minLength": 1, "description": "when it started, in ISO form" },
+    "problem": { "type": "string", "description": "why it cannot follow newer code" }
+  }
+}

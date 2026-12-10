@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The running board",
+  "description": "board.json in .claude-flow/runtime/: the board server that runs for this checkout, written at its start and removed at its end (gui/server.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pid", "port", "from", "pane", "started"],
+  "properties": {
+    "pid": { "type": "integer", "minimum": 1, "description": "the server's process" },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "the port it listens on" },
+    "from": { "enum": ["file", "default", "variable"], "description": "where the port came from" },
+    "pane": { "type": ["string", "null"], "description": "the tmux pane it runs in, or null" },
+    "started": { "type": "string", "minLength": 1, "description": "when it started, in ISO form" }
+  }
+}

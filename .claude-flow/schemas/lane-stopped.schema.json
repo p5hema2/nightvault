@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's stopped mark",
+  "description": "<lane>.stopped.json, or <lane>.landing-stopped.json for its landing session, in .claude-flow/runtime/: the session answered a stop, its work committed (lanes/worker.mjs stopped).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at", "ticket", "session", "head"],
+  "properties": {
+    "at": { "type": "string", "minLength": 1, "description": "when it answered, in ISO form" },
+    "ticket": { "type": "string", "minLength": 1, "description": "the session's ticket" },
+    "session": { "type": "string", "minLength": 1, "description": "the session's id" },
+    "head": { "type": "string", "description": "the commit its worktree stood at; empty when it could not be read" }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The coordination tip seen, as an older flow kept it",
+  "description": "flow-merge-slot-seen.json in the common git dir: written by an older flow, read once by lanes/coordination.mjs to seed refs/flow/coordination-seen.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "coordination": { "type": "string", "pattern": "^[0-9a-f]{40,64}$", "description": "the coordination branch's tip it had seen" },
+    "hold": { "type": "object", "additionalProperties": { "type": "number" }, "description": "an older flow's holds of the merge slot, read and ignored" }
+  }
+}

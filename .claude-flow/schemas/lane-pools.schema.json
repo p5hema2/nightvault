@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's list of pools",
+  "description": "<lane>.pools.json in .claude-flow/runtime/: the pools a pool lane works, in list order; this machine's own (lanes/pools.mjs writeLanePools, openLane).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pools"],
+  "properties": {
+    "pools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "the pools' names, in list order" }
+  }
+}

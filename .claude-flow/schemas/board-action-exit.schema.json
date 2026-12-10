@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "How a board run ended",
+  "description": "<id>.exit.json in .claude-flow/runtime/board-actions/: the exit of a verb the board ran, written when its command ends (gui/run-wrapper.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code", "signal"],
+  "properties": {
+    "code": { "type": ["integer", "null"], "description": "the command's exit code, null when it ended by a signal or could not start" },
+    "signal": { "type": ["string", "null"], "description": "the signal that ended it, or null" },
+    "error": { "type": "string", "description": "why the command could not start" }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "enabledPlugins": {
+    "flow@flow-local": false
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude-flow/scripts/lanes/account-mark.mjs"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude-flow/scripts/lanes/no-ask.mjs"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR\"/.claude-flow/scripts/lanes/no-glob-rm.mjs"
+          }
+        ]
+      }
+    ]
+  }
+}

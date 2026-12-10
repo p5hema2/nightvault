@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=schemas/config.project.schema.json
+# config.project.yaml: what the flow needs of this project; each command runs with sh -c, its arguments appended, FLOW_ROOT set, FLOW_LANE and FLOW_TICKET when known, and is `exit 0` until set (setup/05-config.md).
+commands:
+  # hook setup: in a new worktree, before the sandbox's up verb, in a stacked start after its rebase, and in the board's worktree after it moved: what a fresh checkout needs, e.g. installing the dependencies; a non-zero exit rolls a new worktree's start back, a stacked one stays
+  setup: exit 0
+  # hook up, in the ticket's worktree: brings its instance up again with its data and checks it, after a rebase or instance_renew, a resume, and in the master run after instance_fresh; exit 0 up
+  instance_up: exit 0
+  # hook down, in the ticket's worktree: takes its instance down, the data kept, after a green gate, at a park or a pause, and after the master run; exit 0 down
+  instance_down: exit 0
+  # hook reset: puts the master run's instance back to its seeded start, between its tries; exit 0 reset
+  instance_reset: exit 0
+  # prints the instance's addresses as one JSON object (name: address), its slot number appended; unset: none
+  instance_ports: exit 0
+  # hook fresh, after setup: gives a worktree an unstarted instance, e.g. writes its settings; a wipe of the old instance with its data goes here; exit 0 done
+  instance_fresh: exit 0
+  # hook rebuild, after a rebase, the paths the base branch changed on stdin and --docs=<reason> appended on the docs path: prints its advice; exit 0 nothing to do, 3 the instance must be rebuilt before the gate, any other exit fails the rebase
+  instance_rebuild: exit 0
+  # hook generate, after a rebase, in the ticket's worktree: rewrites the project's generated files, which rebase.mjs then commits; a non-zero exit refuses the rebase; unset: none
+  generate: exit 0
+  # hook renew, after the lane's rebase of a parked ticket, after the landing session's own rebase.mjs, or again when the lane's renewal failed, in its worktree, the verdict appended (`rebuild` or `keep`, each the project's to define): renews the instance before instance_up; a non-zero exit hands the landing to the session; unset: only instance_up runs
+  instance_renew: exit 0
+  # hook alive, in the ticket's worktree before the full gate, and in the master run: checks quickly that its instance is up and names what is down; a non-zero exit keeps the gate from starting; unset: exit 0
+  instance_check: exit 0
+  # hook sweep, in the starting checkout after a teardown and at a lane start, the live worktrees on stdin: removes the instances no worktree owns any more; a non-zero exit is a warning
+  instance_sweep: exit 0
+  # the slot number appended, before a worktree takes the slot: exit 0 takes it, exit 1 passes it over with its reason as the first line, any other exit stops the start
+  sandbox_check: exit 0
+  # the slot number appended, from the starting checkout: builds and starts a new ticket's sandbox
+  sandbox_up: exit 0
+  # the slot number appended, when a worktree goes: takes its sandbox down (exit 3: another folder owns it)
+  sandbox_down: exit 0
+  # the slot number appended: prints the sandbox's name for the board; unset: none
+  sandbox_name: exit 0
+  # a sandbox's name appended: the board stops it; unset: the board has no stop
+  sandbox_halt: exit 0
+  # a sandbox's name appended: the board removes it with its data; unset: the board has no remove
+  sandbox_remove: exit 0
+
+# git_hooks: a git hook name to a command the flow runs after its own part of that hook, the hook's arguments appended; pre-push is the gate, whose proof the flow records.
+git_hooks:
+  pre-push: exit 0
+
+# the project's name, which the board shows in its browser tab's title and its header; the init writes the folder's name; unset: the name of the repository's folder.
+name: nightvault
+
+# shell_prelude: one line of shell the flow runs before every command of commands and git_hooks, in the same shell, and that every lane session's Bash commands run first, e.g. `. ~/.nvm/nvm.sh && nvm use 22` (a session's flow scripts run on it too: Node 22.15 or newer); its output is dropped, its errors shown, and a command whose prelude fails does not run (exit 126); it sees the command's arguments and leaves them alone, and never calls exit or exec; unset: none.
+
+# the level every ticket's lane session runs at, effort and ultracode, unless the ticket's frontmatter names another (mode, ultracode); the init writes effort high and ultracode false; unset: no level is passed, and a session runs at the executing person's own settings.
+session:
+  # the effort a ticket's session runs at, one of the levels of config.flow.yaml (modes); a ticket's mode names another.
+  effort: high
+  # whether a ticket's session runs with Ultracode, true or false; a ticket's ultracode names another.
+  ultracode: false
+
+# base_branch: the branch the work starts from and lands on, e.g. main; unset: the branch origin/HEAD names, else master.
+
+# the port the board listens on, on 127.0.0.1 only, one per project on a machine; the init proposes one free on the machine; unset: 7300 (FLOW_BOARD_PORT moves one start).
+board_port: 7306
+
+# the folder the git hook files live in (a hook manager's, e.g. .husky); unset: the folder git runs its hooks from.
+git_hooks_dir: .husky
+
+# compose_dir: the folder, relative to a checkout, whose Docker Compose projects are the instances, by which the board ties containers to their worktree for its resources; unset: by the slot registry alone.
+
+# uat: the environment an acceptance runs against, not the ticket status: environment, url, and optionally deploy (workflow, resets); unset: the walk checks no deploy and the UAT runs locally.
+
+# the project's documents the flow's rules, commands and agents name by their role, each role one path relative to the root (an absolute path or one leaving the root is refused), where a session reads it: coding_standards, architecture_goal, testing, deploy, architecture, designs, requirements and planning; a role left unnamed has no path.
+docs:
+  # the coding standards: who builds which part of the code, the slice, the design source.
+  coding_standards: .claude-flow/rules/project/CODING-STANDARDS.md
+  # what counts as an architecture decision, and how every other technical question is decided.
+  architecture_goal: .claude-flow/rules/project/ARCHITECTURE-GOAL.md
+  # the testing rules: which command runs what, the gate, the hook steps, the local instance, screenshots of a frontend ticket.
+  testing: .claude-flow/rules/project/TESTING.md
+  # the deploy rules: the environments, and what the code owes an older app version.
+  deploy: .claude-flow/rules/project/DEPLOY.md
+  # the planning rules: how the work is cut, how the pools are laid out and who takes them, when designs come against the versions, how a version is accepted.
+  planning: .claude-flow/rules/project/PLANNING.md
+
+# paths: the project's paths the flow decides by, each a list of globs (** any folders, * any characters in a name, ? one, {a,b} either; a leading !, quoted in YAML, leaves a path out: a path matches a list when it matches an entry without ! and none with it); a set list replaces its default whole, [] naming none: docs_only, ui and areas; an area is named by the agent that builds it, the project's own .claude/agents/<name>.md.

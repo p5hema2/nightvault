@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's pending RESUME",
+  "description": "<lane>.resume-pending.json in .claude-flow/runtime/: a RESUME the lift of a rest could not type into the session, tried again every tick (lanes/lane-rest.mjs writeResume).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "session", "at", "why", "text"],
+  "properties": {
+    "ticket": { "type": "string", "minLength": 1, "description": "the session's ticket" },
+    "session": { "type": ["string", "null"], "description": "the session's id" },
+    "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" },
+    "why": { "type": "string", "description": "why it was not typed" },
+    "text": { "type": "string", "minLength": 1, "description": "the RESUME to type" }
+  }
+}

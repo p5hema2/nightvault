@@ -1173,3 +1173,23 @@ A frozen record of the original GSD-driven build (roadmap, phase plans, research
 **stale** — `STATE.md` claims phase 2 of 4 while the shipped app has all four phases' features and
 eight release tags. Useful for design rationale and the "why" behind early decisions.
 **Do not update it.**
+
+<!-- flow:start -- written by the flow's init; the project's own text stands outside these two markers -->
+
+## The flow
+
+These ground rules come first, in every rule, ticket, review and line of code:
+
+- **KISS:** the simplest thing that works.
+- **YAGNI:** build only what is asked; no rule, check, option or code for a case nobody has.
+- **DRY:** say and build each thing once; link to it.
+- **SOLID:** one job per module, script and page; extend without rewriting.
+- **Autonomous:** the flow works as far as it can without the operator; a step the rules reserve to the operator stays theirs.
+- **Nothing invented:** no feature, rule or check in a project that nobody asked for.
+- **Only a tool:** the flow builds the project as far as it can on its own; it is no part of the project, invents no feature for it and overrides none of its rules.
+
+Claude knows good engineering: the rules say only what Claude cannot guess and what the operator decided. A review finding Claude handles by common sense is answered "not needed", never with a new rule.
+
+This project works with the flow. The flow's rules are in `.claude-flow/rules/flow/`, listed in its `INDEX.md`; the project's own documents are named under `docs` in `.claude-flow/config.project.yaml`.
+
+<!-- flow:end -->

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's end",
+  "description": "<lane>.lane-ended.json in .claude-flow/runtime/: how the lane's runner ended (lanes/limits.mjs laneEnded, from lane.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at", "reason"],
+  "properties": {
+    "at": { "type": "string", "minLength": 1, "description": "when it ended, in ISO form" },
+    "reason": { "type": "string", "minLength": 1, "description": "why: finish, stop, list-finished, nothing-ready, ticket-done, week, aborted, no-mark or failed" },
+    "code": { "type": "integer", "description": "its exit code" },
+    "message": { "type": "string", "description": "what it says of the end" }
+  }
+}

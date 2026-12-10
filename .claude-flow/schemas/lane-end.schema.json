@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's end mark",
+  "description": "<lane>.end.json in .claude-flow/runtime/ for the lane's session, <lane>.landing-end.json for a landing session: how its ticket ended, checked against the base branch (lanes/end.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "outcome", "status", "session", "at"],
+  "properties": {
+    "ticket": { "type": "string", "minLength": 1, "description": "the ticket's ID" },
+    "outcome": { "enum": ["merged", "parked", "needs-input", "waits-for"], "description": "how it ended" },
+    "status": { "type": "string", "minLength": 1, "description": "the ticket's status on the base branch" },
+    "pr": { "type": ["integer", "null"], "description": "merged: its pull request, null when only the landing commit was found" },
+    "commit": { "type": "string", "description": "merged: the merge or landing commit" },
+    "gh": { "type": "string", "description": "merged without a pull request: why GitHub was not asked" },
+    "position": { "type": ["integer", "null"], "description": "parked: its place in the merge queue" },
+    "head": { "type": "string", "description": "parked: the branch's commit" },
+    "waitsFor": { "type": "string", "description": "waits-for: the ticket it waits for" },
+    "temp": { "type": "string", "description": "the ticket's temporary folder, kept" },
+    "session": { "type": "string", "minLength": 1, "description": "the Claude session's id" },
+    "at": { "type": "string", "minLength": 1, "description": "when it ended, in ISO form" }
+  }
+}

@@ -1,1 +1,2 @@
+node .claude-flow/scripts/gate/flow-hook.mjs pre-commit "$@" || exit 1 # flow-hook: runs first; the project's steps follow
 pnpm exec lint-staged

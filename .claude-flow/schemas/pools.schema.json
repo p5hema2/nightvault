@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The pools",
+  "description": "POOLS.json on the coordination branch: each pool by its name, with its ordered list of blocks and tickets (rules/flow/3-pools/02-pools.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pools"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "pools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {
+                "ticket": { "type": "string", "pattern": "^[A-Z][A-Za-z]+-[1-9][0-9]*$", "description": "a ticket" },
+                "block": { "type": "string", "minLength": 1, "description": "a block, by its name" }
+              },
+              "description": "one of ticket and block"
+            }
+          },
+          "formerly": { "type": "array", "items": { "type": "string" }, "description": "former names an older flow wrote; nothing reads them, and the next write leaves them out" }
+        }
+      }
+    }
+  }
+}

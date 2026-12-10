@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A rebase's old base",
+  "description": "flow-rebase-base.json in a checkout's git dir: the base a branch stood on before a rebase moved it, kept until a rebase run goes through (gate/rebase.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["base", "orig", "branch"],
+  "properties": {
+    "base": { "type": "string", "minLength": 1, "description": "the merge base with the base branch before the rebase" },
+    "orig": { "type": "string", "minLength": 1, "description": "the branch's commit before the rebase" },
+    "branch": { "type": "string", "minLength": 1, "description": "the branch, HEAD when detached" }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's skipped tickets",
+  "description": "<lane>.skipped.json in .claude-flow/runtime/: the tickets the lane skips in this run, each passed as --skip <ID> to ticket-start.mjs --next (lanes/lane.mjs skipTicket).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "title", "reason", "at"],
+    "properties": {
+      "id": { "type": "string", "minLength": 1, "description": "the ticket's ID" },
+      "title": { "type": "string", "description": "the ticket's title" },
+      "reason": { "type": "string", "minLength": 1, "description": "why it is skipped" },
+      "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" },
+      "fit": { "type": "boolean", "description": "true when its estimate does not fit in the rest up to the week stop" }
+    }
+  }
+}

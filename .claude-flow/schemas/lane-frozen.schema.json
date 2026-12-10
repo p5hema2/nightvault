@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's frozen commands",
+  "description": "<lane>.frozen.json, or <lane>.landing-frozen.json for its landing session, in .claude-flow/runtime/: the commands of a paused session, frozen with SIGSTOP, that a resume thaws (lanes/worker.mjs pause; lanes/lane.mjs when a rest becomes the pause). While the pause waits for a git command it holds waiting instead of the commands.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at", "ticket", "session"],
+  "$defs": {
+    "cmd": { "type": "string", "description": "the command, shortened" },
+    "start": { "type": "string", "minLength": 1, "description": "the process's start time as ps prints it, so a reused pid is not taken for it" }
+  },
+  "properties": {
+    "at": { "type": "string", "minLength": 1, "description": "when the pause began, in ISO form" },
+    "ticket": { "type": "string", "minLength": 1, "description": "the session's ticket" },
+    "session": { "type": ["string", "null"], "description": "the session's id" },
+    "waiting": { "type": "integer", "minimum": 1, "description": "the pause's own process, while it waits for a git command to end" },
+    "takeEnded": { "type": "boolean", "description": "whether the pause ended the ticket's take or released its line" },
+    "groups": {
+      "type": "array",
+      "description": "the process groups frozen",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pgid", "pid", "start", "cmd"],
+        "properties": {
+          "pgid": { "type": "integer", "minimum": 1, "description": "the group" },
+          "pid": { "type": "integer", "minimum": 1, "description": "its leader" },
+          "start": { "$ref": "#/$defs/start" },
+          "cmd": { "$ref": "#/$defs/cmd" }
+        }
+      }
+    },
+    "pids": {
+      "type": "array",
+      "description": "the single processes frozen, of the session's own group",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pid", "start", "cmd"],
+        "properties": {
+          "pid": { "type": "integer", "minimum": 1, "description": "the process" },
+          "start": { "$ref": "#/$defs/start" },
+          "cmd": { "$ref": "#/$defs/cmd" }
+        }
+      }
+    },
+    "left": {
+      "type": "array",
+      "description": "the commands left running, with why",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pid", "cmd", "why"],
+        "properties": {
+          "pid": { "type": "integer", "minimum": 1, "description": "the process" },
+          "cmd": { "$ref": "#/$defs/cmd" },
+          "why": { "type": "string", "minLength": 1, "description": "why it was not frozen" },
+          "pgid": { "type": "integer", "minimum": 1, "description": "its group, when the group was left" }
+        }
+      }
+    },
+    "lockHeld": {
+      "type": "array",
+      "description": "the frozen git commands that hold the worktree's index lock",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pid", "cmd"],
+        "properties": {
+          "pid": { "type": "integer", "minimum": 1, "description": "the process" },
+          "cmd": { "$ref": "#/$defs/cmd" }
+        }
+      }
+    }
+  }
+}

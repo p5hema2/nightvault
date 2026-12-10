@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A filing's marker",
+  "description": "flow-filing.json in a filing worktree's git dir: the lane and session that filed its tickets (lib/filings.mjs, written by tickets/tasks-new.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["lane", "session", "tickets", "at"],
+  "properties": {
+    "lane": { "type": "string", "minLength": 1, "description": "the lane that filed" },
+    "session": { "type": ["string", "null"], "description": "its Claude session, null outside one" },
+    "tickets": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "the tickets it filed" },
+    "at": { "type": "string", "minLength": 1, "description": "when it last filed, in ISO form" }
+  }
+}

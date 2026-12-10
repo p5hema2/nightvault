@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A filing session's end mark",
+  "description": "<lane>.filing-end.<key>.json in .claude-flow/runtime/: how a filing session ended, written by end.mjs --filing (lib/filing-records.mjs writeMark).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "outcome", "branch", "session", "at"],
+  "properties": {
+    "ticket": { "type": "string", "minLength": 1, "description": "the filing's first ticket" },
+    "outcome": { "enum": ["filed", "left"], "description": "filed when its branch is on the base branch, else left open" },
+    "reason": { "type": "string", "description": "left: why" },
+    "branch": { "type": "string", "minLength": 1, "description": "the filing's branch" },
+    "session": { "type": "string", "minLength": 1, "description": "the Claude session's id" },
+    "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" }
+  }
+}

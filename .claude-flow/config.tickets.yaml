@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=schemas/config.tickets.schema.json
+# The project's ticket words: the prefix of every ticket ID and the suggested scopes. The project owns this file: an
+# update of the flow never overwrites it, and init.mjs --update-config adds only a key a newer flow's template has;
+# without it the flow reads the prefix Task and the flow's nine suggested scopes.
+# What the file is: .claude-flow/rules/flow/2-tickets/02-statuses.md#the-vocabulary-files.
+
+# the prefix of every ID, a capital letter followed by letters, numbered from 1 (Task-1, Task-12).
+prefix: Task
+
+# the suggested values of scope, each with when it fits; a ticket may name another.
+scopes:
+  - name: design
+    description: 'Look and feel: layout, visual language, accessibility, copy and translations'
+  - name: security
+    description: Access control, authentication, data protection, abuse and privacy
+  - name: data
+    description: Data model, schema, migrations, seeds and data quality
+  - name: infrastructure
+    description: Build, deployment, hosting, environments, backups and operations
+  - name: quality
+    description: Tests, gates, coverage, tooling and the defects they uncover
+  - name: docs
+    description: Documentation, guides, help articles and architecture records
+  - name: cross-cutting
+    description: 'Work that spans the whole system: SEO, telemetry, themes, shared conventions'
+  - name: implementation
+    description: 'Building a feature of the product: its logic, screens and interfaces'
+  - name: poc
+    description: A proof of concept or an experiment that answers a question before the real build

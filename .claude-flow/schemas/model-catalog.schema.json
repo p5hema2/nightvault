@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The kept model catalog",
+  "description": "model-catalog.json in .claude-flow/runtime/ of the main checkout: the model catalog read from one Claude Code version's binary, or the built-in table kept for it, in USD per Mtok (lib/model-catalog.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "tiers", "models", "unknown", "fast", "source", "reader"],
+  "properties": {
+    "version": { "type": "string", "minLength": 1, "description": "the Claude Code version it was read for" },
+    "tiers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/tier" }, "description": "the pricing tiers by name" },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "firstParty", "tier"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "description": "the model's id" },
+          "firstParty": { "type": "string", "minLength": 1, "description": "its first-party id" },
+          "tier": { "type": "string", "minLength": 1, "description": "the name of its pricing tier" }
+        }
+      }
+    },
+    "unknown": { "$ref": "#/$defs/rates", "description": "the rates of a model the catalog does not name" },
+    "fast": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default", "byModel"],
+      "properties": {
+        "default": { "$ref": "#/$defs/rates", "description": "the fast-mode rates of the other models" },
+        "byModel": { "type": "object", "additionalProperties": { "$ref": "#/$defs/rates" }, "description": "the fast-mode rates by model id" },
+        "others": { "type": "string", "enum": ["standard"], "description": "the other models take their standard rates in fast mode" }
+      }
+    },
+    "source": { "type": "string", "enum": ["binary", "built-in"], "description": "where the catalog was read" },
+    "warning": { "type": "string", "description": "why the binary's catalog or fast-mode rates were not read" },
+    "reader": { "type": "integer", "minimum": 1, "description": "the version of the reader that kept it" }
+  },
+  "$defs": {
+    "rates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "output", "cacheWrite5m", "cacheWrite1h", "cacheRead"],
+      "properties": {
+        "input": { "type": "number", "description": "input" },
+        "output": { "type": "number", "description": "output" },
+        "cacheWrite5m": { "type": "number", "description": "cache write, 5 minutes" },
+        "cacheWrite1h": { "type": "number", "description": "cache write, 1 hour" },
+        "cacheRead": { "type": "number", "description": "cache read" }
+      }
+    },
+    "tier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "output", "cacheWrite5m", "cacheWrite1h", "cacheRead"],
+      "properties": {
+        "input": { "type": "number", "description": "input" },
+        "output": { "type": "number", "description": "output" },
+        "cacheWrite5m": { "type": "number", "description": "cache write, 5 minutes" },
+        "cacheWrite1h": { "type": "number", "description": "cache write, 1 hour" },
+        "cacheRead": { "type": "number", "description": "cache read" },
+        "longPrompt": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["abovePromptTokens", "input", "output", "cacheWrite5m", "cacheWrite1h", "cacheRead"],
+          "description": "the rates of a call whose prompt passes the threshold",
+          "properties": {
+            "abovePromptTokens": { "type": "number", "description": "the threshold, in prompt tokens" },
+            "input": { "type": "number", "description": "input" },
+            "output": { "type": "number", "description": "output" },
+            "cacheWrite5m": { "type": "number", "description": "cache write, 5 minutes" },
+            "cacheWrite1h": { "type": "number", "description": "cache write, 1 hour" },
+            "cacheRead": { "type": "number", "description": "cache read" }
+          }
+        }
+      }
+    }
+  }
+}

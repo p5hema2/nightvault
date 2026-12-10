@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The board's held merge slot",
+  "description": "board-hold.json in .claude-flow/runtime/: the board's line kept in the merge queue on purpose, since the merge of its pull request could not be confirmed (gui/edit.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["lane", "pr", "at"],
+  "properties": {
+    "lane": { "type": "string", "minLength": 1, "description": "the board's lane in the merge queue" },
+    "pr": { "type": "integer", "minimum": 1, "description": "the pull request whose merge is unconfirmed" },
+    "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" }
+  }
+}

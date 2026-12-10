@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane under way",
+  "description": "<lane>.under-way.json in .claude-flow/runtime/: the lane's runner has begun its first step (lanes/lane.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at", "pid", "step"],
+  "properties": {
+    "at": { "type": "string", "minLength": 1, "description": "when, in ISO form" },
+    "pid": { "type": "integer", "minimum": 1, "description": "the runner's process" },
+    "step": { "type": "string", "minLength": 1, "description": "the step it began" }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A lane's wait for its parked tickets",
+  "description": "<lane>.parked-wait.json in .claude-flow/runtime/: the runner waits for its parked tickets to land or, with room, for a lane slot (lanes/limits.mjs writeWaitMark).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["at", "pid", "tickets"],
+  "properties": {
+    "at": { "type": "string", "minLength": 1, "description": "since when it waits, in ISO form" },
+    "pid": { "type": "integer", "minimum": 1, "description": "the runner's process" },
+    "tickets": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "the parked tickets it waits for" },
+    "room": { "type": "string", "minLength": 1, "description": "since when it waits for a lane slot" }
+  }
+}

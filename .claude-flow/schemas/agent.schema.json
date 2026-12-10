@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The frontmatter of an agent of the flow",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "description", "model"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "the agent's name, its file's name" },
+    "description": { "type": "string", "minLength": 1, "description": "what the agent does and when it is called" },
+    "model": { "enum": ["sonnet", "opus", "haiku", "inherit"], "description": "the model it runs on" },
+    "tools": { "type": "string", "minLength": 1, "description": "the tools it may use, separated by commas; unset: every tool" }
+  }
+}

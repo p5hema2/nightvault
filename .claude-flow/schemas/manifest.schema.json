@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The plugin's manifest",
+  "description": "What the build writes into the plugin's own manifest and its marketplace (scripts/plugin/build.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "version", "description", "author", "keywords"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$", "description": "the version, <major>.<minor>.<patch>; only the operator names it" },
+    "description": { "type": "string", "minLength": 1 },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": { "name": { "type": "string", "minLength": 1 } }
+    },
+    "keywords": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  }
+}

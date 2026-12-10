@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A line of the account timeline",
+  "description": "One line of usage/accounts.jsonl in .claude-flow/runtime/: the logged-in account from that time on, appended by noteAccount (lanes/usage.mjs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["t", "id"],
+  "properties": {
+    "t": { "type": "number", "description": "when, in milliseconds since the epoch" },
+    "id": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "the account's hash" }
+  }
+}
