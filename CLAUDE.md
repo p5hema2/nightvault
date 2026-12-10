@@ -1154,12 +1154,14 @@ exist because nothing else in CI packages anything — see the portable traps fo
 
 ## Conventions
 
-- **Branch:** work directly on `main`. No PR flow in this repo's history.
+- **Branch:** since the flow was installed (2026-12-10), work lands on `main` only through the flow's pull
+  requests: a ticket's lane squash-merges after a green gate. Pushing to `main` directly is refused.
 - **Commits:** conventional commits — `feat:`, `fix:`, `chore:`, `ci:`, with optional scope
   (`fix(win):`, `feat(dx):`).
 - **Formatting:** Prettier — single quotes, semicolons, trailing commas, 100 cols, 2-space indent,
   LF endings (enforced by `.gitattributes`). Markdown is in `.prettierignore`.
-- **Hooks:** `pre-commit` runs lint-staged; `pre-push` runs format:check, lint, typecheck, build.
+- **Hooks:** `pre-commit` runs the flow's hook, then lint-staged; `pre-push` runs the flow's hook, then
+  format:check, lint, typecheck, build. The flow's gate adds `pnpm test` (`.claude-flow/rules/project/TESTING.md`).
   Don't bypass with `--no-verify`.
 - **TypeScript:** strict, plus `noUncheckedIndexedAccess` — hence the `!` assertions throughout the
   pixel-loop code. `no-explicit-any` is a warning; don't add new ones.

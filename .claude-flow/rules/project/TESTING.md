@@ -1,27 +1,53 @@
 # Testing
 
-Which command runs what. A session runs tests and builds only through the commands named here.
+Which command runs what. A session runs tests and builds only through the commands named here. Source: `CLAUDE.md`
+("Commands", "Conventions"), `package.json`, `.husky/`, `.github/workflows/ci.yml`.
 
 ## The commands
 
+All from the repository root.
+
 | Command | Runs |
 | --- | --- |
-| | |
+| `pnpm install --frozen-lockfile` | the dependencies; the flow's `setup` hook in a new worktree |
+| `pnpm test` | Vitest in `apps/desktop` (main: `node`, renderer: `jsdom`) and `packages/image-utils` |
+| `pnpm typecheck` | `tsc` across all packages; strict with `noUncheckedIndexedAccess`, it can fail |
+| `pnpm lint` | ESLint across all packages |
+| `pnpm format:check` / `pnpm format` | Prettier check / write (Markdown is ignored) |
+| `pnpm build` | electron-vite build of `apps/desktop` |
+| `pnpm dev` | the Electron window with HMR, for looking at a change by hand |
+| `pnpm --filter @photo-culler/desktop validate:builder` | validates `electron-builder.yml`; CI only |
+| `pnpm --filter @photo-culler/desktop verify:path-order` | asserts on the built bundle that the userData redirect precedes electron-store; after `pnpm build`, CI only |
+
+Pure logic belongs in `packages/image-utils` and is tested there; the naming golden file
+(`packages/image-utils/src/__tests__/fixtures/naming-golden.ts`) is a contract with `legacy/rename-by-date` and is
+regenerated only by re-running the Perl, never from the current output.
 
 ## The gate
 
-What the gate, `git_hooks.pre-push` of `.claude-flow/config.project.yaml`, runs on the full path, and what it checks
-on the docs path ([Rebase and gate in the slot](../flow/5-worker/16-slot-and-gate.md#the-gate)).
+`git_hooks.pre-push` runs on every path, the docs path included:
+
+```sh
+pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
+```
+
+It does not write `docs` into `FLOW_GATE_RAN`, so every run counts as full. CI (`ci.yml`, macOS + Windows) runs the
+same steps plus `validate:builder`, `verify:path-order` and the native-addon guard on every pull request to `main`.
 
 ## The hook steps
 
-What `pre-commit` and `commit-msg` of `git_hooks` run, and how long they take.
+- `pre-commit`: the flow's hook, then `pnpm exec lint-staged` (Prettier + `eslint --fix` on the staged files); a few
+  seconds.
+- `pre-push`: the flow's hook, then `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build` (`.husky/pre-push`);
+  under a minute with Turbo's cache.
+- Never `--no-verify`.
 
 ## The local instance
 
-How a worktree's instance starts, what it serves and how it is reset: `instance_up`, `instance_down` and
-`instance_reset` of `config.project.yaml`.
+None. nightvault is a desktop app without a server or a database: the `instance_*` and `sandbox_*` commands stay
+`exit 0`. A change that needs the running app is looked at with `pnpm dev`.
 
 ## Screenshots
 
-Which changes need a screenshot in the ticket (`paths.ui` of `config.project.yaml`), and at which widths.
+`paths.ui` is not set. A change to the renderer (`apps/desktop/src/renderer/`) describes what it changes on screen in
+the ticket; a screenshot is not required.
