@@ -1,17 +1,4 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": [
-    {
-      "id": "Task-5",
-      "lane": "DESKTOP-BFCGO7I/lane-1",
-      "user": "martin-hess",
-      "section": "Import",
-      "since": "2026-12-10T14:58:15.000Z",
-      "branch": "feat/task-5-import-the-x8-recorder-wav-takes-into",
-      "size": "M",
-      "status": "wip",
-      "pr": "-",
-      "title": "Import the X8 recorder: WAV takes into Audio, named by the start of each take"
-    }
-  ]
+  "claims": []
 }
