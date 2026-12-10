@@ -15,6 +15,7 @@ import type {
   ImportPlanRequest,
   ImportPlanResult,
   ImportCheckResult,
+  ImportDeleteResult,
   ImportProgress,
   ImportRunRequest,
   ImportRunResult,
@@ -67,6 +68,8 @@ export const IPC_CHANNELS = {
   EXECUTE_IMPORT: 'import:execute',
   /** Main -> renderer push while a copy runs. See ImportProgress. */
   IMPORT_PROGRESS: 'import:progress',
+  /** Delete the originals of the last run's verified copies from the card. */
+  DELETE_IMPORTED: 'import:delete-imported',
 } as const;
 
 /**
@@ -494,4 +497,10 @@ export interface ElectronAPI {
   /** Subscribe to copy progress. One subscriber: the import view. */
   onImportProgress: (listener: (progress: ImportProgress) => void) => void;
   removeImportProgressListener: () => void;
+  /**
+   * Delete from the card the originals of the files the run `runId` copied and verified by MD5,
+   * permanently. Main keeps that set for the last run only and refuses any other id; right before
+   * each unlink the copy must still be there with the original's size.
+   */
+  deleteImported: (runId: number) => Promise<ImportDeleteResult>;
 }

@@ -167,6 +167,29 @@ export interface ImportRunResult {
   /** Set when the run was refused; `checks` then holds the check that refused it. */
   error?: string;
   checks?: ImportCheck[];
+  /**
+   * Names this run's verified copies, which main keeps until the next run, for `deleteImported`.
+   * Absent when the run was refused before its first file.
+   */
+  runId?: number;
+}
+
+/** An original that was a verified copy of the run and still was not deleted. */
+export interface ImportDeleteFailure {
+  src: string;
+  reason: string;
+}
+
+/** What deleting the originals of one run did. Every entry of the run is counted once. */
+export interface ImportDeleteResult {
+  /** Originals removed from the card, each with its AppleDouble `._` twin where it had one. */
+  deleted: number;
+  /** The run's entries that were not copied and verified in it: already there, failed, not copied. */
+  kept: number;
+  /** Verified copies whose original stays: the copy gone or changed, or the unlink refused. */
+  failed: ImportDeleteFailure[];
+  /** Set when nothing was deleted at all, and why. */
+  error?: string;
 }
 
 /** How far a copy has got, pushed while it runs. */

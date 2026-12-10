@@ -42,7 +42,14 @@ import { withFileLock } from './file-lock';
 import { planRename, planMove, executeRename, type RenameHooks } from './rename';
 import { startScanPass, adoptScanImages, finishScanPass } from './scan-pass';
 import { createFolder, deleteFolder, statFolder } from './folder-ops';
-import { checkImport, executeImport, listDrives, planImport, readCard } from './import';
+import {
+  checkImport,
+  deleteImported,
+  executeImport,
+  listDrives,
+  planImport,
+  readCard,
+} from './import';
 
 const RESULTS_FILENAME = '.photo-culler-results.json';
 /** Pre-1.2.0 name. Read once and migrated to RESULTS_FILENAME on first load. */
@@ -931,6 +938,10 @@ export function registerIpcHandlers(): void {
       if (!sender.isDestroyed()) sender.send(IPC_CHANNELS.IMPORT_PROGRESS, progress);
     });
   });
+
+  ipcMain.handle(IPC_CHANNELS.DELETE_IMPORTED, async (_event, runId: number) =>
+    deleteImported(runId),
+  );
 }
 
 const PROGRESS_INTERVAL_MS = 100;

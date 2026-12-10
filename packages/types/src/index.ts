@@ -69,5 +69,7 @@ export type {
   ImportCopyStatus,
   ImportCopyResult,
   ImportRunResult,
+  ImportDeleteFailure,
+  ImportDeleteResult,
   ImportProgress,
 } from './import';
