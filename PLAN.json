@@ -17,7 +17,9 @@
     {
       "name": "CI",
       "about": "GitHub Actions run only when Martin asks for a release",
-      "tickets": []
+      "tickets": [
+        "Task-8"
+      ]
     }
   ]
 }
