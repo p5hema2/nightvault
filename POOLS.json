@@ -1,0 +1,12 @@
+{
+  "$schema": "./schemas/pools.schema.json",
+  "pools": {
+    "nightvault": {
+      "items": [
+        {
+          "block": "Import"
+        }
+      ]
+    }
+  }
+}
