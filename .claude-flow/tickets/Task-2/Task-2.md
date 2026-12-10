@@ -3,7 +3,7 @@ id: Task-2
 title: 'Import plan: read any card file by file, sort each file into DCIM, Audio or Video, and show its sessions with the target folder'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 8000000
 depends: [Task-1]
 touches: []
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T14:09+01:00'
-touched: '2026-12-10T14:11+01:00'
+statusdate: '2026-12-10T14:44+01:00'
+touched: '2026-12-10T14:44+01:00'
 ---
 
 # Task-2 · Import plan: read any card file by file, sort each file into DCIM, Audio or Video, and show its sessions with the target folder
