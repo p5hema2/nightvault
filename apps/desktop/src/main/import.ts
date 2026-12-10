@@ -9,7 +9,7 @@
 
 import os from 'node:os';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import {
   mkdir,
@@ -295,11 +295,21 @@ const writes = (e: ImportPlanEntry): boolean => e.status === 'new' || e.status =
  */
 async function identity(p: string): Promise<string | null> {
   try {
-    const s = await stat(p);
-    return s.ino === 0 ? null : `${s.dev}:${s.ino}`;
+    // BigInt: an NTFS file ID can pass 2^53, and as a Number two folders would compare equal.
+    const s = await stat(p, { bigint: true });
+    return s.ino === 0n ? null : `${s.dev}:${s.ino}`;
   } catch {
     return null;
   }
+}
+
+/** Whether `child` is `parent` or lies below it, by the path strings alone. */
+function below(child: string, parent: string): boolean {
+  const relative = path.relative(path.resolve(parent), path.resolve(child));
+  return (
+    relative === '' ||
+    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
 }
 
 /**
@@ -309,8 +319,7 @@ async function identity(p: string): Promise<string | null> {
  * file system without inodes.
  */
 async function isInside(child: string, parent: string): Promise<boolean> {
-  const relative = path.relative(path.resolve(parent), path.resolve(child));
-  if (relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))) return true;
+  if (below(child, parent)) return true;
 
   const id = await identity(parent);
   if (id === null) return false;
@@ -345,15 +354,20 @@ async function existingAncestor(p: string): Promise<string | null> {
  * files fail one by one.
  */
 async function writeProbe(dir: string): Promise<string | null> {
-  const probe = path.join(dir, `.photo-culler-probe-${process.pid}`);
+  // Random as well as per process: a probe a crash left behind must not read as "not writable".
+  const probe = path.join(
+    dir,
+    `.photo-culler-probe-${process.pid}-${randomBytes(4).toString('hex')}`,
+  );
   try {
     const handle = await open(probe, 'wx');
     try {
       await handle.write('x');
     } finally {
       await handle.close();
+      // Only once it was created: `wx` never takes a name somebody else holds.
+      await unlink(probe).catch(() => undefined);
     }
-    await unlink(probe);
     return null;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
@@ -392,13 +406,20 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
     );
   };
 
+  // An absolute path without `..`: a relative root typed into the field would otherwise land in
+  // whatever folder the app was started from.
   const eventName = path.basename(eventFolder);
-  const nameProblem = EVENT_FOLDER.test(eventName)
-    ? eventNameProblem(eventName)
-    : 'kein Ordner der Form JJJJ-MM-TT - Event';
-  add('Eventname', nameProblem === null ? null : `${eventName}: ${nameProblem}`, eventName);
+  const nameProblem = !path.isAbsolute(eventFolder)
+    ? 'die Zielwurzel ist kein absoluter Pfad'
+    : eventFolder.split(/[\\/]/).includes('..')
+      ? 'der Pfad enthält ..'
+      : EVENT_FOLDER.test(eventName)
+        ? eventNameProblem(eventName)
+        : 'kein Ordner der Form JJJJ-MM-TT - Event';
+  add('Eventname', nameProblem === null ? null : `${eventFolder}: ${nameProblem}`, eventName);
 
-  // Main decides what it writes, whatever the renderer sent: only into the event's own folders.
+  // Main decides what it writes, whatever the renderer sent: only from the card that was read,
+  // only into the event's own folders, and only the folders it names.
   const copies = entries.filter(writes);
   const folders = new Set(
     [...PLANNED_DESTINATIONS].map((d) => path.resolve(destinationFolder(eventFolder, d))),
@@ -406,27 +427,39 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
   const stray = copies.find(
     (e) =>
       !folders.has(path.resolve(path.dirname(e.targetPath))) ||
+      path.resolve(e.targetFolder) !== path.resolve(path.dirname(e.targetPath)) ||
       path.basename(e.targetPath) !== e.targetName ||
       eventNameProblem(e.targetName) !== null,
   );
-  add('Ziele im Event-Ordner', stray ? `${stray.targetPath} liegt nicht darin` : null);
+  const foreign = copies.find((e) => !below(e.src, source));
+  add(
+    'Ziele im Event-Ordner',
+    stray
+      ? `${stray.targetPath} liegt nicht darin`
+      : foreign
+        ? `${foreign.src} liegt nicht in ${source}`
+        : null,
+  );
 
-  const anchor = await existingAncestor(eventFolder);
+  // Probed, measured and tested for containment at the deepest folder that exists on the way to
+  // DCIM — that is the event's DCIM itself on a second import, and a DCIM that is a link into the
+  // card is caught there by its real path, which the event folder above it would not show.
+  const anchor = await existingAncestor(destinationFolder(eventFolder, 'DCIM'));
   add(
     'Zielpfad erreichbar',
     anchor ? null : `kein vorhandener Ordner über ${eventFolder}`,
     anchor ?? undefined,
   );
-  if (anchor) add('Schreibprobe', await writeProbe(anchor), anchor);
 
-  add(
-    'Ziel liegt nicht in der Quelle',
-    anchor && (await isInside(anchor, source)) ? `${eventFolder} läge in ${source}` : null,
-  );
-  add(
-    'Quelle liegt nicht im Ziel',
-    (await isInside(source, eventFolder)) ? `${source} liegt in ${eventFolder}` : null,
-  );
+  const targetInSource = anchor !== null && (await isInside(anchor, source));
+  const sourceInTarget = await isInside(source, eventFolder);
+  add('Ziel liegt nicht in der Quelle', targetInSource ? `${eventFolder} läge in ${source}` : null);
+  add('Quelle liegt nicht im Ziel', sourceInTarget ? `${source} liegt in ${eventFolder}` : null);
+  // Probed only outside the card: nothing is written onto a card, not even a probe that is
+  // removed again, and a target inside it is refused anyway.
+  if (anchor && !targetInSource && !sourceInTarget) {
+    add('Schreibprobe', await writeProbe(anchor), anchor);
+  }
 
   const targetFolders = [...new Set(copies.map((e) => e.targetFolder))];
   if (platform === 'win32') {
@@ -554,6 +587,9 @@ async function copyVerified(
       await writeAll(target, chunk);
       onBytes(bytesRead);
     }
+    // Flushed before the read-back, so a write the disk refuses after the fact (a full or pulled
+    // drive, a failed network flush) fails this file instead of passing a check of the cache.
+    await target.datasync();
     const handle = target;
     target = null;
     await handle.close();
@@ -626,7 +662,10 @@ export async function executeImport(
       results.push({ src: entry.src, targetPath: entry.targetPath, status, reason });
     };
     if (entry.status === 'already-there') {
-      result('already-there');
+      // The plan may be older than the target: a holder deleted since is no longer there.
+      const holder = await stat(entry.targetPath).catch(() => null);
+      if (holder) result('already-there');
+      else result('failed', 'nicht mehr im Ziel — neu prüfen und kopieren');
       continue;
     }
     if (!writes(entry)) {

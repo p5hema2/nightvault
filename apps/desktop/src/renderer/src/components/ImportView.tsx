@@ -153,6 +153,8 @@ export function ImportView({
       if (p.readId === readIdRef.current) setProgress(p);
     });
     window.api.onImportProgress(setCopyProgress);
+    // The target may have changed while the view was closed — a copy, a cull, another import.
+    setPlanRevision((r) => r + 1);
     return () => {
       window.api.removeReadCardProgressListener();
       window.api.removeImportProgressListener();
@@ -278,11 +280,20 @@ export function ImportView({
   useEffect(() => setCheck(null), [plan]);
   useEffect(() => setRunResult(null), [eventFolder, selectedFiles]);
 
+  const planRef = useRef(plan);
+  planRef.current = plan;
+
   const runCheck = useCallback(async () => {
     if (!plan || !card || !eventFolder) return;
     setChecking(true);
     try {
-      setCheck(await window.api.checkImport({ source: card.root, eventFolder, entries: plan }));
+      const result = await window.api.checkImport({
+        source: card.root,
+        eventFolder,
+        entries: plan,
+      });
+      // A check holds only for the plan it checked; a newer plan waits for its own.
+      if (planRef.current === plan) setCheck(result);
     } finally {
       setChecking(false);
     }
@@ -301,12 +312,13 @@ export function ImportView({
       copyingRef.current = false;
       setCopying(false);
     }
+    // Planned again either way: what was "new" is in the target now.
+    setPlanRevision((r) => r + 1);
     if (opensOnItsOwn(result)) {
       onOpenFolder(eventFolder);
       return;
     }
     setRunResult(result);
-    setPlanRevision((r) => r + 1);
   }, [plan, card, eventFolder, onOpenFolder]);
 
   const selectedCounts = useMemo(() => countBy(selectedFiles), [selectedFiles]);
@@ -357,7 +369,8 @@ export function ImportView({
       <div className="flex-1 min-h-0 grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.2fr)]">
         {/* ------------------------------------------------------------- source */}
         <section
-          className={`border-r border-gray-700 p-3 overflow-y-auto text-xs space-y-3 ${copying ? 'pointer-events-none opacity-50' : ''}`}
+          inert={copying}
+          className={`border-r border-gray-700 p-3 overflow-y-auto text-xs space-y-3 ${copying ? 'opacity-50' : ''}`}
         >
           <div className="flex items-center justify-between">
             <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Laufwerke</h3>
@@ -463,7 +476,8 @@ export function ImportView({
 
         {/* ----------------------------------------------------------- sessions */}
         <section
-          className={`border-r border-gray-700 flex flex-col min-h-0 ${copying ? 'pointer-events-none opacity-50' : ''}`}
+          inert={copying}
+          className={`border-r border-gray-700 flex flex-col min-h-0 ${copying ? 'opacity-50' : ''}`}
         >
           <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-700 text-xs">
             <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Sessions</h3>
@@ -745,7 +759,7 @@ function RunReport({
       )}
       {result.stopped && (
         <p className="text-red-400">
-          abgebrochen nach {result.failed} Fehlern in Folge — Karte abgezogen oder Ziel voll?
+          abgebrochen nach zu vielen Fehlern in Folge — Karte abgezogen oder Ziel voll?
         </p>
       )}
       {problems.length > 0 && (

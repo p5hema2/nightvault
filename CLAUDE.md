@@ -323,9 +323,12 @@ keystroke of the event name, and the read costs ExifTool's 28 ms per video. The 
 `PRIVATE/AVCHD`, where AVCHD cameras keep their clips, and lists only media inside it; the rest is a camera's
 database. A `Private` folder anywhere else is an ordinary folder.
 
-**The import's copy is the third thing that writes a user's files, and it proves every byte.** `copyVerified` in
+**The import's copy is the third thing that writes a user's files, and it verifies every one.** `copyVerified` in
 `main/import.ts` hashes the source WHILE reading it (1 MiB blocks; ~8 % against the card's speed), creates the
-target with `wx`, reads the target back IN FULL and compares MD5, then restores the source's mtime with `utimes`.
+target with `wx`, flushes it (`datasync`, so a write the drive refuses after the fact fails the file), reads the
+target back IN FULL and compares MD5, then restores the source's mtime with `utimes`. Know the limit: the read-back
+is served from the OS cache, so it proves every byte that reached the file system, not the medium — the same as
+rename-by-date, and why the originals are only deleted as a step of their own.
 Size plus mtime would prove nothing, because the mtime is set here; a sample would miss the middle of a file, where a
 sector error turns half a JPEG green and it still opens. The mtime restore is not cosmetic: `FileModifyDate` is the
 last rung of the naming ladder, so a copy stamped "now" would be named differently by every later rename. A failure
@@ -335,7 +338,14 @@ is moments old — and refuses any target outside the event folder's planned des
 to offer, main what to write. Containment is asked by `(dev, ino)` as well as by path, because exFAT on macOS hands
 out NFD names and one folder can have two spellings. A file whose copy got a `~hash` suffix last time is
 *already there* on the next import: with `perMemberDuplicates` the planner also checks each member's SUFFIXED name
-for the same content, which closed the first of rename-by-date's two gaps (rename-by-date.pl:462-466).
+for the same content, which closed the first of rename-by-date's two gaps (rename-by-date.pl:462-466). Note what
+*already there* rests on: `contentKey`, size plus the first 64 kB, as the Perl's `skip-identical` — not a full hash.
+Good enough to skip a copy; **not** good enough to delete an original. Anything that deletes from the card because
+its file is "already there" must compare full MD5s first. The containment check runs from the deepest EXISTING
+folder on the way to `DCIM`, by its real path: an event `DCIM` that is a link into the card is otherwise invisible,
+every file reads as already there, and nothing is copied. The write probe runs only once both containment checks
+pass, so not even a probe is written onto a card. And an `already-there` entry is re-checked at the copy: a holder
+culled since the plan is reported, not counted.
 
 **`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
 `.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project

@@ -14,7 +14,7 @@ depends: [Task-2]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:18+01:00'
-touched: '2026-12-10T15:26+01:00'
+touched: '2026-12-10T15:32+01:00'
 ---
 
 # Task-3 · Import run: copy a camera card into its event folder with full MD5 verification and open it in the culler
@@ -109,11 +109,42 @@ a run with 0 copied shows its report and re-plans. `pnpm format:check`, `lint`, 
 448, image-utils 503, mock-card 15). Documents: `CLAUDE.md` (the import paragraph and a trap paragraph on the
 verified copy), `README.md` (the shortcut line), `docs/nightvault-plan.md` (P1 gap a, P2, P3 hand-off marked).
 
+### 2026-12-10 — review round 1: reviewer 9 findings, security 5; fixed but two, recorded
+
+No external reviewer is configured (`external-review.mjs --list`: exit 3), so the two internal reviews ran on
+f56f83b. Fixed:
+
+- reviewer 1: a clean copy hands off without re-planning, so the import opened next showed the old plan with Copy
+  enabled and its second run failed every `wx`. Now every run, and every opening of the view, plans again; test.
+- reviewer 2: the read-back came from the cache with nothing flushed. `datasync()` before the read-back now; the
+  limit (cache, not medium) is written in CLAUDE.md instead of the overclaim.
+- reviewer 3: the write probe ran before the containment checks and so wrote onto a card. It runs only when both
+  pass.
+- reviewer 4 / security 2, 3: `targetFolder` must equal `dirname(targetPath)`, every copied `src` must lie under the
+  source, and the event folder must be absolute without `..`; tests.
+- reviewer 5: a check result arriving after the plan changed is dropped; during a copy the source and session panes
+  are `inert`, not only click-proof.
+- reviewer 7: the stop message no longer calls every failure "in a row".
+- reviewer 8: a test where the failure comes after the `wx` create (a folder as source, POSIX); it fails without the
+  cleanup, checked by disabling it.
+- reviewer 9: `identity()` reads `stat` with `bigint`.
+- security 1: containment runs from the deepest existing folder on the way to `DCIM`, by its real path; a `DCIM`
+  linked into the card is refused (test, POSIX).
+- security 5: the probe has a random part and is removed in a `finally`.
+- reviewer, Task-4 note: an `already-there` entry whose holder is gone since the plan is reported failed.
+
+Not fixed, recorded: reviewer 6 (a later file in the target taking a plain name, or a culled plain-name holder,
+changes a group's suffix, so a re-import copies it again under the new one) needs a third card or a cull between two
+imports of one card; outside this ticket's criteria. Security 4 (*already there* rests on `contentKey`, size + 64 kB,
+not a full hash) is the Perl's own rule; CLAUDE.md now says Task-4 must compare full MD5s before deleting.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 066968a6-054a-43ae-a2b6-3bd06129892b | main | Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 43 | 86 | 0 | 197,617 | 7,349,836 | 47,910 | 0 | 0 | 0:06:43.150 | 0:07:45.471 | 2026-12-10 14:18:24 | 2026-12-10 14:26:07 |
-| **Total** |  |  |  |  |  |  |  | 43 | 86 | 0 | 197,617 | 7,349,836 | 47,910 | 0 | 0 | 0:06:43.150 | 0:07:45.471 | 2026-12-10 14:18:24 | 2026-12-10 14:26:07 |
+| 066968a6-054a-43ae-a2b6-3bd06129892b | main | Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 62 | 128 | 0 | 227,932 | 11,979,557 | 65,263 | 0 | 0 | 0:09:11.685 | 0:10:54.056 | 2026-12-10 14:18:24 | 2026-12-10 14:32:07 |
+| ace6be595f114f7d8 | reviewer | Review Task-3 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 26 | 52 | 122,671 | 0 | 2,222,645 | 25,879 | 0 | 0 | 0:04:15.113 | 0:04:23.777 | 2026-12-10 14:26:40 | 2026-12-10 14:30:41 |
+| a93dd1d52802f2d53 | security | Security review Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 8 | 16 | 78,458 | 0 | 479,404 | 10,086 | 0 | 0 | 0:01:36.683 | 0:01:38.698 | 2026-12-10 14:26:46 | 2026-12-10 14:28:10 |
+| **Total** |  |  |  |  |  |  |  | 96 | 196 | 201,129 | 227,932 | 14,681,606 | 101,228 | 0 | 0 | 0:15:03.481 | 0:16:56.531 | 2026-12-10 14:18:24 | 2026-12-10 14:32:07 |

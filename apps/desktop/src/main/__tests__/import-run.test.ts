@@ -2,7 +2,7 @@
 // Explicit for the same reason as import.test.ts: the mock-card builder needs a file URL.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CardFile, ImportPlanEntry, ImportRunRequest } from '@photo-culler/types';
@@ -158,6 +158,48 @@ describe('an import run', () => {
   });
 });
 
+describe('a failed file', () => {
+  it.skipIf(process.platform === 'win32')(
+    'is removed when it fails after its target was created',
+    async () => {
+      // A folder opens for reading on POSIX and fails on the first read: the target exists by
+      // then, and must not stay behind half written.
+      const event = path.join(root, 'half', '2026-09-27 - Test');
+      const dcim = path.join(event, 'DCIM');
+      const result = await run({
+        source: card,
+        eventFolder: event,
+        entries: [
+          {
+            src: path.join(card, 'DCIM'),
+            srcName: 'DCIM',
+            targetFolder: dcim,
+            targetName: '2026-09-27 10-00-00-000.jpg',
+            targetPath: path.join(dcim, '2026-09-27 10-00-00-000.jpg'),
+            status: 'new',
+          },
+        ],
+      });
+      expect(result.results.map((r) => r.status)).toEqual(['failed']);
+      expect(await readdir(dcim)).toEqual([]);
+    },
+  );
+
+  it(
+    'is no longer reported as there when its holder went since the plan',
+    async () => {
+      const event = path.join(root, 'culled', '2026-09-27 - Test');
+      await run(await plan(event));
+      const second = await plan(event);
+      await rm(second.entries[0]!.targetPath);
+      const result = await run(second);
+      expect(result.results[0]).toMatchObject({ status: 'failed' });
+      expect(result).toMatchObject({ copied: 0, alreadyThere: 38, failed: 1 });
+    },
+    SLOW,
+  );
+});
+
 describe('the check', () => {
   const failing = async (request: ImportRunRequest, platform?: NodeJS.Platform) =>
     (await checkImport(request, platform)).checks.filter((c) => !c.ok).map((c) => c.name);
@@ -169,7 +211,38 @@ describe('the check', () => {
     const event = path.join(root, 'around', '2026-09-27 - Test');
     await mkdir(path.join(event, 'card'), { recursive: true });
     const around = { ...(await plan(event)), source: path.join(event, 'card') };
-    expect(await failing(around)).toEqual(['Quelle liegt nicht im Ziel']);
+    // Its files are not under the source given here either; that is a refusal of its own.
+    expect(await failing(around)).toContain('Quelle liegt nicht im Ziel');
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses an event DCIM that is a link into the card',
+    async () => {
+      const event = path.join(root, 'linked', '2026-09-27 - Test');
+      await mkdir(event, { recursive: true });
+      await symlink(path.join(card, 'DCIM'), path.join(event, 'DCIM'));
+      expect(await failing(await plan(event))).toContain('Ziel liegt nicht in der Quelle');
+    },
+  );
+
+  it('refuses a relative event folder, a source off the card and a folder off its target', async () => {
+    const relative = {
+      source: card,
+      eventFolder: path.join('x', '2026-09-27 - Test'),
+      entries: [],
+    };
+    expect(await failing(relative)).toEqual(['Eventname']);
+
+    const request = await plan(path.join(root, 'foreign', '2026-09-27 - Test'));
+    const [entry, ...rest] = request.entries;
+    const offCard = { ...entry!, src: path.join(root, 'elsewhere.jpg') };
+    expect(await failing({ ...request, entries: [offCard, ...rest] })).toEqual([
+      'Ziele im Event-Ordner',
+    ]);
+    const offTarget = { ...entry!, targetFolder: path.join(root, 'made', 'up') };
+    expect(await failing({ ...request, entries: [offTarget, ...rest] })).toEqual([
+      'Ziele im Event-Ordner',
+    ]);
   });
 
   it('refuses a target holding counter-style names', async () => {

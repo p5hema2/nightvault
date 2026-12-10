@@ -190,6 +190,9 @@ describe('ImportView', () => {
     expect(request.eventFolder).toBe(EVENT);
     expect(request.entries).toHaveLength(2);
     expect(onOpenFolder).toHaveBeenCalledWith(EVENT);
+    // Planned again, so the import opened next time shows what is in the target now.
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
+    expect(copy).toHaveProperty('disabled', true);
   });
 
   it('reports a second run that copied nothing, and opens the folder on request', async () => {
