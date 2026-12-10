@@ -3,7 +3,7 @@ id: Task-1
 title: 'Mock cards built from the recorded Lumix and X8 cards, for tests and for acceptance'
 scope: [quality]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 4000000
 depends: []
 touches: [fixtures/cards, packages/image-utils/src/__tests__]
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T14:09+01:00'
-touched: '2026-12-10T14:11+01:00'
+statusdate: '2026-12-10T14:21+01:00'
+touched: '2026-12-10T14:21+01:00'
 ---
 
 # Task-1 · Mock cards built from the recorded Lumix and X8 cards, for tests and for acceptance
