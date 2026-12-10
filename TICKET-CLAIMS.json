@@ -1,17 +1,4 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": [
-    {
-      "id": "Task-1",
-      "lane": "DESKTOP-BFCGO7I/lane-1",
-      "user": "martin-hess",
-      "section": "Import",
-      "since": "2026-12-10T13:21:40.000Z",
-      "branch": "feat/task-1-mock-cards-built-from-the-recorded-lumix",
-      "size": "S",
-      "status": "wip",
-      "pr": "-",
-      "title": "Mock cards built from the recorded Lumix and X8 cards, for tests and for acceptance"
-    }
-  ]
+  "claims": []
 }
