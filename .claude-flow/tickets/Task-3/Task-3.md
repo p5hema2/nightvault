@@ -3,7 +3,7 @@ id: Task-3
 title: 'Import run: copy a camera card into its event folder with full MD5 verification and open it in the culler'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 8000000
 depends: [Task-2]
 touches: []
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T14:09+01:00'
-touched: '2026-12-10T14:11+01:00'
+statusdate: '2026-12-10T15:18+01:00'
+touched: '2026-12-10T15:18+01:00'
 ---
 
 # Task-3 · Import run: copy a camera card into its event folder with full MD5 verification and open it in the culler
