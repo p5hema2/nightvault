@@ -75,6 +75,25 @@ export interface CardReadProgress {
   total: number;
 }
 
+/**
+ * An event folder that already sits under the import root, `YYYY-MM-DD - Event`, read by `readdir`
+ * alone. A second card of the same night is offered the folder the first one made.
+ */
+export interface ExistingEvent {
+  /** The folder's full path. */
+  path: string;
+  /** Its name, `YYYY-MM-DD - Event`. */
+  name: string;
+  date: string;
+  event: string;
+  /**
+   * Wall-clock seconds (`stampEpoch`) of the earliest and the latest capture-time name in its
+   * `DCIM/`, `Audio/` and `Video/`; null when none of them holds one.
+   */
+  first: number | null;
+  last: number | null;
+}
+
 export interface ImportPlanRequest {
   /** `<root>/YYYY-MM-DD - Event`, already validated. */
   eventFolder: string;

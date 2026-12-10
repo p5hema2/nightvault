@@ -3,6 +3,7 @@ import type {
   CardFile,
   CardReadProgress,
   CardReadResult,
+  ExistingEvent,
   ImportDestination,
   ImportCheckResult,
   ImportDeleteResult,
@@ -20,8 +21,11 @@ import {
   buildSessions,
   clampGapMinutes,
   destinationFolder,
+  eventFolderName,
   eventFolderPath,
   eventNameProblem,
+  proposeEvent,
+  suggestEventNames,
 } from '@photo-culler/image-utils/import';
 
 /**
@@ -132,6 +136,8 @@ export function ImportView({
   const [undatedTicked, setUndatedTicked] = useState(false);
   const [eventName, setEventName] = useState('');
   const [root, setRoot] = useState('');
+  /** The event folders under the root: what a second card of a night is offered. */
+  const [events, setEvents] = useState<ExistingEvent[]>([]);
   const [plan, setPlan] = useState<ImportPlanEntry[] | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
@@ -270,13 +276,53 @@ export function ImportView({
     return undatedTicked ? [...files, ...undated] : files;
   }, [sessions, ticked, undated, undatedTicked]);
 
-  /** The date of the earliest ticked session: sessions are in time order. */
-  const eventDate = sessions.find((s) => ticked.has(s.index))?.date ?? null;
+  // The root's event folders, again after a copy (planRevision): a new one may be there now.
+  useEffect(() => {
+    const trimmed = root.trim();
+    if (!open || trimmed === '') {
+      setEvents([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void window.api.listEvents(trimmed).then((list) => {
+        if (!cancelled) setEvents(list);
+      });
+    }, PLAN_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, root, planRevision]);
+
+  const tickedSessions = useMemo(
+    () => sessions.filter((s) => ticked.has(s.index)),
+    [sessions, ticked],
+  );
+  /** An event folder this night already has, from another card. */
+  const proposal = useMemo(
+    () => proposeEvent(tickedSessions, events, gapMinutes),
+    [tickedSessions, events, gapMinutes],
+  );
+  const suggestions = useMemo(() => suggestEventNames(eventName, events), [eventName, events]);
+
+  /**
+   * The date of the earliest ticked session — sessions are in time order — unless the proposed
+   * event is named: then its folder's own date, which a set begun after midnight does not share.
+   */
+  const eventDate =
+    proposal && eventName === proposal.event ? proposal.date : (tickedSessions[0]?.date ?? null);
   const nameProblem = eventName === '' ? null : eventNameProblem(eventName);
   const eventFolder =
     eventDate && eventName !== '' && !nameProblem && root.trim() !== ''
       ? eventFolderPath(root.trim(), eventDate, eventName)
       : null;
+  /** Case-insensitively, as NTFS, exFAT and APFS compare names. */
+  const isExistingEvent =
+    eventDate !== null &&
+    events.some(
+      (e) => e.name.toLowerCase() === eventFolderName(eventDate, eventName).toLowerCase(),
+    );
 
   useEffect(() => {
     setPlan(null);
@@ -641,6 +687,40 @@ export function ImportView({
                 </span>
               )}
             </label>
+            {proposal && eventName !== proposal.event && (
+              <p className="flex items-center gap-2" data-testid="import-event-proposal">
+                <span className="text-gray-400">Zur selben Zeit:</span>
+                <span className="font-mono">{proposal.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setEventName(proposal.event)}
+                  disabled={copying || deleting}
+                  className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+                  data-testid="import-event-accept"
+                >
+                  Übernehmen
+                </button>
+              </p>
+            )}
+            {suggestions.length > 0 && (
+              <p
+                className="flex flex-wrap items-center gap-1"
+                data-testid="import-event-suggestions"
+              >
+                <span className="text-gray-400">Bestehende Namen:</span>
+                {suggestions.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setEventName(name)}
+                    disabled={copying || deleting}
+                    className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+                  >
+                    {name}
+                  </button>
+                ))}
+              </p>
+            )}
             <label className="block">
               <span className="text-gray-400">Zielwurzel</span>
               <span className="flex gap-1 mt-0.5">
@@ -667,6 +747,11 @@ export function ImportView({
               </span>
             </label>
             <div data-testid="import-target">
+              {eventFolder && isExistingEvent && (
+                <p className="text-gray-400" data-testid="import-target-existing">
+                  bestehender Ordner: es kommt nur dazu, nichts dort wird überschrieben
+                </p>
+              )}
               {eventFolder ? (
                 <ul className="font-mono space-y-0.5">
                   {DESTINATIONS.map((d) => (

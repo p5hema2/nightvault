@@ -28,6 +28,11 @@ event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. *
 verified by a full MD5, and shows its report, from which the event folder opens in the culler. *Delete originals* in
 that report, two clicks within 6 s, is the only thing that changes the card: it removes the originals this run copied
 and verified, nothing else. The video-camera import is a later ticket. Its state lives in `ImportView`, never in `usePhotoStore`.
+A second card of the same night is offered the event folder the first one made: `listEvents` reads the root's
+`YYYY-MM-DD - Event` folders and their `DCIM`/`Audio`/`Video` by `readdir` alone, a folder's time span comes from its
+files' capture-time NAMES, and `proposeEvent` offers the folder that lies within the session gap of a ticked session.
+Choosing its name takes the folder's own date, which a set begun after midnight does not share; the name field offers
+the existing spellings (`Ueberschall` → `Überschall`).
 
 No server, no accounts, no network calls. All state lives beside the user's photos:
 `.photo-culler-results.json` (quality scores and nothing else) and a `.photo-culler-thumbs/`

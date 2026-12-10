@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import type {
   CardFile,
   CardReadResult,
+  ExistingEvent,
   ImportCheckResult,
   ImportDeleteResult,
   ImportPlanRequest,
@@ -51,6 +52,19 @@ const card: CardReadResult = {
 };
 
 let planImport: ReturnType<typeof vi.fn>;
+let events: ExistingEvent[];
+
+/** An event folder under the root whose files span `first` to `last`. */
+function existing(name: string, first: number | null, last: number | null): ExistingEvent {
+  return {
+    path: `D:\\Aufnahmen\\Zu Bearbeiten\\${name}`,
+    name,
+    date: name.slice(0, 10),
+    event: name.slice(13),
+    first,
+    last,
+  };
+}
 let checkImport: ReturnType<typeof vi.fn>;
 let executeImport: ReturnType<typeof vi.fn>;
 let deleteImported: ReturnType<typeof vi.fn>;
@@ -80,6 +94,7 @@ const deletedTwo: ImportDeleteResult = {
 };
 
 beforeEach(() => {
+  events = [];
   checkImport = vi.fn(async () => passed);
   executeImport = vi.fn(async () => ran(2, 0));
   deleteImported = vi.fn(async () => deletedTwo);
@@ -112,6 +127,7 @@ beforeEach(() => {
       onReadCardProgress: vi.fn(),
       removeReadCardProgressListener: vi.fn(),
       readCard: vi.fn(async () => card),
+      listEvents: vi.fn(async () => events),
       selectFolder: vi.fn(async () => '/card'),
       planImport,
       checkImport,
@@ -187,6 +203,51 @@ describe('ImportView', () => {
     );
     expect(view.getByTestId('import-plan').textContent).not.toContain('folgt');
     expect(view.getByTestId('import-target').textContent).toContain('2026-11-14 - Gig\\Audio');
+  });
+
+  it('proposes the event the same night already has, and takes its folder’s date', async () => {
+    // Another card's photos of that night, in a folder dated the day before the set began.
+    events = [
+      existing('2026-10-31 - Gig', 100 * H, 101 * H),
+      existing('2026-11-13 - Test', 398 * H, 399 * H + 1800),
+    ];
+    const view = await openAndRead();
+    expect(view.queryByTestId('import-event-proposal')).toBeNull();
+    fireEvent.click(view.getByTestId('import-session-2'));
+    await waitFor(() =>
+      expect(view.getByTestId('import-event-proposal').textContent).toContain('2026-11-13 - Test'),
+    );
+
+    fireEvent.click(view.getByTestId('import-event-accept'));
+    expect(view.getByTestId('import-event-name')).toHaveProperty('value', 'Test');
+    expect(view.queryByTestId('import-event-proposal')).toBeNull();
+    expect(view.getByTestId('import-target').textContent).toContain('2026-11-13 - Test\\Audio');
+    expect(view.getByTestId('import-target-existing')).toBeTruthy();
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    expect(planImport.mock.calls[0]![0].eventFolder).toBe(
+      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-11-13 - Test',
+    );
+
+    // Another name is a folder of its own, dated by the session.
+    fireEvent.change(view.getByTestId('import-event-name'), { target: { value: 'Neu' } });
+    expect(view.getByTestId('import-target').textContent).toContain('2026-11-14 - Neu\\Audio');
+    expect(view.queryByTestId('import-target-existing')).toBeNull();
+    expect(view.getByTestId('import-event-proposal')).toBeTruthy();
+  });
+
+  it('offers the existing spelling of an event name', async () => {
+    events = [existing('2026-10-31 - Überschall', null, null)];
+    const view = await openAndRead();
+    fireEvent.click(view.getByTestId('import-session-1'));
+    await waitFor(() => expect(window.api.listEvents).toHaveBeenCalled());
+    fireEvent.change(view.getByTestId('import-event-name'), { target: { value: 'Ueberschall' } });
+    await waitFor(() =>
+      expect(view.getByTestId('import-event-suggestions').textContent).toContain('Überschall'),
+    );
+    fireEvent.click(view.getByRole('button', { name: 'Überschall' }));
+    expect(view.getByTestId('import-event-name')).toHaveProperty('value', 'Überschall');
+    expect(view.queryByTestId('import-event-suggestions')).toBeNull();
+    expect(view.getByTestId('import-target-existing')).toBeTruthy();
   });
 
   it('copies only after a passing check, then reports and opens the culler on request', async () => {

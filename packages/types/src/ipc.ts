@@ -12,6 +12,7 @@ import type {
   CardReadProgress,
   CardReadResult,
   ImportDrive,
+  ExistingEvent,
   ImportPlanRequest,
   ImportPlanResult,
   ImportCheckResult,
@@ -60,6 +61,8 @@ export const IPC_CHANNELS = {
   READ_CARD: 'import:read-card',
   /** Main -> renderer push while a card is read. See CardReadProgress. */
   READ_CARD_PROGRESS: 'import:read-card-progress',
+  /** The event folders under the import root, with their capture-time spans. Reads only. */
+  LIST_EVENTS: 'import:list-events',
   /** The plan of an import into one event folder. Writes nothing. */
   PLAN_IMPORT: 'import:plan',
   /** The preflight of a copy: space, write probe, nesting, MAX_PATH, counter names. Writes nothing. */
@@ -485,6 +488,11 @@ export interface ElectronAPI {
   /** Subscribe to card-read progress. One subscriber: the import view. */
   onReadCardProgress: (listener: (progress: CardReadProgress) => void) => void;
   removeReadCardProgressListener: () => void;
+  /**
+   * The `YYYY-MM-DD - Event` folders directly under `root`, each with the span of the capture-time
+   * names in its `DCIM/`, `Audio/` and `Video/`. `readdir` only; an unreadable root gives none.
+   */
+  listEvents: (root: string) => Promise<ExistingEvent[]>;
   /** What importing files into an event folder would do. Reads only; nothing is written. */
   planImport: (request: ImportPlanRequest) => Promise<ImportPlanResult>;
   /** The preflight of a copy. Writes nothing but a probe file it removes again. */

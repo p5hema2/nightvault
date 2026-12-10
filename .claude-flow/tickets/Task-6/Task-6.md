@@ -14,7 +14,7 @@ depends: [Task-5]
 touches: []
 created: '2026-12-10T14:10+01:00'
 statusdate: '2026-12-10T16:47+01:00'
-touched: '2026-12-10T16:47+01:00'
+touched: '2026-12-10T16:52+01:00'
 ---
 
 # Task-6 · One event from several cards: sessions of different devices that overlap in time go into the same event folder
@@ -63,8 +63,40 @@ photos and `Audio/` with the takes.
 
 ## Work log
 
+### 2026-12-10 — analysed, slice planned
+
+- Prerequisites: Task-5 (in `depends`) is at `uat` on `origin/main`, Task-2 and Task-3 are delivered there.
+- No area agent: `agents.mjs` lists none for `code`, so the session builds the slice itself.
+- No architecture question: the event folder layout and the names stay as they are; the import only offers a folder
+  that is already there. One new IPC channel (`LIST_EVENTS`), read-only.
+- Decided by the architecture goal: the overlap is the session gap rule applied across the two cards (a session and an
+  event folder are one event when the distance between their spans is at most the gap, overlap included); the nearest
+  wins. A folder's span comes from its files' capture-time names in `DCIM/`, `Audio/`, `Video/`, read by `readdir`
+  alone (Developer Notice); a folder without such names is never proposed. The proposal is a button, not a silent
+  fill-in ("Martin can accept or type a new one"). Choosing the proposed name takes the folder's own date, so a set
+  begun after midnight still lands in the folder of the evening. The name match uses two keys per name (umlauts
+  spelled out and stripped, accents and case ignored), so `Ueberschall` and `Uberschall` both find `Überschall`.
+
+### 2026-12-10 — built and green
+
+- `packages/image-utils/src/import.ts`: `parseEventFolderName`, `captureSpan`, `proposeEvent`, `suggestEventNames`
+  (12 new unit tests). `apps/desktop/src/main/import.ts`: `listEvents(root)`, behind `LIST_EVENTS`.
+- `ImportView`: the root's events are listed (debounced, again after a copy); a ticked session that lies within the
+  gap of one shows *Zur selben Zeit: 2026-11-14 - Test* with *Übernehmen*; the name field shows *Bestehende Namen*;
+  the target says when the folder already exists (`bestehender Ordner: es kommt nur dazu…`).
+- Acceptance on the Task-1 mocks (`main/__tests__/import-events.test.ts`, real ExifTool, real copy): the Lumix
+  session 8 (250 photos) imported as `2026-11-14 - Test`; the X8 set 2026-11-14 20:45 → 2026-11-15 02:45 (the starts
+  of its first and last take) proposes `2026-11-14 - Test`, the set of 2026-11-28 proposes nothing; its 21 files land
+  in `Audio/`, `DCIM/` keeps its 250 files at their sizes, and the root holds one folder.
+- `pnpm format:check`, `lint`, `typecheck`, `test` (image-utils 550, desktop 471, mock-card 15) and `build` green;
+  renderer CSS 40.6 kB, no WASI line.
+- Documents: `CLAUDE.md` (the Import paragraph), `docs/nightvault-plan.md` (P3, the name suggestions ✅).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 34af7066-e9fb-421d-8829-5929c9d76040 | main | Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 38 | 76 | 0 | 167,229 | 5,824,023 | 29,863 | 0 | 0 | 0:04:18.060 | 0:05:14.327 | 2026-12-10 15:47:28 | 2026-12-10 15:52:39 |
+| **Total** |  |  |  |  |  |  |  | 38 | 76 | 0 | 167,229 | 5,824,023 | 29,863 | 0 | 0 | 0:04:18.060 | 0:05:14.327 | 2026-12-10 15:47:28 | 2026-12-10 15:52:39 |
