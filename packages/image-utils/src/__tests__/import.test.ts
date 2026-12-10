@@ -12,6 +12,7 @@ import {
   parseEventFolderName,
   planImport,
   proposeEvent,
+  sameEventName,
   suggestEventNames,
   type CardFile,
   type CardRecord,
@@ -373,11 +374,25 @@ describe('suggestEventNames', () => {
     expect(suggestEventNames('anna', events)).toEqual(['Hochzeit Anna']);
   });
 
+  it('finds a spelled-out umlaut from a stripped one, and the other way round', () => {
+    const spelled = [existing('2026-10-31 - Ueberschall')];
+    expect(suggestEventNames('Uberschall', spelled)).toEqual(['Ueberschall']);
+    expect(suggestEventNames('Überschall', spelled)).toEqual(['Ueberschall']);
+  });
+
   it('offers nothing for an empty field or the very name typed', () => {
     expect(suggestEventNames('', events)).toEqual([]);
     expect(suggestEventNames('  ', events)).toEqual([]);
     expect(suggestEventNames('Überschall', events)).toEqual([]);
     expect(suggestEventNames('Gig', events)).toEqual([]);
+  });
+});
+
+describe('sameEventName', () => {
+  it('compares as the file systems do: case and composition aside, umlauts kept', () => {
+    expect(sameEventName('test', 'Test')).toBe(true);
+    expect(sameEventName('Überschall', 'U\u0308berschall')).toBe(true);
+    expect(sameEventName('Überschall', 'Ueberschall')).toBe(false);
   });
 });
 

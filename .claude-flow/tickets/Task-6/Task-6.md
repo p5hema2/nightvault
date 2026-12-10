@@ -14,7 +14,7 @@ depends: [Task-5]
 touches: []
 created: '2026-12-10T14:10+01:00'
 statusdate: '2026-12-10T16:47+01:00'
-touched: '2026-12-10T16:52+01:00'
+touched: '2026-12-10T16:57+01:00'
 ---
 
 # Task-6 · One event from several cards: sessions of different devices that overlap in time go into the same event folder
@@ -92,11 +92,30 @@ photos and `Audio/` with the takes.
   renderer CSS 40.6 kB, no WASI line.
 - Documents: `CLAUDE.md` (the Import paragraph), `docs/nightvault-plan.md` (P3, the name suggestions ✅).
 
+### 2026-12-10 — review round 1: `security` clean, `reviewer` three plausible findings fixed
+
+- `security`: no finding (read-only channel, discloses less than `READ_CARD`; names validated before a path is built,
+  main re-validates in the preflight). No external reviewer is configured (`external-review.mjs --list` exit 3).
+- `reviewer` 1, a changed root judged against the old root's event list until the new one arrived: the list is now
+  kept with the root it was read for and counts for nothing under another (test: typing a new root).
+- `reviewer` 2, the folder's date was derived from the name equalling the proposal of the moment, byte for byte:
+  a typed name now JOINS any event of that name (case and NFC aside) within the gap of a ticked session, that folder
+  under its own date and spelling, so ticking a session nearer another folder no longer moves it, and `test` or a
+  decomposed `Überschall` (exFAT on macOS) finds its folder (test: `test` joins `2026-11-13 - Test`, then session 1
+  on the Gig folder is ticked and the target stays).
+- `reviewer` 3, `Uberschall` did not find an on-disk `Ueberschall`: one folded key per name now (umlauts spelled out,
+  accents stripped, `ae`/`oe`/`ue` folded), so all three spellings of the intro find each other.
+- `reviewer` 4, a note: criterion 4 says the X8 set ends 03:22; the session ends at the START of its last take,
+  02:45 (sessions are cut by start times, Task-5). The proposal is the same either way; the UAT names 02:45.
+- Full checks green again: image-utils 552, desktop 473, build (CSS 40.6 kB, no WASI).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 34af7066-e9fb-421d-8829-5929c9d76040 | main | Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 38 | 76 | 0 | 167,229 | 5,824,023 | 29,863 | 0 | 0 | 0:04:18.060 | 0:05:14.327 | 2026-12-10 15:47:28 | 2026-12-10 15:52:39 |
-| **Total** |  |  |  |  |  |  |  | 38 | 76 | 0 | 167,229 | 5,824,023 | 29,863 | 0 | 0 | 0:04:18.060 | 0:05:14.327 | 2026-12-10 15:47:28 | 2026-12-10 15:52:39 |
+| 34af7066-e9fb-421d-8829-5929c9d76040 | main | Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 48 | 100 | 0 | 190,340 | 7,902,600 | 41,551 | 0 | 0 | 0:05:58.340 | 0:07:32.605 | 2026-12-10 15:47:28 | 2026-12-10 15:57:41 |
+| ada6e6f500cc2528d | reviewer | Review Task-6 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 7 | 14 | 85,974 | 0 | 402,251 | 17,352 | 0 | 0 | 0:02:49.532 | 0:02:51.188 | 2026-12-10 15:53:10 | 2026-12-10 15:55:42 |
+| a2b0be572ab24fa6d | security | Security review Task-6 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 7 | 14 | 69,566 | 0 | 367,082 | 6,016 | 0 | 0 | 0:00:59.612 | 0:01:01.302 | 2026-12-10 15:53:17 | 2026-12-10 15:54:08 |
+| **Total** |  |  |  |  |  |  |  | 62 | 128 | 155,540 | 190,340 | 8,671,933 | 64,919 | 0 | 0 | 0:09:47.484 | 0:11:25.095 | 2026-12-10 15:47:28 | 2026-12-10 15:57:41 |

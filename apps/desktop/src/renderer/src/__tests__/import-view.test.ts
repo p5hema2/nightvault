@@ -235,6 +235,37 @@ describe('ImportView', () => {
     expect(view.getByTestId('import-event-proposal')).toBeTruthy();
   });
 
+  it('keeps a joined event when a nearer folder is proposed, and joins it whatever the case', async () => {
+    events = [
+      existing('2026-10-31 - Gig', 100 * H, 101 * H),
+      existing('2026-11-13 - Test', 398 * H, 399 * H + 1800),
+    ];
+    const view = await openAndRead();
+    fireEvent.click(view.getByTestId('import-session-2'));
+    await waitFor(() => view.getByTestId('import-event-proposal'));
+    // Typed in another case: still that folder, under its own spelling and date.
+    fireEvent.change(view.getByTestId('import-event-name'), { target: { value: 'test' } });
+    expect(view.getByTestId('import-target').textContent).toContain('2026-11-13 - Test\\Audio');
+
+    // Session 1 lies on the Gig folder itself: proposed now, but the typed name still joins Test.
+    fireEvent.click(view.getByTestId('import-session-1'));
+    expect(view.getByTestId('import-target').textContent).toContain('2026-11-13 - Test\\DCIM');
+    expect(view.queryByTestId('import-event-proposal')).toBeNull();
+  });
+
+  it('forgets the events of a root once another is typed', async () => {
+    events = [existing('2026-11-13 - Test', 398 * H, 399 * H + 1800)];
+    const view = await openAndRead();
+    fireEvent.click(view.getByTestId('import-session-2'));
+    fireEvent.change(view.getByTestId('import-event-name'), { target: { value: 'Test' } });
+    await waitFor(() => view.getByTestId('import-target-existing'));
+
+    events = [];
+    fireEvent.change(view.getByTestId('import-root'), { target: { value: 'E:\\Neu' } });
+    expect(view.getByTestId('import-target').textContent).toContain('E:\\Neu\\2026-11-14 - Test');
+    expect(view.queryByTestId('import-target-existing')).toBeNull();
+  });
+
   it('offers the existing spelling of an event name', async () => {
     events = [existing('2026-10-31 - Überschall', null, null)];
     const view = await openAndRead();

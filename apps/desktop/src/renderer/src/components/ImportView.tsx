@@ -21,10 +21,10 @@ import {
   buildSessions,
   clampGapMinutes,
   destinationFolder,
-  eventFolderName,
   eventFolderPath,
   eventNameProblem,
   proposeEvent,
+  sameEventName,
   suggestEventNames,
 } from '@photo-culler/image-utils/import';
 
@@ -69,6 +69,8 @@ const STATUS_CLASS: Record<ImportStatus, string> = {
   blocked: 'text-red-400',
   'no-date': 'text-red-400',
 };
+
+const NO_EVENTS: { root: string; events: ExistingEvent[] } = { root: '', events: [] };
 
 /** Wait this long after the last change before planning: the plan reads the target folder. */
 const PLAN_DEBOUNCE_MS = 300;
@@ -136,8 +138,11 @@ export function ImportView({
   const [undatedTicked, setUndatedTicked] = useState(false);
   const [eventName, setEventName] = useState('');
   const [root, setRoot] = useState('');
-  /** The event folders under the root: what a second card of a night is offered. */
-  const [events, setEvents] = useState<ExistingEvent[]>([]);
+  /**
+   * The event folders under a root — what a second card of a night is offered — with the root they
+   * were read for: a list of the root before counts for nothing under the next.
+   */
+  const [listed, setListed] = useState<{ root: string; events: ExistingEvent[] }>(NO_EVENTS);
   const [plan, setPlan] = useState<ImportPlanEntry[] | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
@@ -279,14 +284,11 @@ export function ImportView({
   // The root's event folders, again after a copy (planRevision): a new one may be there now.
   useEffect(() => {
     const trimmed = root.trim();
-    if (!open || trimmed === '') {
-      setEvents([]);
-      return;
-    }
+    if (!open || trimmed === '') return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      void window.api.listEvents(trimmed).then((list) => {
-        if (!cancelled) setEvents(list);
+      void window.api.listEvents(trimmed).then((events) => {
+        if (!cancelled) setListed({ root: trimmed, events });
       });
     }, PLAN_DEBOUNCE_MS);
     return () => {
@@ -295,6 +297,8 @@ export function ImportView({
     };
   }, [open, root, planRevision]);
 
+  const events =
+    listed.root !== '' && listed.root === root.trim() ? listed.events : NO_EVENTS.events;
   const tickedSessions = useMemo(
     () => sessions.filter((s) => ticked.has(s.index)),
     [sessions, ticked],
@@ -307,22 +311,37 @@ export function ImportView({
   const suggestions = useMemo(() => suggestEventNames(eventName, events), [eventName, events]);
 
   /**
-   * The date of the earliest ticked session — sessions are in time order — unless the proposed
-   * event is named: then its folder's own date, which a set begun after midnight does not share.
+   * The existing event the typed name joins: one of that name within the gap of a ticked session.
+   * Asked of every event of the name, not only of the one proposed, so ticking another session
+   * that lies nearer a different folder does not move an accepted one.
    */
-  const eventDate =
-    proposal && eventName === proposal.event ? proposal.date : (tickedSessions[0]?.date ?? null);
+  const joined = useMemo(
+    () =>
+      eventName === ''
+        ? null
+        : proposeEvent(
+            tickedSessions,
+            events.filter((e) => sameEventName(e.event, eventName)),
+            gapMinutes,
+          ),
+    [tickedSessions, events, eventName, gapMinutes],
+  );
+
+  /**
+   * The date of the earliest ticked session — sessions are in time order — unless the name joins
+   * an existing event: then that folder, by its own date, which a set begun after midnight does
+   * not share, and its own spelling.
+   */
+  const eventDate = joined?.date ?? tickedSessions[0]?.date ?? null;
+  const folderEvent = joined?.event ?? eventName;
   const nameProblem = eventName === '' ? null : eventNameProblem(eventName);
   const eventFolder =
     eventDate && eventName !== '' && !nameProblem && root.trim() !== ''
-      ? eventFolderPath(root.trim(), eventDate, eventName)
+      ? eventFolderPath(root.trim(), eventDate, folderEvent)
       : null;
-  /** Case-insensitively, as NTFS, exFAT and APFS compare names. */
   const isExistingEvent =
     eventDate !== null &&
-    events.some(
-      (e) => e.name.toLowerCase() === eventFolderName(eventDate, eventName).toLowerCase(),
-    );
+    events.some((e) => e.date === eventDate && sameEventName(e.event, folderEvent));
 
   useEffect(() => {
     setPlan(null);
@@ -687,7 +706,7 @@ export function ImportView({
                 </span>
               )}
             </label>
-            {proposal && eventName !== proposal.event && (
+            {proposal && !joined && (
               <p className="flex items-center gap-2" data-testid="import-event-proposal">
                 <span className="text-gray-400">Zur selben Zeit:</span>
                 <span className="font-mono">{proposal.name}</span>

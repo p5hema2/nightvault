@@ -395,14 +395,29 @@ export function proposeEvent(
 const SPELLED_OUT: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' };
 
 /**
- * The forms a name is matched in: lower case without accents, once with the German umlauts
- * spelled out and once with them stripped. `Überschall` gives `ueberschall` and `uberschall`, so
- * both `Ueberschall` and `Uberschall` find it — the spellings an event already has on disk.
+ * The form a name is matched in: lower case, the German umlauts spelled out, accents stripped,
+ * then `ae`, `oe`, `ue` folded to their vowel. `Überschall`, `Ueberschall` and `Uberschall` all
+ * give `uberschall` — the spellings one event already has on disk. A word that merely holds such
+ * a pair (`Queen`) folds too; it only widens a list of hints.
  */
-function nameKeys(name: string): string[] {
-  const lower = name.normalize('NFC').trim().toLowerCase();
-  const strip = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '');
-  return [...new Set([strip(lower.replace(/[äöüß]/g, (c) => SPELLED_OUT[c]!)), strip(lower)])];
+function nameKey(name: string): string {
+  return name
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/[äöüß]/g, (c) => SPELLED_OUT[c]!)
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/([aou])e/g, '$1');
+}
+
+/**
+ * Whether two event names name one folder: equal once composed (NFC) and lower-cased, as NTFS,
+ * exFAT and APFS compare names. exFAT on macOS hands out decomposed names, so a typed `Überschall`
+ * and the one on disk can differ in their bytes and still be one folder.
+ */
+export function sameEventName(a: string, b: string): boolean {
+  return a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
 }
 
 /** At most this many names are offered: the field is a hint, not a browser. */
@@ -413,12 +428,12 @@ const MAX_SUGGESTIONS = 8;
  * or spelled-out umlauts; the very name typed is not offered again.
  */
 export function suggestEventNames(typed: string, events: readonly ExistingEvent[]): string[] {
-  const typedKeys = nameKeys(typed);
-  if (typedKeys[0] === '') return [];
+  const key = nameKey(typed);
+  if (key === '') return [];
   const names = new Set(events.map((e) => e.event));
   names.delete(typed);
   return [...names]
-    .filter((name) => nameKeys(name).some((key) => typedKeys.some((t) => key.includes(t))))
+    .filter((name) => nameKey(name).includes(key))
     .sort((a, b) => a.localeCompare(b, 'de'))
     .slice(0, MAX_SUGGESTIONS);
 }
