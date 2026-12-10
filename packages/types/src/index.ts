@@ -52,3 +52,15 @@ export type {
   FolderStats,
   FolderOpResult,
 } from './rename';
+export type {
+  ImportDestination,
+  ImportDrive,
+  CardFile,
+  CardSkip,
+  CardReadResult,
+  CardReadProgress,
+  ImportPlanRequest,
+  ImportStatus,
+  ImportPlanEntry,
+  ImportPlanResult,
+} from './import';

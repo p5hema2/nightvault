@@ -19,6 +19,7 @@ import { ShortcutsTutorial } from './components/ShortcutsTutorial';
 import { ContextMenu, revealTarget, sharedRating } from './components/ContextMenu';
 import type { ContextMenuAction } from './components/ContextMenu';
 import { RenamePanel } from './components/RenamePanel';
+import { ImportView } from './components/ImportView';
 import type { PendingPlan } from './components/RenamePanel';
 import {
   FolderPicker,
@@ -143,6 +144,8 @@ function App(): React.JSX.Element {
   const [showExecutePanel, setShowExecutePanel] = useState(false);
   const [infoPanelOpen, setInfoPanelOpen] = useState(true);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  /** The import view, over the whole window; its state lives in it, not in the store. */
+  const [showImport, setShowImport] = useState(false);
   /** Paths awaiting the delete confirmation, or null when nothing is pending. */
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
   /** Where the context menu is open, in viewport coordinates, or null. */
@@ -494,6 +497,7 @@ function App(): React.JSX.Element {
    * a Delete aimed at its own item must not also reach the grid.
    */
   const modalOpen =
+    showImport ||
     showExecutePanel ||
     showShortcuts ||
     pendingDelete !== null ||
@@ -584,6 +588,9 @@ function App(): React.JSX.Element {
     setShowExecutePanel(true);
   }, []);
 
+  // Stable, because the view's Escape listener is bound to it.
+  const handleCloseImport = useCallback(() => setShowImport(false), []);
+
   const handleCloseExecute = useCallback(() => {
     setShowExecutePanel(false);
   }, []);
@@ -658,6 +665,9 @@ function App(): React.JSX.Element {
           break;
         case 'show-shortcuts':
           setShowShortcuts((prev) => !prev);
+          break;
+        case 'import':
+          setShowImport(true);
           break;
         case 'toggle-focus-peaking':
           overlayActionsRef.current.toggleFocusPeaking();
@@ -868,6 +878,7 @@ function App(): React.JSX.Element {
           onSetViewLayout={setViewLayout}
           onExecute={handleOpenExecute}
           onShowShortcuts={() => setShowShortcuts(true)}
+          onImport={() => setShowImport(true)}
         />
 
         {/* Error banner */}
@@ -995,6 +1006,8 @@ function App(): React.JSX.Element {
       />
 
       <ShortcutsTutorial isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
+
+      <ImportView open={showImport} onClose={handleCloseImport} />
     </DropZone>
   );
 }

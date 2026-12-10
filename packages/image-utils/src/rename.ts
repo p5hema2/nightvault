@@ -166,11 +166,33 @@ export async function planRenames(
   sources: readonly RenameSource[],
   options: PlanRenamesOptions,
 ): Promise<RenamePlan> {
-  return planWith(sources, options, {
-    folderFor: (source) =>
-      options.consolidateDcim ? consolidationTarget(source.folder) : source.folder,
-    nameFor: timestampNamer,
-  });
+  return planCaptureNames(
+    sources,
+    (source) => (options.consolidateDcim ? consolidationTarget(source.folder) : source.folder),
+    options,
+  );
+}
+
+/**
+ * Capture-time names in whatever folder `folderFor` gives each file.
+ *
+ * The import's plan: the same ladder, namespace, suffix and companion pass as `planRenames`, with
+ * the target an event folder instead of the file's own. One allocator, so a file comes out of an
+ * import named exactly as an in-place rename would have named it.
+ */
+export async function planCaptureNames(
+  sources: readonly RenameSource[],
+  folderFor: (source: RenameSource) => string,
+  options: Omit<PlanRenamesOptions, 'consolidateDcim'>,
+): Promise<RenamePlan> {
+  return planWith(
+    sources,
+    { ...options, consolidateDcim: false },
+    {
+      folderFor,
+      nameFor: timestampNamer,
+    },
+  );
 }
 
 /**
@@ -351,9 +373,10 @@ async function planWith(
       const { source, ext } = member;
 
       if (duplicateOf && !suffix) {
-        entries.push(
-          leaveAlone(source, 'duplicate', `inhaltsgleich mit ${duplicateOf} — bleibt liegen`),
-        );
+        entries.push({
+          ...leaveAlone(source, 'duplicate', `inhaltsgleich mit ${duplicateOf} — bleibt liegen`),
+          duplicateOf,
+        });
         continue;
       }
 

@@ -17,7 +17,8 @@
     "./naming": "./src/naming.ts",
     "./rename": "./src/rename.ts",
     "./media": "./src/media.ts",
-    "./tree": "./src/tree.ts"
+    "./tree": "./src/tree.ts",
+    "./import": "./src/import.ts"
   },
   "scripts": {
     "format": "prettier --write \"src/**/*.{ts,tsx}\"",

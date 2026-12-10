@@ -21,6 +21,11 @@ scored or rotated. Renaming is the second thing that changes a user's files: rig
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
+**Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions and the
+event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. It writes nothing yet: copying,
+deleting the originals and the audio and video-camera imports are later tickets. Its state lives in
+`ImportView`, never in `usePhotoStore`.
+
 No server, no accounts, no network calls. All state lives beside the user's photos:
 `.photo-culler-results.json` (quality scores and nothing else) and a `.photo-culler-thumbs/`
 cache dir — **one of each per directory**, beside the photos they describe. Treat both as user data;
@@ -302,6 +307,21 @@ batch — one every 400 ms. Its CONTENTS barely move: `sortImages` orders by fil
 does not change, and `groupByTimestamp` only re-cuts group boundaries inside an already-sorted list.
 `syncVisibleOrder` is fine with the churn; the menu was not, and was being shut two or three times a
 second for the whole scan. `visibleOrderKey` is the value-identity that fixed it.
+
+**The import judges every FILE, never the card.** Cards are swapped between devices, so nothing in
+`packages/image-utils/src/import.ts` asks what a card is: a photo goes to `DCIM`, a video to `DCIM` only when its
+`Make`/`Model` equals a photo's on the same card (the Lumix's own clips), every other video to `Video`, audio to
+`Audio`. The MIME type ExifTool reads from the content outranks the extension. The plan is the rename planner's
+own allocation (`planCaptureNames`), so an imported file is named exactly as an in-place rename names it, and its
+statuses map from the rename actions: `duplicate` is *already there*, a `~hash` in the target name is *hash suffix*.
+Reading and planning are two channels (`READ_CARD`, `PLAN_IMPORT`) because the plan reruns on every tick and every
+keystroke of the event name, and the read costs ExifTool's 28 ms per video. The walk enters `PRIVATE` only for
+`PRIVATE/AVCHD`, where AVCHD cameras keep their clips; the rest of it is a camera's database.
+
+**A main-process test cannot import `packages/mock-card`.** Its `.ts`-suffixed relative imports and its place
+outside `apps/desktop` break the composite `tsc -b` project (TS6307, TS5097, TS6059) though vitest runs them
+happily. `main/__tests__/import.test.ts` therefore writes its mocks through the CLI in a child process, exactly as
+`pnpm mock-card` does for an acceptance; the full Lumix mock is ~660 MB and two seconds to write on Linux.
 
 **Moving is renaming, and shares the executor deliberately.** `planMoves` and `planRenames` differ in
 exactly one thing — where the base name comes from, the clock or the file's own stem — so they share
@@ -795,7 +815,7 @@ recovers lazily and can still name a photo a filter has hidden. When it names no
 out rather than shown doing nothing.
 
 **The renderer must never import the `image-utils` barrel.** It aliases
-`@photo-culler/image-utils/sorting`, `/grouping`, `/focus`, `/folders`, `/rating` and `/media` deep,
+`@photo-culler/image-utils/sorting`, `/grouping`, `/focus`, `/folders`, `/rating`, `/media`, `/tree` and `/import` deep,
 on purpose, and has **no** whole-package fallback alias: the barrel re-exports `scanner.ts`, which
 imports `node:fs/promises` and would break the browser bundle. The absence of the fallback is the
 guard — an accidental barrel or deep import fails to resolve instead of quietly bundling `node:fs`.

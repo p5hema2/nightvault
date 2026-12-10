@@ -316,3 +316,22 @@ export async function readCaptureLadder(filePath: string): Promise<Record<string
     return {};
   }
 }
+
+/**
+ * A still's capture-time ladder plus its `Make` and `Model`, from one exifr parse: what the
+ * import needs to name a photo and to tell its camera's videos from a video camera's. Never
+ * throws; {} is a normal outcome.
+ */
+export async function readImportTags(filePath: string): Promise<Record<string, string>> {
+  try {
+    const parsed = (await exifr.parse(filePath, PARSE_OPTIONS)) as Record<string, unknown> | null;
+    const tags = captureLadderFromTags(parsed);
+    for (const key of ['Make', 'Model']) {
+      const value = trimmed(parsed?.[key]);
+      if (value) tags[key] = value;
+    }
+    return tags;
+  } catch {
+    return {};
+  }
+}

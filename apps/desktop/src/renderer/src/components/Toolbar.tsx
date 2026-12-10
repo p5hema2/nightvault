@@ -40,6 +40,8 @@ interface ToolbarProps {
   onSetViewLayout: (layout: 'default' | 'loupe' | 'filmstrip') => void;
   onExecute: () => void;
   onShowShortcuts: () => void;
+  /** Open the import view. */
+  onImport: () => void;
 }
 
 const GROUPING_STEPS = [500, 1000, 2000, 3000, 5000, 10000, 15000, 30000, 60000];
@@ -141,6 +143,7 @@ export function Toolbar({
   onSetViewLayout,
   onExecute,
   onShowShortcuts,
+  onImport,
 }: ToolbarProps): React.JSX.Element {
   const [localSearch, setLocalSearch] = useState(searchQuery);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -227,6 +230,15 @@ export function Toolbar({
         title="Open a folder to browse images (Cmd+O)"
       >
         Open
+      </button>
+
+      <button
+        onClick={onImport}
+        className="px-2.5 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs font-medium transition-colors"
+        data-testid="import-btn"
+        title="Read a card, see its sessions and where each file would go (Ctrl/Cmd+Shift+O)"
+      >
+        Import
       </button>
 
       {folderPath && (

@@ -113,6 +113,9 @@ function buildMenu(): void {
           accelerator: 'CmdOrCtrl+O',
           click: openFolderViaDialog,
         },
+        // The import view: read a card, see its sessions and the plan. Writes nothing yet.
+        // Shift+O, the card beside Open Folder: CmdOrCtrl+I is the info panel's.
+        commandItem('Import…', 'import', 'CmdOrCtrl+Shift+O'),
         // F5 rather than CmdOrCtrl+Shift+R, which the forceReload role owns
         commandItem('Rescan Folder', 'rescan', 'F5'),
         { type: 'separator' },

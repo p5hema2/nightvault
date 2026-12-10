@@ -92,7 +92,7 @@ const HASH_BYTES = 65536;
  * quietly stop working for those files, which is a far worse failure than
  * refusing the name.
  */
-const WINDOWS_MAX_TARGET_PATH = 259 - 32;
+export const WINDOWS_MAX_TARGET_PATH = 259 - 32;
 
 /**
  * Identity digest: file size plus the first 64 kB.
@@ -118,7 +118,12 @@ const WINDOWS_MAX_TARGET_PATH = 259 - 32;
  */
 const contentKeyCache = new Map<string, string>();
 
-async function contentKey(filePath: string): Promise<string> {
+/** Start a plan with no remembered keys; see contentKeyCache for why per plan. */
+export function clearContentKeys(): void {
+  contentKeyCache.clear();
+}
+
+export async function contentKey(filePath: string): Promise<string> {
   const cached = contentKeyCache.get(filePath);
   if (cached !== undefined) return cached;
   const computed = await computeContentKey(filePath);
@@ -199,7 +204,7 @@ async function collectSources(request: RenameRequest): Promise<string[]> {
  * a target name just as effectively as a photo, and the planner's companion
  * pass reads this same listing to find the RAW and the XMP.
  */
-async function listDirectories(
+export async function listDirectories(
   folders: Iterable<string>,
 ): Promise<Map<string, Map<string, string>>> {
   const listings = new Map<string, Map<string, string>>();
@@ -289,7 +294,7 @@ async function readCaptureTags(
 
 export async function planRename(request: RenameRequest): Promise<RenamePlanResult> {
   try {
-    contentKeyCache.clear();
+    clearContentKeys();
     const paths = await collectSources(request);
     if (paths.length === 0) {
       return { plan: { entries: [], counts: emptyCounts(), touchedFolders: [] } };
@@ -643,7 +648,7 @@ export async function planMove(
   targetFolder: string,
 ): Promise<RenamePlanResult> {
   try {
-    contentKeyCache.clear();
+    clearContentKeys();
     const media = paths.filter((p) => isMediaFile(p));
     if (media.length === 0) {
       return { plan: { entries: [], counts: emptyCounts(), touchedFolders: [] } };

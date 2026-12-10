@@ -66,6 +66,12 @@ export default defineConfig({
         // tree.ts imports only natural-orderby and two type-only modules, so
         // the browser bundle carries nothing it should not.
         '@photo-culler/image-utils/tree': resolve(__dirname, '../../packages/image-utils/src/tree'),
+        // import.ts reaches only rename.ts, naming.ts and media.ts, all pure: the import view
+        // cuts sessions and builds event paths itself, without a round trip per keystroke.
+        '@photo-culler/image-utils/import': resolve(
+          __dirname,
+          '../../packages/image-utils/src/import',
+        ),
       },
     },
     plugins: [tailwindcss(), react()],

@@ -50,6 +50,8 @@ export interface RenamePlanEntry {
   tag: string | null;
   /** Present whenever `action` is not 'rename' or 'unchanged'. */
   reason?: string;
+  /** For a 'duplicate': the file with the same content that already holds the name. */
+  duplicateOf?: string;
   /**
    * Set on an entry the user never selected, which is moving only because the
    * photo it belongs to is. Holds that photo's source path.
