@@ -1,4 +1,17 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": []
+  "claims": [
+    {
+      "id": "Task-6",
+      "lane": "DESKTOP-BFCGO7I/lane-1",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-10T15:47:10.000Z",
+      "branch": "feat/task-6-one-event-from-several-cards-sessions-of",
+      "size": "M",
+      "status": "wip",
+      "pr": "-",
+      "title": "One event from several cards: sessions of different devices that overlap in time go into the same event folder"
+    }
+  ]
 }
