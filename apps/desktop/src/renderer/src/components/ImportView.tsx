@@ -308,12 +308,22 @@ export function ImportView({
     let result: ImportRunResult;
     try {
       result = await window.api.executeImport({ source: card.root, eventFolder, entries: plan });
+    } catch (err) {
+      // Main reports every file itself; this is the call failing, with part of the copy maybe done.
+      result = {
+        results: [],
+        copied: 0,
+        alreadyThere: 0,
+        failed: 0,
+        stopped: false,
+        error: `Kopieren abgebrochen: ${err instanceof Error ? err.message : String(err)}`,
+      };
     } finally {
       copyingRef.current = false;
       setCopying(false);
+      // Planned again either way: what was "new" may be in the target now.
+      setPlanRevision((r) => r + 1);
     }
-    // Planned again either way: what was "new" is in the target now.
-    setPlanRevision((r) => r + 1);
     if (opensOnItsOwn(result)) {
       onOpenFolder(eventFolder);
       return;

@@ -14,7 +14,7 @@ depends: [Task-2]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:18+01:00'
-touched: '2026-12-10T15:32+01:00'
+touched: '2026-12-10T15:34+01:00'
 ---
 
 # Task-3 · Import run: copy a camera card into its event folder with full MD5 verification and open it in the culler
@@ -138,13 +138,22 @@ changes a group's suffix, so a re-import copies it again under the new one) need
 imports of one card; outside this ticket's criteria. Security 4 (*already there* rests on `contentKey`, size + 64 kB,
 not a full hash) is the Perl's own rule; CLAUDE.md now says Task-4 must compare full MD5s before deleting.
 
+### 2026-12-10 — review round 2: every fix holds; four small points fixed
+
+Both reviewers confirmed the round-1 fixes on 2702eb5. Fixed from round 2: the string fallback of the containment
+check now compares the REAL paths as well, so a junction into a card without inodes is caught (security); the probe
+is removed even when its `close` throws (security); a source off the card is its own check, "Quellen auf der Karte",
+instead of being reported under the targets (reviewer); a rejected `executeImport` call is shown as the run's error
+and the plan is read again (reviewer). Not added: a test for the re-plan on opening the view — the re-plan after a
+run covers the round-1 defect.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 066968a6-054a-43ae-a2b6-3bd06129892b | main | Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 62 | 128 | 0 | 227,932 | 11,979,557 | 65,263 | 0 | 0 | 0:09:11.685 | 0:10:54.056 | 2026-12-10 14:18:24 | 2026-12-10 14:32:07 |
-| ace6be595f114f7d8 | reviewer | Review Task-3 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 26 | 52 | 122,671 | 0 | 2,222,645 | 25,879 | 0 | 0 | 0:04:15.113 | 0:04:23.777 | 2026-12-10 14:26:40 | 2026-12-10 14:30:41 |
-| a93dd1d52802f2d53 | security | Security review Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 8 | 16 | 78,458 | 0 | 479,404 | 10,086 | 0 | 0 | 0:01:36.683 | 0:01:38.698 | 2026-12-10 14:26:46 | 2026-12-10 14:28:10 |
-| **Total** |  |  |  |  |  |  |  | 96 | 196 | 201,129 | 227,932 | 14,681,606 | 101,228 | 0 | 0 | 0:15:03.481 | 0:16:56.531 | 2026-12-10 14:18:24 | 2026-12-10 14:32:07 |
+| 066968a6-054a-43ae-a2b6-3bd06129892b | main | Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 69 | 144 | 0 | 238,111 | 13,813,531 | 69,477 | 0 | 0 | 0:09:46.938 | 0:12:00.265 | 2026-12-10 14:18:24 | 2026-12-10 14:34:18 |
+| ace6be595f114f7d8 | reviewer | Review Task-3 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 64 | 139,697 | 0 | 2,876,513 | 31,930 | 0 | 0 | 0:05:16.023 | 0:05:28.820 | 2026-12-10 14:26:40 | 2026-12-10 14:33:51 |
+| a93dd1d52802f2d53 | security | Security review Task-3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 26 | 92,010 | 0 | 822,851 | 15,033 | 0 | 0 | 0:02:27.296 | 0:02:30.140 | 2026-12-10 14:26:46 | 2026-12-10 14:33:41 |
+| **Total** |  |  |  |  |  |  |  | 112 | 234 | 231,707 | 238,111 | 17,512,895 | 116,440 | 0 | 0 | 0:17:30.257 | 0:19:59.225 | 2026-12-10 14:18:24 | 2026-12-10 14:34:18 |

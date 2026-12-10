@@ -237,7 +237,7 @@ describe('the check', () => {
     const [entry, ...rest] = request.entries;
     const offCard = { ...entry!, src: path.join(root, 'elsewhere.jpg') };
     expect(await failing({ ...request, entries: [offCard, ...rest] })).toEqual([
-      'Ziele im Event-Ordner',
+      'Quellen auf der Karte',
     ]);
     const offTarget = { ...entry!, targetFolder: path.join(root, 'made', 'up') };
     expect(await failing({ ...request, entries: [offTarget, ...rest] })).toEqual([

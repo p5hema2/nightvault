@@ -319,11 +319,14 @@ function below(child: string, parent: string): boolean {
  * file system without inodes.
  */
 async function isInside(child: string, parent: string): Promise<boolean> {
-  if (below(child, parent)) return true;
+  const real = async (p: string): Promise<string> => realpath(p).catch(() => path.resolve(p));
+  let dir = await real(child);
+  // The strings on the REAL paths too: a card without inodes has only them, and a link or
+  // junction into it must not pass for a folder of its own.
+  if (below(child, parent) || below(dir, await real(parent))) return true;
 
   const id = await identity(parent);
   if (id === null) return false;
-  let dir = await realpath(child).catch(() => path.resolve(child));
   for (;;) {
     if ((await identity(dir)) === id) return true;
     const up = path.dirname(dir);
@@ -364,9 +367,8 @@ async function writeProbe(dir: string): Promise<string | null> {
     try {
       await handle.write('x');
     } finally {
-      await handle.close();
       // Only once it was created: `wx` never takes a name somebody else holds.
-      await unlink(probe).catch(() => undefined);
+      await handle.close().finally(() => unlink(probe).catch(() => undefined));
     }
     return null;
   } catch (err) {
@@ -432,14 +434,8 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
       eventNameProblem(e.targetName) !== null,
   );
   const foreign = copies.find((e) => !below(e.src, source));
-  add(
-    'Ziele im Event-Ordner',
-    stray
-      ? `${stray.targetPath} liegt nicht darin`
-      : foreign
-        ? `${foreign.src} liegt nicht in ${source}`
-        : null,
-  );
+  add('Ziele im Event-Ordner', stray ? `${stray.targetPath} liegt nicht darin` : null);
+  add('Quellen auf der Karte', foreign ? `${foreign.src} liegt nicht in ${source}` : null);
 
   // Probed, measured and tested for containment at the deepest folder that exists on the way to
   // DCIM — that is the event's DCIM itself on a second import, and a DCIM that is a link into the
