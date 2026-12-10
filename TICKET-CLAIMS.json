@@ -1,4 +1,17 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": []
+  "claims": [
+    {
+      "id": "Task-4",
+      "lane": "DESKTOP-BFCGO7I/lane-1",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-10T14:37:40.000Z",
+      "branch": "feat/task-4-delete-the-originals-on-the-card-once",
+      "size": "S",
+      "status": "wip",
+      "pr": "-",
+      "title": "Delete the originals on the card once their copy is verified"
+    }
+  ]
 }
