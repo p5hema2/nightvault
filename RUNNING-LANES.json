@@ -4,9 +4,10 @@
     {
       "host": "DESKTOP-BFCGO7I",
       "account": "d89259d46c805f58",
-      "at": "2026-12-10T15:01:14.380Z",
+      "at": "2026-12-10T15:04:19.475Z",
       "lanes": [
-        "lane-1"
+        "lane-1",
+        "lane-2"
       ],
       "accountLanes": {
         "type": "max20x",
