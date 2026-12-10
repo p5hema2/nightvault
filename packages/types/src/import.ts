@@ -57,6 +57,11 @@ export interface CardReadResult {
   skipped: CardSkip[];
   /** Set when the card could not be read; `files` is then empty. */
   error?: string;
+  /**
+   * Set when ExifTool gave nothing for some videos or audio files, usually because it could not
+   * start: those are sorted by their name alone, and a photo camera's clip lands in `Video`.
+   */
+  warning?: string;
 }
 
 /** How far a card read has got, pushed while it runs: exiftool takes ~28 ms per video. */

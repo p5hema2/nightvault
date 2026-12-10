@@ -44,31 +44,39 @@ function listingOf(paths: readonly string[]): Map<string, Map<string, string>> {
 /* --------------------------------------------------------------------- walk -- */
 
 describe('the walk', () => {
-  it('never enters dot-folders, PRIVATE or the Windows system folders', () => {
+  it('never enters dot-folders, PRIVATE’s database or the Windows system folders', () => {
     for (const name of ['.Trashes', '.photo-culler-thumbs', '.Spotlight-V100', '.fseventsd']) {
-      expect(entersDirectory(name, 'CARD'), name).toBe(false);
+      expect(entersDirectory([name]), name).toBe(false);
     }
-    expect(entersDirectory('System Volume Information', 'F:')).toBe(false);
-    expect(entersDirectory('$RECYCLE.BIN', 'F:')).toBe(false);
-    expect(entersDirectory('PANA_GRP', 'PRIVATE')).toBe(false);
-    expect(entersDirectory('DCIM', 'F:')).toBe(true);
-    expect(entersDirectory('105_PANA', 'DCIM')).toBe(true);
-    expect(entersDirectory('SOUND', 'H:')).toBe(true);
+    expect(entersDirectory(['System Volume Information'])).toBe(false);
+    expect(entersDirectory(['$RECYCLE.BIN'])).toBe(false);
+    expect(entersDirectory(['PRIVATE', 'PANA_GRP'])).toBe(false);
+    expect(entersDirectory(['DCIM'])).toBe(true);
+    expect(entersDirectory(['DCIM', '105_PANA'])).toBe(true);
+    expect(entersDirectory(['SOUND'])).toBe(true);
   });
 
-  it('enters PRIVATE for its AVCHD clips only, and lists nothing lying in PRIVATE itself', () => {
-    expect(entersDirectory('PRIVATE', 'F:')).toBe(true);
-    expect(entersDirectory('AVCHD', 'PRIVATE')).toBe(true);
-    expect(isSkippedFile('FILEINFO.TBL', 'PRIVATE')).toBe(true);
+  it('enters PRIVATE for its AVCHD clips only, and lists nothing there but media', () => {
+    expect(entersDirectory(['PRIVATE'])).toBe(true);
+    expect(entersDirectory(['PRIVATE', 'AVCHD'])).toBe(true);
+    expect(entersDirectory(['PRIVATE', 'AVCHD', 'BDMV', 'STREAM'])).toBe(true);
+    expect(isSkippedFile('FILEINFO.TBL', ['PRIVATE'])).toBe(true);
+    expect(isSkippedFile('INDEX.BDM', ['PRIVATE', 'AVCHD', 'BDMV'])).toBe(true);
+    expect(isSkippedFile('00000.MTS', ['PRIVATE', 'AVCHD', 'BDMV', 'STREAM'])).toBe(false);
+  });
+
+  it('treats a PRIVATE below the root as an ordinary folder', () => {
+    expect(entersDirectory(['DCIM', 'Private', 'Sub'])).toBe(true);
+    expect(isSkippedFile('notes.txt', ['DCIM', 'Private'])).toBe(false);
   });
 
   it('skips AppleDouble twins, dotfiles and the culler’s own files', () => {
-    expect(isSkippedFile('._P1055859.JPG', 'DCIM')).toBe(true);
-    expect(isSkippedFile('.DS_Store', 'DCIM')).toBe(true);
-    expect(isSkippedFile('.photo-culler-results.json', 'DCIM')).toBe(true);
-    expect(isSkippedFile('photo-culler-results.json', 'DCIM')).toBe(true);
-    expect(isSkippedFile('P1055859.JPG', 'DCIM')).toBe(false);
-    expect(isSkippedFile('dr-1.sys', 'H:')).toBe(false);
+    expect(isSkippedFile('._P1055859.JPG', ['DCIM'])).toBe(true);
+    expect(isSkippedFile('.DS_Store', ['DCIM'])).toBe(true);
+    expect(isSkippedFile('.photo-culler-results.json', ['DCIM'])).toBe(true);
+    expect(isSkippedFile('photo-culler-results.json', ['DCIM'])).toBe(true);
+    expect(isSkippedFile('P1055859.JPG', ['DCIM'])).toBe(false);
+    expect(isSkippedFile('dr-1.sys', [])).toBe(false);
   });
 });
 
@@ -118,16 +126,29 @@ describe('classifyCard', () => {
     expect(files[0]!.destination).toBe('Audio');
   });
 
+  it('takes RAW and HEIC for photos, and a RAW camera’s videos into DCIM', () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.RW2', LUMIX),
+      record('/c/DCIM/P2.MP4', { ...LUMIX, MIMEType: 'video/mp4' }),
+      record('/c/DCIM/IMG_1.HEIC'),
+    ]);
+    expect(files.map((f) => [f.name, f.destination])).toEqual([
+      ['P1.RW2', 'DCIM'],
+      ['P2.MP4', 'DCIM'],
+      ['IMG_1.HEIC', 'DCIM'],
+    ]);
+  });
+
   it('lists everything else as not imported, with its reason', () => {
     const { files, skipped } = classifyCard([
       record('/c/DCIM/P1.JPG', LUMIX),
-      record('/c/DCIM/P1.RW2'),
+      record('/c/DCIM/P1.JPG.xmp'),
       record('/c/SOUND/261114_0050.bin'),
       record('/c/dr-1.sys'),
     ]);
     expect(files).toHaveLength(1);
     expect(skipped).toEqual([
-      { path: '/c/DCIM/P1.RW2', reason: 'gehört zu P1.JPG, kommt mit ihr' },
+      { path: '/c/DCIM/P1.JPG.xmp', reason: 'Begleitdatei von P1.JPG' },
       { path: '/c/SOUND/261114_0050.bin', reason: 'kein Foto, Video oder Audio' },
       { path: '/c/dr-1.sys', reason: 'kein Foto, Video oder Audio' },
     ]);
@@ -271,18 +292,20 @@ describe('planImport', () => {
     ]);
   });
 
-  it('carries a RAW along with its photo under the same name', async () => {
+  it('names a RAW and its JPEG alike, and carries the XMP along', async () => {
     const { files } = classifyCard([
       record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
-      record('/c/DCIM/P1.RW2'),
+      record('/c/DCIM/P1.RW2', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/P1.RW2.xmp'),
     ]);
     const entries = await planImport(files, event, {
-      listing: listingOf(['/c/DCIM/P1.JPG', '/c/DCIM/P1.RW2']),
+      listing: listingOf(['/c/DCIM/P1.JPG', '/c/DCIM/P1.RW2', '/c/DCIM/P1.RW2.xmp']),
       contentKey: async () => 'ffff0000',
     });
     expect(entries.map((e) => [e.targetName, e.companionOf])).toEqual([
       ['2026-10-31 21-00-00-000.jpg', undefined],
-      ['2026-10-31 21-00-00-000.rw2', '/c/DCIM/P1.JPG'],
+      ['2026-10-31 21-00-00-000.rw2.xmp', '/c/DCIM/P1.JPG'],
+      ['2026-10-31 21-00-00-000.rw2', undefined],
     ]);
   });
 

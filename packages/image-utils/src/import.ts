@@ -20,7 +20,7 @@ import type {
   ImportStatus,
   RenamePlanEntry,
 } from '@photo-culler/types';
-import { isAudioFile, mediaKindOf } from './media';
+import { IMAGE_EXTENSIONS, extensionOf, isAudioFile, isVideoFile } from './media';
 import { nameFromTags, validateComponent } from './naming';
 import { joinPath, planCaptureNames, type PlanRenamesOptions } from './rename';
 
@@ -29,42 +29,71 @@ export type { CardFile, CardSkip, ImportDestination, ImportPlanEntry, ImportStat
 /* ------------------------------------------------------------------ the walk -- */
 
 /**
+ * Photos, by extension: the culler's own stills plus RAW, HEIC and GIF, as legacy/rename-by-date's
+ * `@EXT` (rename-by-date.pl:39) has them. A RAW-only card is a card of photos, and a camera shooting
+ * RAW+JPEG has both files named alike, because `planWith` groups a folder's files by stem.
+ */
+export const PHOTO_EXTENSIONS: ReadonlySet<string> = new Set([
+  ...IMAGE_EXTENSIONS,
+  'heic',
+  'heif',
+  'gif',
+  'dng',
+  'cr2',
+  'cr3',
+  'nef',
+  'arw',
+  'raf',
+  'orf',
+  'rw2',
+]);
+
+/** A photo, a video or an audio file, by its extension alone. */
+export function isCardMedia(name: string): boolean {
+  return PHOTO_EXTENSIONS.has(extensionOf(name)) || isVideoFile(name) || isAudioFile(name);
+}
+
+/**
  * Folders a card walk never enters, by name, case-insensitively — besides every dot-folder, which
  * covers `.Trashes`, `.Spotlight-V100`, `.fseventsd` and the culler's own `.photo-culler-thumbs`.
- *
  * These two are the drive's, not the card's. `PRIVATE` has a rule of its own below.
  */
 const SKIPPED_DIRECTORIES = new Set(['system volume information', '$recycle.bin']);
 
 /**
- * `PRIVATE` is a camera's database (the Lumix keeps `PANA_GRP` there: `CONTENTS.*`, `FILEINFO.TBL`),
- * not media — except one folder inside it: AVCHD cameras write their clips to
- * `PRIVATE/AVCHD/BDMV/STREAM/*.MTS`. The Perl skipped all of `PRIVATE` and those clips with it;
- * the plan says to stop doing that (`docs/nightvault-plan.md`, P1). So `PRIVATE` is entered for
- * that one child and nothing else of it gives an entry.
+ * `PRIVATE` at a card's root is a camera's database (the Lumix keeps `PANA_GRP` there: `CONTENTS.*`,
+ * `FILEINFO.TBL`), not media — except one folder in it: AVCHD cameras write their clips to
+ * `PRIVATE/AVCHD/BDMV/STREAM/*.MTS`. The Perl skipped all of `PRIVATE` and those clips with it; the
+ * plan says to stop doing that (`docs/nightvault-plan.md`, P1). So the walk enters `PRIVATE/AVCHD`
+ * alone, and inside `PRIVATE` only media give an entry, never the clips' index files.
+ *
+ * At the root only: a folder somebody named `Private` deeper down, or picked with *Choose folder…*,
+ * is an ordinary folder.
  */
 const PRIVATE = 'private';
 const PRIVATE_MEDIA = 'avchd';
 
-/** Whether a walk enters the folder `name`, a child of the folder named `parentName`. */
-export function entersDirectory(name: string, parentName: string): boolean {
-  const lower = name.toLowerCase();
-  if (name.startsWith('.')) return false;
-  if (parentName.toLowerCase() === PRIVATE) return lower === PRIVATE_MEDIA;
-  return lower === PRIVATE || !SKIPPED_DIRECTORIES.has(lower);
+const underPrivate = (segments: readonly string[]): boolean =>
+  segments[0]?.toLowerCase() === PRIVATE;
+
+/** Whether a walk enters a folder, given by its path below the card's root, as segments. */
+export function entersDirectory(segments: readonly string[]): boolean {
+  const name = segments[segments.length - 1] ?? '';
+  if (name.startsWith('.') || SKIPPED_DIRECTORIES.has(name.toLowerCase())) return false;
+  if (underPrivate(segments) && segments.length >= 2) {
+    return segments[1]!.toLowerCase() === PRIVATE_MEDIA;
+  }
+  return true;
 }
 
 /**
  * Whether a file gives no entry at all: dotfiles (AppleDouble `._*`, `.DS_Store`, the culler's
- * `.photo-culler-results.json`), the results file's pre-1.2.0 name, and anything lying directly
- * in `PRIVATE`.
+ * `.photo-culler-results.json`), the results file's pre-1.2.0 name, and anything but media inside
+ * `PRIVATE`. `dirSegments` is the file's folder below the card's root.
  */
-export function isSkippedFile(name: string, parentName: string): boolean {
-  return (
-    name.startsWith('.') ||
-    name.toLowerCase() === 'photo-culler-results.json' ||
-    parentName.toLowerCase() === PRIVATE
-  );
+export function isSkippedFile(name: string, dirSegments: readonly string[]): boolean {
+  if (name.startsWith('.') || name.toLowerCase() === 'photo-culler-results.json') return true;
+  return underPrivate(dirSegments) && !isCardMedia(name);
 }
 
 /* ------------------------------------------------------------ classification -- */
@@ -93,9 +122,8 @@ function mediaTypeOf(record: CardRecord): MediaType | null {
   if (mime.startsWith('audio/')) return 'audio';
   if (mime.startsWith('video/')) return 'video';
   if (mime.startsWith('image/')) return 'photo';
-  const kind = mediaKindOf(record.name);
-  if (kind === 'image') return 'photo';
-  if (kind === 'video') return 'video';
+  if (PHOTO_EXTENSIONS.has(extensionOf(record.name))) return 'photo';
+  if (isVideoFile(record.name)) return 'video';
   return isAudioFile(record.name) ? 'audio' : null;
 }
 
@@ -120,8 +148,8 @@ function deviceOf(tags: Record<string, string>): string | null {
  *   photo camera's own clips stay with its stills, as Martin's Lumix videos always have — and to
  *   `Video` otherwise, a video without `Make`/`Model` included;
  * - audio goes to `Audio`;
- * - anything else is not imported, with its reason. A file sharing a media file's stem (a RAW, an
- *   XMP) says so: the plan carries it along with that file.
+ * - anything else is not imported, with its reason. A file sharing a media file's stem (an XMP, a
+ *   `.THM`) is named as that file's companion; whether it travels is the plan's to say.
  */
 export function classifyCard(records: readonly CardRecord[]): {
   files: CardFile[];
@@ -156,7 +184,7 @@ export function classifyCard(records: readonly CardRecord[]): {
         ?.find((m) => record.name.startsWith(m.stem + '.'));
       skipped.push({
         path: record.path,
-        reason: owner ? `gehört zu ${owner.name}, kommt mit ihr` : 'kein Foto, Video oder Audio',
+        reason: owner ? `Begleitdatei von ${owner.name}` : 'kein Foto, Video oder Audio',
       });
       continue;
     }

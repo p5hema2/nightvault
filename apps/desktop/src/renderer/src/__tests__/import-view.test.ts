@@ -132,4 +132,20 @@ describe('ImportView', () => {
     expect(view.getByTestId('import-event-problem').textContent).toContain('reserviert');
     expect(view.getByTestId('import-target').textContent).not.toContain('CON');
   });
+
+  it('keeps the gap when its field is emptied, and saves a typed one on close', async () => {
+    const onClose = vi.fn();
+    const view = render(createElement(ImportView, { open: true, onClose }));
+    await waitFor(() => expect(view.getByTestId('import-gap')).toHaveProperty('value', '90'));
+    const gap = view.getByTestId('import-gap');
+    fireEvent.change(gap, { target: { value: '' } });
+    fireEvent.blur(gap);
+    expect(gap).toHaveProperty('value', '90');
+    expect(window.api.setSession).not.toHaveBeenCalled();
+
+    fireEvent.change(gap, { target: { value: '120' } });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(window.api.setSession).toHaveBeenCalledWith({ importGapMinutes: 120 });
+    expect(onClose).toHaveBeenCalled();
+  });
 });

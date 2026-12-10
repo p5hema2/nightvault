@@ -21,15 +21,19 @@ import {
   classifyCard,
   destinationFolder,
   entersDirectory,
+  isCardMedia,
   isSkippedFile,
   planImport as planImportEntries,
   type CardRecord,
 } from '@photo-culler/image-utils/import';
-import { isAudioFile, mediaKindOf } from '@photo-culler/image-utils/media';
-import { fileModifyDateTag, readImportTags } from '@photo-culler/image-utils/metadata';
-import { readTimestampTags } from './exiftool';
-import { withFileLock } from './file-lock';
-import { clearContentKeys, contentKey, listDirectories, WINDOWS_MAX_TARGET_PATH } from './rename';
+import { mediaKindOf } from '@photo-culler/image-utils/media';
+import {
+  WINDOWS_MAX_TARGET_PATH,
+  clearContentKeys,
+  contentKey,
+  listDirectories,
+  readCaptureTags,
+} from './rename';
 
 /* ------------------------------------------------------------------- drives -- */
 
@@ -93,29 +97,26 @@ export async function listDrives(): Promise<ImportDrive[]> {
 /** Safety net against walking a whole disk by mistake. A card has a few dozen folders. */
 const MAX_DIRECTORIES = 2000;
 
-/** exifr reads in flight; see LADDER_CONCURRENCY in `./rename` for the reasoning. */
-const STILL_CONCURRENCY = 16;
-
 /**
- * What ExifTool reads from a video or an audio file besides the ladder: the camera of a video
- * (its photo camera's clips go to DCIM), a recorder's BWF `Originator`, and the MIME type it
- * takes from the content rather than the name.
+ * What the reader takes besides the ladder: the camera of a photo or a video (its photo camera's
+ * clips go to DCIM), a recorder's BWF `Originator`, and the MIME type ExifTool takes from the
+ * content rather than the name. exifr finds the first two in a still; ExifTool all four.
  */
-const EXIFTOOL_IMPORT_TAGS = ['Make', 'Model', 'MIMEType', 'Originator'];
+const IMPORT_TAGS = ['Make', 'Model', 'MIMEType', 'Originator'];
 
 interface Walked {
   path: string;
   folder: string;
   name: string;
   size: number;
-  mtimeMs: number;
 }
 
 async function walkCard(root: string, onFound: (count: number) => void): Promise<Walked[]> {
   const found: Walked[] = [];
   let visited = 0;
 
-  const walk = async (dir: string): Promise<void> => {
+  /** `segments` is the folder's path below the root; the walk rules are about the card's layout. */
+  const walk = async (dir: string, segments: readonly string[]): Promise<void> => {
     visited += 1;
     if (visited > MAX_DIRECTORIES) {
       throw new Error(`mehr als ${MAX_DIRECTORIES} Ordner unter ${root} — ist das eine Karte?`);
@@ -129,21 +130,14 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
       return;
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    const parent = path.basename(dir);
 
-    const files = entries.filter((e) => e.isFile() && !isSkippedFile(e.name, parent));
+    const files = entries.filter((e) => e.isFile() && !isSkippedFile(e.name, segments));
     const stats = await Promise.all(
       files.map(async (e) => {
         const filePath = path.join(dir, e.name);
         try {
-          const info = await stat(filePath);
-          return {
-            path: filePath,
-            folder: dir,
-            name: e.name,
-            size: info.size,
-            mtimeMs: info.mtimeMs,
-          };
+          const { size } = await stat(filePath);
+          return { path: filePath, folder: dir, name: e.name, size };
         } catch {
           return null; // gone between the listing and the stat
         }
@@ -153,20 +147,21 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
     onFound(found.length);
 
     for (const e of entries) {
-      if (e.isDirectory() && entersDirectory(e.name, parent)) await walk(path.join(dir, e.name));
+      const below = [...segments, e.name];
+      if (e.isDirectory() && entersDirectory(below)) await walk(path.join(dir, e.name), below);
     }
   };
 
-  await walk(root);
+  await walk(root, []);
   return found;
 }
 
 /**
  * Read a card file by file: walk it, read each media file's tags, classify.
  *
- * Stills go through exifr (0.63 ms each, with `Make`/`Model` from the same parse); videos and
- * audio through ExifTool, which alone reads an MP4's `moov` atom and a WAV's `bext` chunk — about
- * 28 ms each, which is why this reports progress. Anything else is not opened at all.
+ * The tags come through the rename's own reader: exifr for the stills it knows (0.63 ms each),
+ * ExifTool for RAW, HEIC, video and audio — it alone reads an MP4's `moov` atom and a WAV's `bext`
+ * chunk, at about 28 ms each, which is why this reports progress. Anything else is not opened.
  */
 export async function readCard(
   root: string,
@@ -175,44 +170,26 @@ export async function readCard(
   try {
     const walked = await walkCard(root, (done) => onProgress({ phase: 'walking', done, total: 0 }));
 
-    const stills = walked.filter((f) => mediaKindOf(f.name) === 'image');
-    const others = walked.filter((f) => mediaKindOf(f.name) === 'video' || isAudioFile(f.name));
-    const total = stills.length + others.length;
-    let done = 0;
-    const tags = new Map<string, Record<string, string>>();
+    const media = walked.filter((f) => isCardMedia(f.name)).map((f) => f.path);
+    const { tags, unread } = await readCaptureTags(media, {
+      viaExifr: (p) => mediaKindOf(p) === 'image',
+      extraTags: IMPORT_TAGS,
+      onProgress: (done, total) => onProgress({ phase: 'tags', done, total }),
+    });
 
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      while (next < stills.length) {
-        const file = stills[next++]!;
-        // Inside the per-file lock: a rating write in the culler renames over this very file.
-        tags.set(file.path, await withFileLock(file.path, () => readImportTags(file.path)));
-        onProgress({ phase: 'tags', done: ++done, total });
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(STILL_CONCURRENCY, stills.length) }, worker));
-
-    const base = done;
-    const read = await readTimestampTags(
-      others.map((f) => f.path),
-      (n) => onProgress({ phase: 'tags', done: base + n, total }),
-      EXIFTOOL_IMPORT_TAGS,
-    );
-    for (const [filePath, values] of read) tags.set(filePath, values);
-
-    const media = new Set([...stills, ...others].map((f) => f.path));
     const records: CardRecord[] = walked.map((f) => ({
       path: f.path,
       folder: f.folder,
       name: f.name,
       size: f.size,
-      // The ladder's bottom rung for every media file, from the walk's stat — a file whose read
-      // failed still has its mtime. ExifTool's own FileModifyDate, where it read one, wins.
-      tags: media.has(f.path)
-        ? { FileModifyDate: fileModifyDateTag(f.mtimeMs), ...tags.get(f.path) }
-        : {},
+      tags: tags.get(f.path) ?? {},
     }));
-    return { root, ...classifyCard(records) };
+    const warning =
+      unread.length > 0
+        ? `ExifTool hat ${unread.length} Dateien nicht gelesen: sie sind nur nach ihrer ` +
+          'Endung einsortiert und nach ihrer Änderungszeit benannt'
+        : undefined;
+    return { root, ...classifyCard(records), warning };
   } catch (err) {
     return {
       root,
@@ -245,7 +222,7 @@ export async function planImport(request: ImportPlanRequest): Promise<ImportPlan
       const names = listing.get(folder);
       if (!names) continue;
       for (const [key, filePath] of names) {
-        if (isSkippedFile(path.basename(filePath), path.basename(folder))) names.delete(key);
+        if (isSkippedFile(path.basename(filePath), [])) names.delete(key);
       }
     }
 

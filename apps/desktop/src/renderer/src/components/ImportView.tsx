@@ -132,18 +132,44 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
     return () => window.api.removeReadCardProgressListener();
   }, [open, refreshDrives]);
 
+  const gapRef = useRef(gapMinutes);
+  gapRef.current = gapMinutes;
+  const gapTextRef = useRef(gapText);
+  gapTextRef.current = gapText;
+
+  /**
+   * A typed gap counts once the field is left — cutting on every keystroke would cut at 9 on the
+   * way to 90 and drop the ticks. An emptied field keeps the gap it had.
+   */
+  const commitGap = useCallback((text: string) => {
+    if (text.trim() === '') {
+      setGapText(String(gapRef.current));
+      return;
+    }
+    const gap = clampGapMinutes(Number(text));
+    setGapMinutes(gap);
+    setGapText(String(gap));
+    void window.api.setSession({ importGapMinutes: gap });
+  }, []);
+
+  /** Escape removes the field without a blur, so a gap still being typed is committed here. */
+  const close = useCallback(() => {
+    if (gapTextRef.current !== String(gapRef.current)) commitGap(gapTextRef.current);
+    onClose();
+  }, [commitGap, onClose]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      close();
     };
     // Capture, like the rename panel, so the grid behind never hears it.
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
+  }, [open, close]);
 
   const read = useCallback(async (source: string) => {
     const readId = ++readIdRef.current;
@@ -180,13 +206,6 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
   useEffect(() => {
     setTicked(new Set());
   }, [sessions]);
-
-  const commitGap = useCallback((text: string) => {
-    const gap = clampGapMinutes(Number(text));
-    setGapMinutes(gap);
-    setGapText(String(gap));
-    void window.api.setSession({ importGapMinutes: gap });
-  }, []);
 
   const selectedFiles = useMemo(() => {
     const files = sessions.filter((s) => ticked.has(s.index)).flatMap((s) => s.files);
@@ -262,7 +281,7 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
         </span>
         <button
           type="button"
-          onClick={onClose}
+          onClick={close}
           className="ml-auto px-2 py-1 text-xs text-gray-400 hover:text-white hover:bg-gray-700 rounded"
           data-testid="import-close"
         >
@@ -345,6 +364,11 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
                 <p className="text-red-400">{card.error}</p>
               ) : (
                 <>
+                  {card.warning && (
+                    <p className="text-amber-400" data-testid="import-warning">
+                      {card.warning}
+                    </p>
+                  )}
                   <p>
                     {card.files.length} Mediendateien
                     {card.files.length > 0 && <> · {countsLabel(countBy(card.files))}</>}
@@ -466,8 +490,11 @@ export function ImportView({ open, onClose }: ImportViewProps): React.JSX.Elemen
                 <input
                   type="text"
                   value={root}
-                  onChange={(e) => setRoot(e.target.value)}
-                  onBlur={(e) => void window.api.setSession({ importRoot: e.target.value.trim() })}
+                  onChange={(e) => {
+                    // Saved as typed: Escape closes the view without a blur.
+                    setRoot(e.target.value);
+                    void window.api.setSession({ importRoot: e.target.value.trim() });
+                  }}
                   className="flex-1 px-2 py-1 bg-gray-800 border border-gray-600 rounded font-mono"
                   data-testid="import-root"
                 />

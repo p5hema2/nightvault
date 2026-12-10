@@ -1,5 +1,7 @@
+// @vitest-environment node
+// Explicit: vitest 4 no longer reads `environmentMatchGlobs`, so without this the suite runs in
+// jsdom, where `import.meta.url` is no file URL and the mock-card builder cannot find its fixtures.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,9 +10,8 @@ import { buildSessions } from '@photo-culler/image-utils/import';
 
 /**
  * The card reader and the plan on the Task-1 mock cards: real folders, real files carrying the
- * recorded tags, read by exifr and the real ExifTool. The mocks are written by the mock-card CLI
- * in a child process, as `pnpm mock-card` writes them for an acceptance — importing its `.ts`
- * source would pull it into this package's composite `tsc -b` project.
+ * recorded tags, read by exifr and the real ExifTool. The mocks come from the mock-card builder,
+ * the same `writeMockCard` that `pnpm mock-card` runs for an acceptance.
  */
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
@@ -18,7 +19,20 @@ vi.mock('electron', () => ({ app: { isPackaged: false } }));
 const { readCard, planImport } = await import('../import');
 const { endExifTool } = await import('../exiftool');
 
-const CLI = path.resolve(__dirname, '../../../../../packages/mock-card/src/cli.ts');
+/**
+ * The builder, imported by a path `tsc` does not follow: its `.ts`-suffixed imports and its place
+ * outside this package break the composite `tsc -b` project (TS6307, TS5097), while vitest runs it
+ * as it runs this file. A child process running the CLI would need Node's type stripping, which
+ * `engines` (Node >= 20.19) does not promise.
+ */
+const WRITE = path.resolve(__dirname, '../../../../../packages/mock-card/src/write.ts');
+const { writeMockCard } = (await import(/* @vite-ignore */ WRITE)) as {
+  writeMockCard: (
+    card: string,
+    dir: string,
+    options: { mixed?: boolean; sessions?: number[] },
+  ) => Promise<unknown>;
+};
 
 /** Generous: the full Lumix mock is 7515 files and ~660 MB, and CI runs on Windows too. */
 const SLOW = 300_000;
@@ -34,8 +48,12 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-function mockCard(card: string, dir: string, ...flags: string[]): void {
-  execFileSync(process.execPath, [CLI, card, dir, ...flags], { stdio: 'pipe' });
+async function mockCard(
+  card: string,
+  dir: string,
+  options: { mixed?: boolean; sessions?: number[] } = {},
+): Promise<void> {
+  await writeMockCard(card, dir, options);
 }
 
 const posix = (p: string): string => p.split(path.sep).join('/');
@@ -49,7 +67,7 @@ describe('readCard on the Lumix mock', () => {
 
   beforeAll(async () => {
     const dir = path.join(root, 'lumix');
-    mockCard('lumix-s5d', dir);
+    await mockCard('lumix-s5d', dir);
     card = await readQuietly(dir);
   }, SLOW);
 
@@ -83,6 +101,7 @@ describe('readCard on the Lumix mock', () => {
     const all = [...card.files.map((f) => f.path), ...card.skipped.map((s) => s.path)].map(posix);
     expect(all.filter((p) => p.includes('/PRIVATE/') || p.includes('/.Trashes/'))).toEqual([]);
     expect(card.skipped).toEqual([]);
+    expect(card.warning).toBeUndefined();
   });
 });
 
@@ -91,7 +110,7 @@ describe('readCard on the mixed mock', () => {
     'sorts the JPGs and the Lumix MP4s into DCIM and the WAVs into Audio',
     async () => {
       const dir = path.join(root, 'mixed');
-      mockCard('lumix-s5d', dir, '--mixed');
+      await mockCard('lumix-s5d', dir, { mixed: true });
       const card = await readQuietly(dir);
 
       expect(card.error).toBeUndefined();
@@ -115,7 +134,7 @@ describe('planImport against an event folder', () => {
     'reports new, already there and hash suffix, and writes nothing',
     async () => {
       const dir = path.join(root, 'small');
-      mockCard('lumix-s5d', dir, '--sessions', '1');
+      await mockCard('lumix-s5d', dir, { sessions: [1] });
       const card = await readQuietly(dir);
       expect(card.files).toHaveLength(5);
 

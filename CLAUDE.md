@@ -311,17 +311,25 @@ second for the whole scan. `visibleOrderKey` is the value-identity that fixed it
 **The import judges every FILE, never the card.** Cards are swapped between devices, so nothing in
 `packages/image-utils/src/import.ts` asks what a card is: a photo goes to `DCIM`, a video to `DCIM` only when its
 `Make`/`Model` equals a photo's on the same card (the Lumix's own clips), every other video to `Video`, audio to
-`Audio`. The MIME type ExifTool reads from the content outranks the extension. The plan is the rename planner's
+`Audio`. A photo is any of the Perl's `@EXT` stills, RAW and HEIC included, so a RAW-only card is a card of
+photos. The MIME type ExifTool reads from the content outranks the extension. The tags come through the
+rename's own `readCaptureTags` (exifr for the stills it knows, ExifTool for RAW, HEIC, video and audio), and
+a file ExifTool gave nothing for is reported as a warning, not sorted silently by its name. The plan is the rename planner's
 own allocation (`planCaptureNames`), so an imported file is named exactly as an in-place rename names it, and its
 statuses map from the rename actions: `duplicate` is *already there*, a `~hash` in the target name is *hash suffix*.
 Reading and planning are two channels (`READ_CARD`, `PLAN_IMPORT`) because the plan reruns on every tick and every
-keystroke of the event name, and the read costs ExifTool's 28 ms per video. The walk enters `PRIVATE` only for
-`PRIVATE/AVCHD`, where AVCHD cameras keep their clips; the rest of it is a camera's database.
+keystroke of the event name, and the read costs ExifTool's 28 ms per video. The walk enters a card-root `PRIVATE` only for
+`PRIVATE/AVCHD`, where AVCHD cameras keep their clips, and lists only media inside it; the rest is a camera's
+database. A `Private` folder anywhere else is an ordinary folder.
 
-**A main-process test cannot import `packages/mock-card`.** Its `.ts`-suffixed relative imports and its place
-outside `apps/desktop` break the composite `tsc -b` project (TS6307, TS5097, TS6059) though vitest runs them
-happily. `main/__tests__/import.test.ts` therefore writes its mocks through the CLI in a child process, exactly as
-`pnpm mock-card` does for an acceptance; the full Lumix mock is ~660 MB and two seconds to write on Linux.
+**`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
+`.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project
+(TS6307, TS5097, TS6059), though vitest runs them happily. `main/__tests__/import.test.ts` therefore imports
+`write.ts` dynamically from a computed path, and runs with `// @vitest-environment node`: vitest 4 no longer
+reads `environmentMatchGlobs`, so without the docblock a main test runs in jsdom, where `import.meta.url` is
+not a file URL and the builder cannot find its fixtures. Running the CLI in a child process instead would need
+Node's type stripping (>= 22.18), which `engines` does not promise. The full Lumix mock is ~660 MB and two
+seconds to write on Linux.
 
 **Moving is renaming, and shares the executor deliberately.** `planMoves` and `planRenames` differ in
 exactly one thing — where the base name comes from, the clock or the file's own stem — so they share

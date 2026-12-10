@@ -19,7 +19,7 @@ das gebündelte ExifTool `win/` und `mac/` ist per `.gitignore` ausgeschlossen).
   Karten zwischen Geräten getauscht werden. Eine Erkennung „pro Karte“ gibt es nicht.
 - Sessions mehrerer Geräte, die sich zeitlich überschneiden, gehören zum selben Event (z. B. Lumix + X8 am
   2026-11-14).
-- **Video der Fotokamera** (Task-2): ein Video geht nach `DCIM/`, wenn sein `Make`/`Model` dem eines Fotos auf
+- **Video der Fotokamera** (Task-2, 2026-12-10): ein Video geht nach `DCIM/`, wenn sein `Make`/`Model` dem eines Fotos auf
   **derselben Karte** gleicht, sonst nach `Video/`; ein Video ohne `Make`/`Model` ebenfalls nach `Video/`.
 - Arbeit nach Flow: **vertikaler Schnitt**, bis zu **3 Lanes** parallel, Abnahme **gegen Mock-Karten**, die aus der
   aufgezeichneten Struktur der echten Karten gebaut werden (`fixtures/cards/`).

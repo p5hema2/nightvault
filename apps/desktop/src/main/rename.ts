@@ -250,29 +250,53 @@ const LADDER_CONCURRENCY = 16;
  *
  * `FileModifyDate` is spliced in from the mtime for BOTH paths — it is not an
  * EXIF tag, and it is the rung that names a file with no metadata at all.
+ *
+ * The import reads a card through here too, with its own split (`viaExifr`: the
+ * stills exifr knows; RAW, HEIC, video and audio go to exiftool), the tags it
+ * classifies by, and progress. `unread` names the files exiftool gave nothing
+ * for — all of them when it could not start — so a caller can say so instead of
+ * classifying by the file name alone without a word.
  */
-async function readCaptureTags(
+export async function readCaptureTags(
   paths: readonly string[],
-): Promise<Map<string, Record<string, string>>> {
+  options: {
+    viaExifr?: (filePath: string) => boolean;
+    extraTags?: readonly string[];
+    onProgress?: (done: number, total: number) => void;
+  } = {},
+): Promise<{ tags: Map<string, Record<string, string>>; unread: string[] }> {
+  const { viaExifr = (p: string) => !isVideoFile(p), extraTags = [], onProgress } = options;
   const out = new Map<string, Record<string, string>>();
 
-  const videos = paths.filter((p) => isVideoFile(p));
-  const stills = paths.filter((p) => !isVideoFile(p));
-
-  if (videos.length > 0) {
-    for (const [filePath, tags] of await readTimestampTags(videos)) {
-      out.set(filePath, { ...tags });
-    }
-  }
+  const stills = paths.filter((p) => viaExifr(p));
+  const others = paths.filter((p) => !viaExifr(p));
+  let done = 0;
 
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < stills.length) {
       const filePath = stills[next++]!;
-      out.set(filePath, await readCaptureLadder(filePath));
+      // Under the per-path lock: a rating write renames a temp file over this very file.
+      out.set(filePath, await withFileLock(filePath, () => readCaptureLadder(filePath, extraTags)));
+      onProgress?.(++done, paths.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(LADDER_CONCURRENCY, stills.length) }, worker));
+
+  const unread: string[] = [];
+  if (others.length > 0) {
+    const base = done;
+    const read = await readTimestampTags(
+      others,
+      (n) => onProgress?.(base + n, paths.length),
+      extraTags,
+    );
+    for (const filePath of others) {
+      const tags = read.get(filePath);
+      if (tags) out.set(filePath, { ...tags });
+      else unread.push(filePath);
+    }
+  }
 
   // The bottom rung, for every file, from a stat rather than a read.
   await Promise.all(
@@ -289,7 +313,7 @@ async function readCaptureTags(
     }),
   );
 
-  return out;
+  return { tags: out, unread };
 }
 
 export async function planRename(request: RenameRequest): Promise<RenamePlanResult> {
@@ -300,7 +324,7 @@ export async function planRename(request: RenameRequest): Promise<RenamePlanResu
       return { plan: { entries: [], counts: emptyCounts(), touchedFolders: [] } };
     }
 
-    const tagsByPath = await readCaptureTags(paths);
+    const { tags: tagsByPath } = await readCaptureTags(paths);
 
     const sources: RenameSource[] = paths.map((filePath) => ({
       path: filePath,

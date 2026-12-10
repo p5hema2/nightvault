@@ -14,7 +14,7 @@ depends: [Task-1]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T14:44+01:00'
-touched: '2026-12-10T14:59+01:00'
+touched: '2026-12-10T15:09+01:00'
 ---
 
 # Task-2 · Import plan: read any card file by file, sort each file into DCIM, Audio or Video, and show its sessions with the target folder
@@ -138,11 +138,50 @@ desktop 437, mock-card 15), build (renderer CSS 40 kB, no WASI, no `node:fs` in 
 the main tests write their mocks through the CLI, `/tree` and `/import` in the renderer's deep aliases.
 `docs/nightvault-plan.md`: the photo-camera-video rule moved from the open questions to the decisions (Task-2).
 
+### 2026-12-10 — review round 1 on f4529fc: security clean, 8 findings and 2 document gaps fixed
+
+No external reviewer is configured (`external-review.mjs --list` exit 3), so the reviewer and the security agent
+read f4529fc.
+
+Security: nothing to fix. Two notes for Task-3, which writes: main must re-check the event folder and every
+source itself before copying (the renderer decides what to offer, main what to do), and the root field takes
+any text today, a relative path or a share included.
+
+Reviewer, each fixed:
+
+1. RAW, HEIC and GIF were "not imported", so a RAW-only card had no photos and its camera's MP4s went to
+   `Video`. Photos are now the Perl's `@EXT` stills (`PHOTO_EXTENSIONS`); RAW and HEIC are read by ExifTool. A
+   RAW and its JPEG are members of one stem group and come out alike.
+2. `pnpm test` needed Node >= 22.18 (the CLI in a child process). The test now imports `write.ts` from a path
+   `tsc` does not follow, under `// @vitest-environment node`: vitest 4 ignores `environmentMatchGlobs`, so the
+   main tests have been running in jsdom (left as it is for the other suites, out of this ticket).
+3. An ExifTool that cannot start sorted the Lumix MP4s into `Video` without a word. `readCaptureTags` now
+   returns the files it gave nothing for, and the view shows a warning.
+4. Emptying the gap field saved a gap of 1 minute; it now keeps the gap it had.
+5. A second capture-tag reader: `readCard` now uses the rename's `readCaptureTags` (with `viaExifr`,
+   `extraTags`, `onProgress`), and `readCaptureLadder` takes the extra tags; `readImportTags` is gone. The exifr
+   read sits under `withFileLock` for both callers.
+6. The `PRIVATE` rule held at any depth and listed AVCHD's index files. It holds at the card's root only, and
+   inside it only media give an entry.
+7. "kommt mit ihr" promised more than the plan does (a companion travels only while its photo is copied); the
+   reason now says "Begleitdatei von …".
+8. A root or gap typed and closed with Escape was lost: the root is saved as typed, a pending gap on close.
+
+Documents: Ctrl/Cmd+Shift+O in the README and the shortcuts overlay; the decision in the plan has its date;
+CLAUDE.md says the photo set, the shared reader, the warning and the root-only `PRIVATE`.
+
+Raised, not decided here: Sony cameras keep their videos in `PRIVATE/M4ROOT/CLIP/*.MP4`; the criterion says to
+skip `PRIVATE/` and the plan names only AVCHD, so such clips are not read. No such camera is among Martin's.
+
+Gate commands green again: image-utils 500, desktop 438, mock-card 15 tests; lint with the 7 old warnings.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| ad8178b8-3e56-48a3-a608-f75a8a8f45b7 | main | Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 82 | 164 | 0 | 271,532 | 18,093,972 | 91,489 | 0 | 0 | 0:13:05.960 | 0:14:40.122 | 2026-12-10 13:44:32 | 2026-12-10 13:59:07 |
-| **Total** |  |  |  |  |  |  |  | 82 | 164 | 0 | 271,532 | 18,093,972 | 91,489 | 0 | 0 | 0:13:05.960 | 0:14:40.122 | 2026-12-10 13:44:32 | 2026-12-10 13:59:07 |
+| ad8178b8-3e56-48a3-a608-f75a8a8f45b7 | main | Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 105 | 214 | 0 | 313,498 | 25,519,641 | 119,488 | 0 | 0 | 0:16:53.008 | 0:19:20.426 | 2026-12-10 13:44:32 | 2026-12-10 14:08:52 |
+| aadffb178e23e0a8d | reviewer | Review Task-2 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 26 | 52 | 155,095 | 0 | 2,764,628 | 34,444 | 0 | 0 | 0:05:34.727 | 0:05:41.655 | 2026-12-10 13:59:39 | 2026-12-10 14:04:56 |
+| a6cc082491b2ec7e1 | security | Security review Task-2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 24 | 81,574 | 0 | 772,579 | 10,455 | 0 | 0 | 0:01:45.920 | 0:01:49.040 | 2026-12-10 13:59:47 | 2026-12-10 14:01:26 |
+| **Total** |  |  |  |  |  |  |  | 143 | 290 | 236,669 | 313,498 | 29,056,848 | 164,387 | 0 | 0 | 0:24:13.655 | 0:26:51.121 | 2026-12-10 13:44:32 | 2026-12-10 14:08:52 |
