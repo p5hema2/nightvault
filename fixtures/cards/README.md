@@ -1,0 +1,57 @@
+# Recorded cards
+
+The structure and metadata of Martin's real memory cards, recorded on 2026-12-10 with ExifTool 13.59, so that mock
+cards can be built that look exactly like them. Every import ticket is tested and accepted against mock cards built
+from these files (`.claude-flow/rules/project/PLANNING.md`).
+
+| File | Card | Files |
+| --- | --- | --- |
+| `lumix-s5d.json` | Panasonic LUMIX DC-S5D, SD card (`F:`) | 7515: 7382 in `DCIM`, 39 in `PRIVATE`, 94 in `.Trashes` |
+| `tascam-x8.json` | TASCAM Portacapture X8, SD card (`H:`) | 40: 13 takes × (`_MIX.wav`, `_3-4.wav`, `.bin`) + `dr-1.sys` |
+| _(follows)_ | a video camera (DJI) | Martin provides a card later |
+
+## Format
+
+One JSON object per card: `card`, `description`, `recorded`, `root` (where it was mounted), `dirs` (every folder,
+empty ones included), `columns` and `files`. `files` holds one row per file in the order of `columns`: `path`
+(relative, `/`), `size` (bytes, real), `mtime` (local time of the file system) and the tags ExifTool read. A row ends
+early where the remaining tags are absent; `null` means absent. Tags read: the capture-time ladder
+(`SubSecDateTimeOriginal` … `MediaCreateDate`), `OffsetTimeOriginal`, `MIMEType`, `Make`, `Model`, `ImageSize`,
+`Duration` (s), `VideoFrameRate`, and for BWF audio `Originator`, `TimeReference`, `SampleRate`, `NumChannels`,
+`BitsPerSample`. GPS and serial numbers were not read.
+
+A mock card keeps every path, folder, timestamp, mtime and tag, and shrinks the content: a tiny JPEG or MP4 carrying
+the same tags, a short WAV with the same `bext` chunk. A test that needs the real sizes (free space, progress) reads
+`size` from here.
+
+## What the cards show
+
+### Lumix DC-S5D
+
+- `DCIM/105_PANA` … `DCIM/113_PANA`, at most 1000 files per folder, names `P1FFNNNN.JPG` / `.MP4` (`FF` the folder
+  number's last two digits). No RAW on this card. Folder numbers are not continuous by date: a counter reset or a
+  new folder can start mid-event.
+- Photos carry `SubSecDateTimeOriginal` with milliseconds and `OffsetTimeOriginal` (`+01:00` / `+02:00`).
+- **MP4s carry EXIF too**: `SubSecDateTimeOriginal` in local time, while QuickTime `MediaCreateDate` is **UTC** (two
+  hours earlier in summer time). The ladder's order (EXIF first) gives the right local time.
+- `PRIVATE/PANA_GRP/PAVC/LUMIX/` holds the camera's database (`CONTENTS.*`, `GROUPINF.*`, `FILEINFO.TBL`, `TEMP/*.CPC`
+  `*.CPG`): not media, never imported, never deleted.
+- `.Trashes/501/` is the macOS trash, with AppleDouble `._*` files and even a `.photo-culler-thumbs/` cache from an
+  earlier cull on the card: never imported.
+- The card holds **ten sessions** (90-minute gap) from 2026-09-27 to 2026-12-06, from 5 to 2915 files, several of
+  them across midnight. Two of them overlap the X8's recordings (2026-11-14 evening, 2026-11-29 night).
+
+### TASCAM Portacapture X8
+
+- `SOUND/YYMMDD_NNNN_MIX.wav`, `SOUND/YYMMDD_NNNN_3-4.wav` and `SOUND/YYMMDD_NNNN.bin`: one take = three files, `NNNN` a
+  running number, **not a time**. Empty folders `SOUNDPAD/`, `UTILITY/`; `dr-1.sys` at the root.
+- 48 kHz, 24 bit, 2 channels per file; a take is split every ~1 GB = 1 hour (`Duration` 3599.9 s), so one set is
+  several consecutive takes.
+- **The start time is not `DateTimeOriginal`.** ExifTool's `DateTimeOriginal` (BWF origination date and time) is
+  the **end** of the take, and so is the file's mtime. The ladder as it stands would name a WAV by its end.
+- `TimeReference` (samples ÷ `SampleRate`) is the start to the sample, but counted from midnight of the day **the set
+  began** and running on past 24 h across the set: take 0054 (file name `261115_…`) has 24:45:02.952, take 0069 has
+  28:03:31. So the clock time is `TimeReference` modulo 24 h, and the date is that of `DateTimeOriginal − Duration`;
+  neither the file name's date nor `TimeReference` alone gives the right start.
+- Takes of one set: 0050–0056, 2026-11-14 20:45:02 to 2026-11-15 03:22:09; 0064–0069, 2026-11-28 23:03:31 to
+  2026-11-29 04:45:05. Takes 0057–0063 are no longer on the card.
