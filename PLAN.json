@@ -7,7 +7,8 @@
       "about": "Cards in, event folder out: any card (camera, recorder, video camera, mixed) is read file by file, renamed by capture time, copied with MD5 verification into D:\\Aufnahmen\\Zu Bearbeiten\\YYYY-MM-DD - Event\\{DCIM,Audio,Video}, opened in the culler; originals deleted once verified",
       "tickets": [
         "Task-1",
-        "Task-2"
+        "Task-2",
+        "Task-3"
       ]
     }
   ]
