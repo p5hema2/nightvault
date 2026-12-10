@@ -3,7 +3,7 @@ id: Task-6
 title: 'One event from several cards: sessions of different devices that overlap in time go into the same event folder'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-5]
 touches: []
 created: '2026-12-10T14:10+01:00'
-statusdate: '2026-12-10T14:10+01:00'
-touched: '2026-12-10T14:11+01:00'
+statusdate: '2026-12-10T16:47+01:00'
+touched: '2026-12-10T16:47+01:00'
 ---
 
 # Task-6 · One event from several cards: sessions of different devices that overlap in time go into the same event folder
