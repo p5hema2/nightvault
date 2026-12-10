@@ -2,7 +2,7 @@
 # config.project.yaml: what the flow needs of this project; each command runs with sh -c, its arguments appended, FLOW_ROOT set, FLOW_LANE and FLOW_TICKET when known, and is `exit 0` until set (setup/05-config.md).
 commands:
   # hook setup: in a new worktree, before the sandbox's up verb, in a stacked start after its rebase, and in the board's worktree after it moved: what a fresh checkout needs, e.g. installing the dependencies; a non-zero exit rolls a new worktree's start back, a stacked one stays
-  setup: exit 0
+  setup: pnpm install --frozen-lockfile
   # hook up, in the ticket's worktree: brings its instance up again with its data and checks it, after a rebase or instance_renew, a resume, and in the master run after instance_fresh; exit 0 up
   instance_up: exit 0
   # hook down, in the ticket's worktree: takes its instance down, the data kept, after a green gate, at a park or a pause, and after the master run; exit 0 down
@@ -38,7 +38,7 @@ commands:
 
 # git_hooks: a git hook name to a command the flow runs after its own part of that hook, the hook's arguments appended; pre-push is the gate, whose proof the flow records.
 git_hooks:
-  pre-push: exit 0
+  pre-push: pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 # the project's name, which the board shows in its browser tab's title and its header; the init writes the folder's name; unset: the name of the repository's folder.
 name: nightvault
