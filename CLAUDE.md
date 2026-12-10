@@ -353,8 +353,9 @@ culled since the plan is reported, not counted.
 LAST run — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
 call, gone on restart. The renderer only passes the id it was given; `runId` on `ImportRunResult` is what ties the
 two. The run's entries do come from the renderer, so a copy counts towards the delete only when its `src` is one of the
-media the LAST `readCard` of that same root found (`lastRead`): a crafted entry for a `PRIVATE/` file or a file off the
-card is copied, never deleted. An `already-there` entry is never deleted, because `contentKey` matched it on size plus
+media the LAST `readCard` of that same root found for a destination the import copies (`lastRead`), or a companion the
+planner carries with one by its rule — same folder, the photo's stem plus a dot (`fromTheRead`): a crafted entry for a
+`PRIVATE/` file, an audio take or a file off the card is copied, never deleted. An `already-there` entry is never deleted, because `contentKey` matched it on size plus
 64 kB only (see the copy trap above). Right before each `unlink` the copy must exist, the original and the copy must
 both still have the size the copy was verified at — as rename-by-date's delete step (rename-by-date.pl:2284-2343) —
 and the original its mtime then, exactly, as its own file system reports it: that is what catches ANOTHER card at the
@@ -365,7 +366,7 @@ original's AppleDouble `._` twin goes with it. Before this step a clean copy ope
 stays on its report, because that report is where the delete is offered, and the culler is one click from it. The
 offer is NOT part of that report, which goes with any edit of the event or the ticks: a lost offer could never come
 back, since a second run plans every file as already there. A second click sooner than 500 ms after arming is ignored,
-so a double-click or a held Enter is not two decisions. Rating a copy before deleting changes its size, so its original
+so a double-click is not two decisions, and a repeated Enter keydown is swallowed, so a held key is not either. Rating a copy before deleting changes its size, so its original
 stays — safe, and the report says so; the panel asks to delete first. After a delete the card that was read is stale,
 so *Check* and *Copy* stay locked until it is read again.
 

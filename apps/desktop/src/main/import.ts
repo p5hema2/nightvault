@@ -181,11 +181,26 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
 }
 
 /**
- * The media the last card read found, by path. A run's copy counts towards the delete only for
- * these: the entries come from the renderer, and nothing else ties a `src` to the card — a
- * `PRIVATE/` file or one off the card must never be offered for deletion by a crafted request.
+ * The media the last card read found for a destination the import copies, by path. A run's copy
+ * counts towards the delete only for these and their companions (`fromTheRead`): the entries come
+ * from the renderer, and nothing else ties a `src` to the card — a `PRIVATE/` file, an audio take
+ * or a file off the card must never be offered for deletion by a crafted request.
  */
 let lastRead: { root: string; media: ReadonlySet<string> } | null = null;
+
+/**
+ * Whether a copied entry came from the read: one of its media, or a file the planner carries with
+ * one — a RAW's XMP, a THM — which the read lists as skipped. Such a companion is held to the
+ * planner's own rule: in its photo's folder, named the photo's stem plus a literal dot.
+ */
+function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolean {
+  if (media.has(entry.src)) return true;
+  const owner = entry.companionOf;
+  if (owner === undefined || !media.has(owner)) return false;
+  const stem = path.parse(owner).name;
+  const name = path.basename(entry.src);
+  return path.dirname(entry.src) === path.dirname(owner) && name.startsWith(`${stem}.`);
+}
 
 /**
  * Read a card file by file: walk it, read each media file's tags, classify.
@@ -221,7 +236,12 @@ export async function readCard(
           'Endung einsortiert und nach ihrer Änderungszeit benannt'
         : undefined;
     const result: CardReadResult = { root, ...classifyCard(records), warning };
-    lastRead = { root, media: new Set(result.files.map((f) => f.path)) };
+    lastRead = {
+      root,
+      media: new Set(
+        result.files.filter((f) => PLANNED_DESTINATIONS.has(f.destination)).map((f) => f.path),
+      ),
+    };
     return result;
   } catch (err) {
     lastRead = null;
@@ -724,7 +744,7 @@ export async function executeImport(
         progress.doneBytes += bytes;
         onProgress({ ...progress });
       });
-      if (readMedia.has(entry.src))
+      if (fromTheRead(entry, readMedia))
         verified.push({ ...proof, src: entry.src, targetPath: entry.targetPath });
       result('copied');
       inARow = 0;

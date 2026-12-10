@@ -35,7 +35,7 @@ const { writeMockCard } = (await import(/* @vite-ignore */ WRITE)) as {
   writeMockCard: (
     card: string,
     dir: string,
-    options: { sessions?: number[]; limit?: number },
+    options: { sessions?: number[]; limit?: number; mixed?: boolean },
   ) => Promise<unknown>;
 };
 
@@ -47,16 +47,25 @@ afterAll(async () => {
   await Promise.all(roots.map((r) => rm(r, { recursive: true, force: true })));
 });
 
-/** A fresh card of three short sessions, and its files cut into those sessions. */
-async function freshCard(): Promise<{ root: string; card: string; sessions: CardFile[][] }> {
+/** A fresh card, by default of three short sessions, and its files cut into sessions. */
+async function freshCard(
+  options: { sessions?: number[]; limit?: number; mixed?: boolean } = {
+    sessions: [1, 2, 3],
+    limit: 3,
+  },
+): Promise<{
+  root: string;
+  card: string;
+  files: CardFile[];
+  sessions: CardFile[][];
+}> {
   const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
   roots.push(root);
   const card = path.join(root, 'card');
-  await writeMockCard('lumix-s5d', card, { sessions: [1, 2, 3], limit: 3 });
+  await writeMockCard('lumix-s5d', card, options);
   const { files } = await readCard(card, () => undefined);
   const { sessions } = buildSessions(files, 90);
-  expect(sessions).toHaveLength(3);
-  return { root, card, sessions: sessions.map((s) => s.files) };
+  return { root, card, files, sessions: sessions.map((s) => s.files) };
 }
 
 async function plan(card: string, eventFolder: string, files: CardFile[]) {
@@ -178,6 +187,53 @@ describe('deleting the originals', () => {
     expect((await deleteImported(copied.runId!)).error).toMatch(/nichts gelöscht/);
     for (const f of sessions[0]!) await expect(stat(f.path)).resolves.toBeDefined();
   });
+
+  it(
+    'takes a sidecar the planner carried along with its photo',
+    async () => {
+      const { root, card, sessions } = await freshCard();
+      const photo = sessions[0]![0]!.path;
+      const sidecar = `${photo}.xmp`;
+      await writeFile(sidecar, '<x:xmpmeta/>');
+      const request = await plan(card, path.join(root, 'out', '2026-09-27 - Test'), sessions[0]!);
+      expect(request.entries.find((e) => e.src === sidecar)?.companionOf).toBe(photo);
+
+      const result = await run(request);
+      expect(result.copied).toBe(request.entries.length);
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted).toEqual({ deleted: request.entries.length, kept: 0, failed: [] });
+      await expect(stat(sidecar)).rejects.toThrow();
+    },
+    SLOW,
+  );
+
+  it(
+    'never deletes what the import does not copy, such as an audio take, even when asked to',
+    async () => {
+      const { root, card, files } = await freshCard({ mixed: true, limit: 3 });
+      const take = files.find((f) => f.destination === 'Audio')!;
+      const event = path.join(root, 'out', '2026-09-27 - Test');
+      const dcim = path.join(event, 'DCIM');
+      const result = await run({
+        source: card,
+        eventFolder: event,
+        entries: [
+          {
+            src: take.path,
+            srcName: take.name,
+            targetFolder: dcim,
+            targetName: '2026-09-27 10-00-00-000.wav',
+            targetPath: path.join(dcim, '2026-09-27 10-00-00-000.wav'),
+            status: 'new',
+          },
+        ],
+      });
+      expect(result.copied).toBe(1);
+      expect(await deleteImported(result.runId!)).toEqual({ deleted: 0, kept: 1, failed: [] });
+      await expect(stat(take.path)).resolves.toBeDefined();
+    },
+    SLOW,
+  );
 
   it('never deletes a file the card read did not find, whatever the request names', async () => {
     const { root, card } = await freshCard();

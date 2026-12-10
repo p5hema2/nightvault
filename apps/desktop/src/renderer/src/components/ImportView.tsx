@@ -77,8 +77,8 @@ function baseName(p: string): string {
 export const DISARM_MS = 6000;
 
 /**
- * A second click sooner than this after arming is ignored: the two halves of a double-click, or
- * Enter held on the focused button, are not two decisions.
+ * A second click sooner than this after arming is ignored: the two halves of a double-click are
+ * not two decisions. A held Enter is stopped at its repeats instead (`DeleteOriginals`).
  */
 export const MIN_CONFIRM_MS = 500;
 
@@ -921,6 +921,10 @@ function DeleteOriginals({
         if (Date.now() - armedAt.current < MIN_CONFIRM_MS) return;
         setArmed(false);
         onDelete();
+      }}
+      // Enter clicks a button on every repeat of a held key; only a fresh press counts.
+      onKeyDown={(event) => {
+        if (event.repeat) event.preventDefault();
       }}
       disabled={deleting}
       className={`px-2 py-1 rounded disabled:opacity-50 ${

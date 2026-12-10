@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:37+01:00'
-touched: '2026-12-10T15:50+01:00'
+touched: '2026-12-10T15:54+01:00'
 ---
 
 # Task-4 · Delete the originals on the card once their copy is verified
@@ -128,13 +128,25 @@ Tests added: the swapped original (mtime changed, same size) stays; a crafted `P
 deleted; a double-click does not delete; the offer survives an edit of the event name. format, lint, typecheck, test
 (desktop 458) green.
 
+### 2026-12-10 — review round 2 of 69c5a4f: two findings, fixed
+
+`security` (round 2): the fixes hold; the read set still held media the import never copies (`PRIVATE/AVCHD` clips,
+audio), so a crafted entry for one could be copied and deleted. `reviewer` (round 2): the read gate dropped the
+sidecars the planner carries (a RAW's XMP, read as skipped), so they were copied but never deleted and counted as kept;
+and a held Enter still confirmed after the first auto-repeat. Fixed: `lastRead` holds only media for a planned
+destination; `fromTheRead` admits a companion by the planner's own rule (its photo is in the read, same folder, the
+photo's stem plus a dot); a repeated Enter keydown is swallowed on the button. CLAUDE.md follows. Tests: a sidecar
+goes with its photo; a crafted audio-take entry on the mixed mock is copied, never deleted (mutation: without the
+destination filter it goes red); a repeated Enter keydown is default-prevented. format, lint, typecheck, test
+(desktop 460) green.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| fe0af08b-f31d-4540-83b5-5a5cd30e59e9 | main | Task-4 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 55 | 114 | 0 | 212,715 | 9,609,760 | 59,230 | 0 | 0 | 0:08:15.136 | 0:09:59.687 | 2026-12-10 14:37:56 | 2026-12-10 14:50:36 |
-| aa558e08c97609078 | reviewer | Review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 19 | 38 | 111,618 | 0 | 1,549,643 | 23,201 | 0 | 0 | 0:03:51.391 | 0:03:58.102 | 2026-12-10 14:44:39 | 2026-12-10 14:48:17 |
-| ab9b29529122136c2 | security | Security review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 79,058 | 0 | 502,803 | 10,921 | 0 | 0 | 0:01:51.156 | 0:01:53.315 | 2026-12-10 14:44:46 | 2026-12-10 14:46:22 |
-| **Total** |  |  |  |  |  |  |  | 83 | 170 | 190,676 | 212,715 | 11,662,206 | 93,352 | 0 | 0 | 0:13:57.683 | 0:15:51.104 | 2026-12-10 14:37:56 | 2026-12-10 14:50:36 |
+| fe0af08b-f31d-4540-83b5-5a5cd30e59e9 | main | Task-4 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 66 | 138 | 0 | 231,854 | 12,366,189 | 70,052 | 0 | 0 | 0:09:50.174 | 0:12:14.881 | 2026-12-10 14:37:56 | 2026-12-10 14:53:31 |
+| aa558e08c97609078 | reviewer | Review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 24 | 50 | 133,150 | 0 | 2,155,545 | 31,775 | 0 | 0 | 0:05:17.765 | 0:05:25.589 | 2026-12-10 14:44:39 | 2026-12-10 14:52:14 |
+| ab9b29529122136c2 | security | Security review Task-4 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 32 | 100,944 | 0 | 1,065,946 | 16,981 | 0 | 0 | 0:02:52.405 | 0:02:55.909 | 2026-12-10 14:44:46 | 2026-12-10 14:51:55 |
+| **Total** |  |  |  |  |  |  |  | 105 | 220 | 234,094 | 231,854 | 15,587,680 | 118,808 | 0 | 0 | 0:18:00.344 | 0:20:36.379 | 2026-12-10 14:37:56 | 2026-12-10 14:53:31 |

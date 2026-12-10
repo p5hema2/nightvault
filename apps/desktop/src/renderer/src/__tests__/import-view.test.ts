@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, act, cleanup, waitFor } from '@testing-library/react';
+import { render, fireEvent, createEvent, act, cleanup, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import type {
   CardFile,
@@ -230,6 +230,10 @@ describe('ImportView', () => {
       expect(deleteImported).not.toHaveBeenCalled();
       expect(button.textContent).toContain('Nochmal klicken');
       act(() => vi.advanceTimersByTime(MIN_CONFIRM_MS));
+      // A held Enter clicks on every repeat; the repeats are swallowed.
+      const repeat = createEvent.keyDown(button, { key: 'Enter', repeat: true });
+      fireEvent(button, repeat);
+      expect(repeat.defaultPrevented).toBe(true);
       await act(async () => fireEvent.click(button));
     } finally {
       vi.useRealTimers();
