@@ -86,15 +86,18 @@ beforeEach(() => {
   onOpenFolder = vi.fn<(folder: string) => void>();
   planImport = vi.fn(async (request: ImportPlanRequest) => ({
     entries: request.files
-      .filter((f) => f.destination === 'DCIM')
-      .map((f) => ({
-        src: f.path,
-        srcName: f.name,
-        targetFolder: `${request.eventFolder}\\DCIM`,
-        targetName: `${f.stamp}.jpg`,
-        targetPath: `${request.eventFolder}\\DCIM\\${f.stamp}.jpg`,
-        status: 'new' as const,
-      })),
+      .filter((f) => f.destination !== 'Video')
+      .map((f) => {
+        const name = f.destination === 'Audio' ? `${f.stamp} MIX.wav` : `${f.stamp}.jpg`;
+        return {
+          src: f.path,
+          srcName: f.name,
+          targetFolder: `${request.eventFolder}\\${f.destination}`,
+          targetName: name,
+          targetPath: `${request.eventFolder}\\${f.destination}\\${name}`,
+          status: 'new' as const,
+        };
+      }),
   }));
   Object.assign(window, {
     api: {
@@ -173,12 +176,16 @@ describe('ImportView', () => {
     );
   });
 
-  it('lists the audio of a ticked session under Audio without planning it', async () => {
+  it('plans the audio of a ticked session into Audio, named by the take’s start', async () => {
     const view = await openAndRead();
     fireEvent.click(view.getByTestId('import-session-2'));
     fireEvent.change(view.getByTestId('import-event-name'), { target: { value: 'Gig' } });
-    await waitFor(() => expect(view.getByTestId('import-plan').textContent).toContain('A_MIX.wav'));
-    expect(view.getByTestId('import-plan').textContent).toContain('der Audio-Import folgt');
+    await waitFor(() =>
+      expect(view.getByTestId('import-plan').textContent).toContain(
+        '2026-11-14 20-45-02-952 MIX.wav',
+      ),
+    );
+    expect(view.getByTestId('import-plan').textContent).not.toContain('folgt');
     expect(view.getByTestId('import-target').textContent).toContain('2026-11-14 - Gig\\Audio');
   });
 

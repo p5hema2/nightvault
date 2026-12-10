@@ -50,7 +50,8 @@ import {
   planImport as planImportEntries,
   type CardRecord,
 } from '@photo-culler/image-utils/import';
-import { mediaKindOf } from '@photo-culler/image-utils/media';
+import { isAudioFile, isImageFile } from '@photo-culler/image-utils/media';
+import { splitTake } from '@photo-culler/image-utils/rename';
 import {
   WINDOWS_MAX_TARGET_PATH,
   clearContentKeys,
@@ -183,23 +184,30 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
 /**
  * The media the last card read found for a destination the import copies, by path. A run's copy
  * counts towards the delete only for these and their companions (`fromTheRead`): the entries come
- * from the renderer, and nothing else ties a `src` to the card — a `PRIVATE/` file, an audio take
- * or a file off the card must never be offered for deletion by a crafted request.
+ * from the renderer, and nothing else ties a `src` to the card — a `PRIVATE/` file, a video-camera
+ * clip (not copied yet) or a file off the card must never be offered for deletion by a crafted
+ * request.
  */
 let lastRead: { root: string; media: ReadonlySet<string> } | null = null;
 
 /**
  * Whether a copied entry came from the read: one of its media, or a file the planner carries with
- * one — a RAW's XMP, a THM — which the read lists as skipped. Such a companion is held to the
- * planner's own rule: in its photo's folder, named the photo's stem plus a literal dot.
+ * one — a RAW's XMP, a THM, an X8 take's `.bin` — which the read lists as skipped. Such a companion
+ * is held to the planner's own rule: in its file's folder, named that file's stem plus a literal
+ * dot, or for a track of an audio take (`261114_0050_MIX.wav`) the take's stem (`261114_0050.`).
  */
 function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolean {
   if (media.has(entry.src)) return true;
   const owner = entry.companionOf;
   if (owner === undefined || !media.has(owner)) return false;
+  if (path.dirname(entry.src) !== path.dirname(owner)) return false;
+  // A companion is never media of its own: a clip the read put under Video, named like a take or a
+  // photo, is not deleted on the strength of a file beside it — by a crafted request or otherwise.
+  if (isCardMedia(path.basename(entry.src))) return false;
   const stem = path.parse(owner).name;
+  const take = isAudioFile(owner) ? splitTake(stem)?.take : undefined;
   const name = path.basename(entry.src);
-  return path.dirname(entry.src) === path.dirname(owner) && name.startsWith(`${stem}.`);
+  return name.startsWith(`${stem}.`) || (take !== undefined && name.startsWith(`${take}.`));
 }
 
 /**
@@ -218,7 +226,7 @@ export async function readCard(
 
     const media = walked.filter((f) => isCardMedia(f.name)).map((f) => f.path);
     const { tags, unread } = await readCaptureTags(media, {
-      viaExifr: (p) => mediaKindOf(p) === 'image',
+      viaExifr: isImageFile,
       extraTags: IMPORT_TAGS,
       onProgress: (done, total) => onProgress({ phase: 'tags', done, total }),
     });
@@ -303,8 +311,9 @@ export const MAX_FAILS_IN_A_ROW = 5;
 const SPACE_MARGIN = 1.02;
 
 /**
- * The longest name the planner gives, with its separator: `YYYY-MM-DD HH-MM-SS-fff~hhhh.ext`,
- * 33 characters as rename-by-date's MAX_PATH budget counts it.
+ * The longest name the planner gives a photo, with its separator: `YYYY-MM-DD HH-MM-SS-fff~hhhh.ext`,
+ * 33 characters as rename-by-date's MAX_PATH budget counts it. A take's track names are longer and
+ * count by their own length.
  */
 const LONGEST_NAME = 33;
 
@@ -470,32 +479,42 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
   add('Quellen auf der Karte', foreign ? `${foreign.src} liegt nicht in ${source}` : null);
 
   // Probed, measured and tested for containment at the deepest folder that exists on the way to
-  // DCIM — that is the event's DCIM itself on a second import, and a DCIM that is a link into the
-  // card is caught there by its real path, which the event folder above it would not show.
-  const anchor = await existingAncestor(destinationFolder(eventFolder, 'DCIM'));
+  // each destination — that is the event's DCIM or Audio itself on a second import, and one that
+  // is a link into the card is caught there by its real path, which the event folder above it
+  // would not show. Every destination the import writes, not DCIM alone: an `Audio` linked into
+  // the card would otherwise pass while `DCIM` beside it is a real folder.
+  const destinations = [...PLANNED_DESTINATIONS].map((d) => destinationFolder(eventFolder, d));
+  const found = await Promise.all(destinations.map(existingAncestor));
+  const anchors = [...new Set(found.filter((a): a is string => a !== null))];
+  const anchor = anchors[0] ?? null;
   add(
     'Zielpfad erreichbar',
-    anchor ? null : `kein vorhandener Ordner über ${eventFolder}`,
-    anchor ?? undefined,
+    found.includes(null) ? `kein vorhandener Ordner über ${eventFolder}` : null,
+    anchors.join(', ') || undefined,
   );
 
-  const targetInSource = anchor !== null && (await isInside(anchor, source));
+  let targetInSource = false;
+  for (const a of anchors) if (await isInside(a, source)) targetInSource = true;
   const sourceInTarget = await isInside(source, eventFolder);
   add('Ziel liegt nicht in der Quelle', targetInSource ? `${eventFolder} läge in ${source}` : null);
   add('Quelle liegt nicht im Ziel', sourceInTarget ? `${source} liegt in ${eventFolder}` : null);
   // Probed only outside the card: nothing is written onto a card, not even a probe that is
   // removed again, and a target inside it is refused anyway.
-  if (anchor && !targetInSource && !sourceInTarget) {
-    add('Schreibprobe', await writeProbe(anchor), anchor);
+  if (anchors.length > 0 && !targetInSource && !sourceInTarget) {
+    for (const a of anchors) add('Schreibprobe', await writeProbe(a), a);
   }
 
   const targetFolders = [...new Set(copies.map((e) => e.targetFolder))];
   if (platform === 'win32') {
     const deepest = Math.max(
-      destinationFolder(eventFolder, 'DCIM').length,
+      ...destinations.map((f) => f.length),
       ...targetFolders.map((f) => f.length),
     );
-    const budget = WINDOWS_MAX_TARGET_PATH - (deepest + 1 + LONGEST_NAME);
+    // A take's track label makes a name longer than the photo form (`… MIX.wav`): the longest
+    // name this plan writes counts, at least the photo form's.
+    // A reduce, not a spread: a card can hold more files than a call takes arguments.
+    const longest = copies.reduce((n, e) => Math.max(n, e.targetName.length), LONGEST_NAME);
+    const budget = WINDOWS_MAX_TARGET_PATH - (deepest + 1 + longest);
     add(
       'MAX_PATH-Budget',
       budget >= 0 ? null : `Zielpfad ist ${-budget} Zeichen zu tief`,
@@ -504,7 +523,7 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
   }
 
   const counters: string[] = [];
-  for (const folder of new Set([destinationFolder(eventFolder, 'DCIM'), ...targetFolders])) {
+  for (const folder of new Set([...destinations, ...targetFolders])) {
     const names = await readdir(folder).catch(() => [] as string[]);
     counters.push(...names.filter((n) => COUNTER_NAME.test(n)));
   }

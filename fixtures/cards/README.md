@@ -83,8 +83,9 @@ The full Lumix mock is ~660 MB and takes seconds.
 - **The start time is not `DateTimeOriginal`.** ExifTool's `DateTimeOriginal` (BWF origination date and time) is
   the **end** of the take, and so is the file's mtime. The ladder as it stands would name a WAV by its end.
 - `TimeReference` (samples ÷ `SampleRate`) is the start to the sample, but counted from midnight of the day **the set
-  began** and running on past 24 h across the set: take 0054 (file name `261115_…`) has 24:45:02.952, take 0069 has
-  28:03:31. So the clock time is `TimeReference` modulo 24 h, and the date is that of `DateTimeOriginal − Duration`;
-  neither the file name's date nor `TimeReference` alone gives the right start.
+  began** and running on past 24 h across the set: take 0054 (file name `261115_…`) has 24:45:02.568, take 0069 has
+  28:03:31.472 — a take is 3599.904 s, so each following one starts 0.096 s earlier on the clock. So the clock time
+  is `TimeReference` modulo 24 h, and the date is that of `DateTimeOriginal − Duration`; neither the file name's date
+  nor `TimeReference` alone gives the right start.
 - Takes of one set: 0050–0056, 2026-11-14 20:45:02 to 2026-11-15 03:22:09; 0064–0069, 2026-11-28 23:03:31 to
   2026-11-29 04:45:05. Takes 0057–0063 are no longer on the card.

@@ -18,7 +18,7 @@ import type { PhotoGroup } from '@photo-culler/image-utils/grouping';
 import { groupByFolder, foldersOf } from '@photo-culler/image-utils/folders';
 import { buildFolderTree, rollUpCounts } from '@photo-culler/image-utils/tree';
 import type { FolderCounts, FolderNode, FolderOwnCounts } from '@photo-culler/image-utils/tree';
-import { isPlayableVideo, isVideoFile } from '@photo-culler/image-utils/media';
+import { isImageFile, isPlayableVideo } from '@photo-culler/image-utils/media';
 import type { FolderSection } from '@photo-culler/image-utils/folders';
 import { MIN_RATING, clampRating, isInRatingRange } from '@photo-culler/image-utils/rating';
 import { THUMB_MAX_EDGE } from '../lib/thumbnail-geometry';
@@ -1428,8 +1428,9 @@ export function usePhotoStore(): PhotoStoreAPI {
       // which routinely mixes photos and clips. A rating lives in the file, and
       // ExifTool writes XMP into an MP4 by rewriting the entire container —
       // seconds and gigabytes per keypress. Silently skipping is the right
-      // outcome: rating four photos and one video must rate the four.
-      if (isVideoFile(imagePath)) return;
+      // outcome: rating four photos and one video must rate the four. An X8
+      // take is 1 GB of WAV, so audio is skipped for the same reason.
+      if (!isImageFile(imagePath)) return;
 
       const value = clampRating(rating) ?? MIN_RATING;
       const pending = ratingWritesRef.current.get(imagePath);
@@ -1851,13 +1852,13 @@ export function usePhotoStore(): PhotoStoreAPI {
     };
 
     for (const image of state.images) {
-      const video = isVideoFile(image.extension);
+      const still = isImageFile(image.extension);
       // Each counter measures against what is POSSIBLE, not against the image
-      // count. A video is never scored, and a container Chromium cannot demux
-      // never gets a poster — measured against the plain total, a finished
-      // folder would read 25/28 for ever.
-      if (!video) bump(image.folder, 'scoreable');
-      if (!video || isPlayableVideo(image.extension)) bump(image.folder, 'thumbable');
+      // count. A video or an audio file is never scored, and neither audio nor
+      // a container Chromium cannot demux ever gets a picture — measured
+      // against the plain total, a finished folder would read 25/28 for ever.
+      if (still) bump(image.folder, 'scoreable');
+      if (still || isPlayableVideo(image.extension)) bump(image.folder, 'thumbable');
       if (state.qualityScores[image.path] != null) bump(image.folder, 'scored');
     }
 

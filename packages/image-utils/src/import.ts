@@ -22,7 +22,7 @@ import type {
 } from '@photo-culler/types';
 import { IMAGE_EXTENSIONS, extensionOf, isAudioFile, isVideoFile } from './media';
 import { nameFromTags, validateComponent } from './naming';
-import { joinPath, planCaptureNames, type PlanRenamesOptions } from './rename';
+import { joinPath, planCaptureNames, splitTake, type PlanRenamesOptions } from './rename';
 
 export type { CardFile, CardSkip, ImportDestination, ImportPlanEntry, ImportStatus };
 
@@ -163,7 +163,8 @@ export function classifyCard(records: readonly CardRecord[]): {
     if (key) photoCameras.add(key);
   }
 
-  // Stems of the media in each folder, longest first, for the companion reason.
+  // Stems of the media in each folder, longest first, for the companion reason. An audio file's
+  // take stem too: the X8's `261114_0050.bin` belongs to `261114_0050_MIX.wav`.
   const stemsByFolder = new Map<string, { stem: string; name: string }[]>();
   for (const { record, type } of typed) {
     if (!type) continue;
@@ -171,6 +172,8 @@ export function classifyCard(records: readonly CardRecord[]): {
     const stem = dot > 0 ? record.name.slice(0, dot) : record.name;
     const list = stemsByFolder.get(record.folder) ?? [];
     list.push({ stem, name: record.name });
+    const take = type === 'audio' ? splitTake(stem) : null;
+    if (take) list.push({ stem: take.take, name: record.name });
     stemsByFolder.set(record.folder, list);
   }
   for (const list of stemsByFolder.values()) list.sort((a, b) => b.stem.length - a.stem.length);
@@ -330,10 +333,10 @@ export function destinationFolder(eventFolder: string, destination: ImportDestin
 }
 
 /**
- * The destinations this import plans. `Audio` waits for the X8's start-time rule (Task-5) and
- * `Video` for a recorded video-camera card (Task-7); until then their files are only listed.
+ * The destinations this import plans. `Video` waits for a recorded video-camera card (Task-7);
+ * until then its files are only listed. `Audio` is named by each take's start (`bwfStart`).
  */
-export const PLANNED_DESTINATIONS: ReadonlySet<ImportDestination> = new Set(['DCIM']);
+export const PLANNED_DESTINATIONS: ReadonlySet<ImportDestination> = new Set(['DCIM', 'Audio']);
 
 /* ---------------------------------------------------------------------- plan -- */
 
@@ -351,17 +354,37 @@ export async function planImport(
 ): Promise<ImportPlanEntry[]> {
   const planned = files.filter((f) => PLANNED_DESTINATIONS.has(f.destination));
   const destinationOf = new Map(planned.map((f) => [f.path, f.destination]));
+  // A medium that is not planned here — a video camera's clip the import only lists, a file of a
+  // session left unticked — is never a companion of a planned file that shares its stem: it would
+  // travel into the wrong folder under another file's time. Out of the SOURCE listings only; a
+  // target's listing stays whole, since there every file holds its name.
+  const targets = new Set(
+    [...PLANNED_DESTINATIONS].map((d) => destinationFolder(eventFolder, d).toLowerCase()),
+  );
+  const plannedPaths = new Set(planned.map((f) => f.path));
+  const listing = new Map(options.listing);
+  for (const folder of new Set(planned.map((f) => f.folder))) {
+    const names = listing.get(folder);
+    if (!names || targets.has(folder.toLowerCase())) continue;
+    listing.set(
+      folder,
+      new Map([...names].filter(([name, path]) => !isCardMedia(name) || plannedPaths.has(path))),
+    );
+  }
   const plan = await planCaptureNames(
     planned.map((f) => ({ path: f.path, folder: f.folder, name: f.name, tags: f.tags })),
     (source) => destinationFolder(eventFolder, destinationOf.get(source.path)!),
-    options,
+    { ...options, listing },
     true,
   );
   return plan.entries.map(importEntry);
 }
 
-/** A `~hash` suffix, as `planWith` appends it: a tilde and four hex digits of the content key. */
-const HASH_SUFFIX = /~[0-9a-f]{4}(?:\.|$)/;
+/**
+ * A `~hash` suffix, as `planWith` appends it: a tilde and four hex digits of the content key, then
+ * the extension, the end, or a take's track label (`…~abcd MIX.wav`).
+ */
+const HASH_SUFFIX = /~[0-9a-f]{4}(?:[. ]|$)/;
 
 function importEntry(entry: RenamePlanEntry): ImportPlanEntry {
   const base = {

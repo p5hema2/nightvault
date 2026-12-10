@@ -105,6 +105,39 @@ describe('the selection through the store', () => {
     expect(writeRating).toHaveBeenCalledTimes(3);
   });
 
+  it('rates the photos of a selection and skips an audio take in it', async () => {
+    // A rating lives in the file; ExifTool would rewrite a 1 GB WAV per keypress.
+    const take = { ...img('261114_0050_MIX.wav'), extension: 'wav' };
+    (window.api.scanFolder as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      images: [img('1.jpg'), take],
+      directories: ['/A'],
+    });
+    const { result } = renderHook(() => usePhotoStore());
+    await act(async () => {
+      await result.current.openFolder('/A');
+    });
+    await act(async () => {
+      result.current.syncVisibleOrder(['/A/1.jpg', take.path]);
+    });
+    await act(async () => {
+      result.current.selectImage('/A/1.jpg', 'plain');
+    });
+    await act(async () => {
+      result.current.selectImage(take.path, 'range');
+    });
+
+    await act(async () => {
+      result.current.rateSelection(3);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+      await Promise.resolve();
+    });
+    expect(result.current.state.ratings['/A/1.jpg']).toBe(3);
+    expect(result.current.state.ratings[take.path] ?? 0).toBe(0);
+    expect(writeRating.mock.calls.map((c) => c[0])).toEqual(['/A/1.jpg']);
+  });
+
   it('collapses the selection when the cursor moves, which is what an arrow key does', async () => {
     const result = await openWithOrder();
     await act(async () => {

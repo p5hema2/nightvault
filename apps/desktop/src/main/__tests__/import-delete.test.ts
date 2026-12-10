@@ -208,10 +208,45 @@ describe('deleting the originals', () => {
   );
 
   it(
-    'never deletes what the import does not copy, such as an audio take, even when asked to',
+    'deletes an X8 take whole, its .bin with its tracks',
     async () => {
-      const { root, card, files } = await freshCard({ mixed: true, limit: 3 });
-      const take = files.find((f) => f.destination === 'Audio')!;
+      const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
+      roots.push(root);
+      const card = path.join(root, 'card');
+      await writeMockCard('tascam-x8', card, { sessions: [2], limit: 6 });
+      const { files } = await readCard(card, () => undefined);
+      // Two whole takes: four tracks, and two .bin files the read lists as their companions.
+      expect(files).toHaveLength(4);
+      const request = await plan(card, path.join(root, 'out', '2026-11-28 - Test'), files);
+      expect(request.entries).toHaveLength(6);
+
+      const result = await run(request);
+      expect(result.copied).toBe(6);
+      expect(await deleteImported(result.runId!)).toEqual({ deleted: 6, kept: 0, failed: [] });
+      // What is left is the recorder's own: its system file and its empty folders.
+      expect(await tree(card)).toEqual(['dr-1.sys']);
+      // Take 0064 began before midnight, take 0065 after it: one event, named by each start.
+      expect(await tree(path.join(root, 'out', '2026-11-28 - Test'))).toEqual([
+        'Audio/2026-11-28 23-03-31-952 3-4.wav',
+        'Audio/2026-11-28 23-03-31-952 MIX.wav',
+        'Audio/2026-11-28 23-03-31-952.bin',
+        'Audio/2026-11-29 00-03-31-856 3-4.wav',
+        'Audio/2026-11-29 00-03-31-856 MIX.wav',
+        'Audio/2026-11-29 00-03-31-856.bin',
+      ]);
+    },
+    SLOW,
+  );
+
+  it(
+    'never deletes what the import does not copy, such as a video camera’s clip, even when asked to',
+    async () => {
+      const { root, card } = await freshCard({ mixed: true, limit: 3 });
+      // A clip without Make/Model goes to Video, which the import only lists so far.
+      await writeFile(path.join(card, 'DCIM', 'DJI_0001.MP4'), 'a video camera clip');
+      const { files } = await readCard(card, () => undefined);
+      const take = files.find((f) => f.destination === 'Video')!;
+      expect(take.name).toBe('DJI_0001.MP4');
       const event = path.join(root, 'out', '2026-09-27 - Test');
       const dcim = path.join(event, 'DCIM');
       const result = await run({
@@ -222,8 +257,8 @@ describe('deleting the originals', () => {
             src: take.path,
             srcName: take.name,
             targetFolder: dcim,
-            targetName: '2026-09-27 10-00-00-000.wav',
-            targetPath: path.join(dcim, '2026-09-27 10-00-00-000.wav'),
+            targetName: '2026-09-27 10-00-00-000.mp4',
+            targetPath: path.join(dcim, '2026-09-27 10-00-00-000.mp4'),
             status: 'new',
           },
         ],
@@ -231,6 +266,42 @@ describe('deleting the originals', () => {
       expect(result.copied).toBe(1);
       expect(await deleteImported(result.runId!)).toEqual({ deleted: 0, kept: 1, failed: [] });
       await expect(stat(take.path)).resolves.toBeDefined();
+    },
+    SLOW,
+  );
+
+  it(
+    'never deletes a clip named as the companion of a take it is not, whatever the request says',
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
+      roots.push(root);
+      const card = path.join(root, 'card');
+      await writeMockCard('tascam-x8', card, { sessions: [2], limit: 3 });
+      // A clip of a video camera, named like the take's own stem: the read puts it under Video.
+      const clip = path.join(card, 'SOUND', '261128_0064.MP4');
+      await writeFile(clip, 'a video camera clip');
+      const { files } = await readCard(card, () => undefined);
+      expect(files.find((f) => f.path === clip)?.destination).toBe('Video');
+      const event = path.join(root, 'out', '2026-11-28 - Test');
+      const request = await plan(card, event, files);
+      expect(request.entries.some((e) => e.src === clip)).toBe(false);
+
+      const owner = files.find((f) => f.name.endsWith('_MIX.wav'))!.path;
+      const audio = path.join(event, 'Audio');
+      const forged = {
+        src: clip,
+        srcName: path.basename(clip),
+        targetFolder: audio,
+        targetName: '2026-11-28 23-03-31-952.mp4',
+        targetPath: path.join(audio, '2026-11-28 23-03-31-952.mp4'),
+        status: 'new' as const,
+        companionOf: owner,
+      };
+      const result = await run({ ...request, entries: [...request.entries, forged] });
+      expect(result.copied).toBe(request.entries.length + 1);
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted).toEqual({ deleted: request.entries.length, kept: 1, failed: [] });
+      expect(await readFile(clip, 'utf8')).toBe('a video camera clip');
     },
     SLOW,
   );

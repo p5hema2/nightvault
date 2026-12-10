@@ -122,11 +122,75 @@ describe('readCard on the mixed mock', () => {
       expect(byExt('.wav')).toHaveLength(26);
       expect(byExt('.wav').every((f) => f.destination === 'Audio')).toBe(true);
       expect(byExt('.wav')[0]!.device).toBe('TASCAM Portacapture X8');
-      // The X8's .bin is no media of its own; Task-5 carries it with its take.
-      expect(card.skipped.map((s) => path.basename(s.path))).toHaveLength(13);
+      // The X8's .bin is no media of its own; it travels with its take.
+      expect(card.skipped).toHaveLength(13);
+      expect(card.skipped.every((s) => s.reason.startsWith('Begleitdatei von '))).toBe(true);
     },
     SLOW,
   );
+});
+
+describe('readCard and planImport on the X8 mock', () => {
+  let dir: string;
+  let card: CardReadResult;
+
+  beforeAll(async () => {
+    dir = path.join(root, 'x8');
+    await mockCard('tascam-x8', dir);
+    card = await readQuietly(dir);
+  }, SLOW);
+
+  const stampOf = (name: string): string | null | undefined =>
+    card.files.find((f) => f.name === name)?.stamp;
+
+  it('dates each take by its start, read from bext by the real ExifTool', () => {
+    expect(card.error).toBeUndefined();
+    expect(card.warning).toBeUndefined();
+    expect(card.files).toHaveLength(26);
+    expect(card.files.every((f) => f.destination === 'Audio' && f.tag === 'TimeReference')).toBe(
+      true,
+    );
+    expect(stampOf('261114_0050_MIX.wav')).toBe('2026-11-14 20-45-02-952');
+    expect(stampOf('261114_0050_3-4.wav')).toBe('2026-11-14 20-45-02-952');
+    // 3599.904 s per take: each following one starts 0.096 s earlier on the clock.
+    expect(stampOf('261115_0054_MIX.wav')).toBe('2026-11-15 00-45-02-568');
+    expect(stampOf('261128_0064_MIX.wav')).toBe('2026-11-28 23-03-31-952');
+  });
+
+  it('gives the two sets as two sessions', () => {
+    const { sessions, undated } = buildSessions(card.files, 90);
+    expect(undated).toEqual([]);
+    expect(sessions.map((s) => [s.date, s.files.length])).toEqual([
+      ['2026-11-14', 14],
+      ['2026-11-28', 12],
+    ]);
+  });
+
+  it('plans the first set into Audio: 21 files, each take under its start', async () => {
+    const [first] = buildSessions(card.files, 90).sessions;
+    const event = path.join(root, 'x8-target', '2026-11-14 - Test');
+    const plan = await planImport({ eventFolder: event, files: first!.files });
+    expect(plan.error).toBeUndefined();
+    const entries = plan.entries!;
+    expect(entries).toHaveLength(21);
+    expect(entries.every((e) => e.status === 'new')).toBe(true);
+    expect(new Set(entries.map((e) => e.targetFolder))).toEqual(
+      new Set([path.join(event, 'Audio')]),
+    );
+    const names = entries.map((e) => e.targetName).sort();
+    expect(names.slice(0, 3)).toEqual([
+      '2026-11-14 20-45-02-952 3-4.wav',
+      '2026-11-14 20-45-02-952 MIX.wav',
+      '2026-11-14 20-45-02-952.bin',
+    ]);
+    expect(names.filter((n) => n.startsWith('2026-11-15 00-45'))).toEqual([
+      '2026-11-15 00-45-02-568 3-4.wav',
+      '2026-11-15 00-45-02-568 MIX.wav',
+      '2026-11-15 00-45-02-568.bin',
+    ]);
+    const bin = entries.find((e) => e.srcName === '261114_0050.bin')!;
+    expect(path.basename(bin.companionOf!)).toMatch(/^261114_0050_(MIX|3-4)\.wav$/);
+  });
 });
 
 describe('planImport against an event folder', () => {

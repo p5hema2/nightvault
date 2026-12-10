@@ -17,16 +17,17 @@ counters on each folder's own header. Folders can be created, deleted and moved 
 right-click menu, and a selection can be dragged onto a folder to move it.
 
 Videos are listed alongside the photos and can be viewed, renamed and deleted — but never rated,
-scored or rotated. Renaming is the second thing that changes a user's files: right-click a photo or
+scored or rotated. Audio (an X8 recorder's WAV takes) is listed too, renamed and deleted the same way,
+and not even played: the loupe names the file. Renaming is the second thing that changes a user's files: right-click a photo or
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
 **Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions and the
 event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. *Check* runs the preflight and
-*Copy* copies the photos and the photo camera's videos into `DCIM`, every file verified by a full MD5, and shows its
-report, from which the event folder opens in the culler. *Delete originals* in that report, two clicks within 6 s, is the
-only thing that changes the card: it removes the originals this run copied and verified, nothing else. The audio and
-video-camera imports are later tickets. Its state lives in `ImportView`, never in `usePhotoStore`.
+*Copy* copies the photos and the photo camera's videos into `DCIM` and a recorder's takes into `Audio`, every file
+verified by a full MD5, and shows its report, from which the event folder opens in the culler. *Delete originals* in
+that report, two clicks within 6 s, is the only thing that changes the card: it removes the originals this run copied
+and verified, nothing else. The video-camera import is a later ticket. Its state lives in `ImportView`, never in `usePhotoStore`.
 
 No server, no accounts, no network calls. All state lives beside the user's photos:
 `.photo-culler-results.json` (quality scores and nothing else) and a `.photo-culler-thumbs/`
@@ -324,6 +325,46 @@ keystroke of the event name, and the read costs ExifTool's 28 ms per video. The 
 `PRIVATE/AVCHD`, where AVCHD cameras keep their clips, and lists only media inside it; the rest is a camera's
 database. A `Private` folder anywhere else is an ordinary folder.
 
+**A BWF WAV is named by its START, and the tracks of a take by ONE name.** Two rules, both in
+`image-utils`, both added for the TASCAM X8 and both device-agnostic:
+
+- **`bwfStart` in `naming.ts` is a rung ABOVE the ladder, not in it.** A BWF recorder's
+  `DateTimeOriginal` (the `bext` origination date and time) and its mtime are the take's END; the
+  ladder would name a one-hour take by the time the next began. The clock is `TimeReference ÷
+  SampleRate` mod 24 h — the X8 counts from midnight of the day the SET began, past 24 h and past
+  2^32 samples — and the date that of `DateTimeOriginal − Duration`, choosing among three days the
+  one whose clock lies nearest that estimate, so a start a moment either side of midnight cannot
+  slip a day. A start more than a minute from that estimate is no time of day — the 0 a DAW writes,
+  a free-running timecode — and falls back to the ladder, as a WAV without `bext` does. Only a BWF
+  file carries `TimeReference`, so `TIMESTAMP_TAGS` and the 937-input golden test are untouched. The three tags are read with
+  `#` (`TIMESTAMP_READ_ARGS`): printed, `Duration` is `0:59:59` and loses the milliseconds. Note the
+  X8 splits a take every **3599.904 s**, not every hour, so each following take of a set starts
+  0.096 s earlier on the clock — take 0054 is `00-45-02-568`, not `-952`.
+- **`findTakes` in `rename.ts`** groups audio files of one folder named `<take>_<track>` with the
+  very same start, when there are two of them or a non-media file of the take's own stem lies
+  beside them: `261114_0050_MIX.wav`, `_3-4.wav` and `261114_0050.bin` become `<stamp> MIX.wav`,
+  `<stamp> 3-4.wav` and `<stamp>.bin` (Martin, 2026-12-10, option A), one suffix for all on a
+  collision (`<stamp>~abcd MIX.wav`). The conditions keep a dictaphone's `Rec_1.wav`/`Rec_2.wav`
+  (two times), a lone `Voice_001.mp3` and a photo's voice memo out of it. **It recognises its own
+  output too** — `<stamp>[~hash] <track>`, the exact generated stem only — or a second rename over
+  an imported event strips every label and splits the take; `splitTake` is that one place. The
+  capture-time plans (rename and import) label after a space. A move has no start to compare, so
+  there only the take's own file proves a take; it keeps each name as it is and carries the `.bin`
+  along (on a collision the whole take shares one suffix, after the take stem).
+- **A group's TARGET folder is part of its key**, so a photo and a voice memo of one stem
+  (`IMG_1.JPG`, `IMG_1.WAV`) go to `DCIM` and `Audio` each. Two groups can then own one stem, so
+  a companion of a stem with rivals goes with ONE (`companionOwner`): the group of the member whose
+  whole name it carries (`IMG_1.JPG.xmp`), else one that is not all audio, else the first. Without
+  that a companion was planned twice — `assertNoOverlap` checks targets, not sources, and passes
+  it — or the photo's XMP followed the memo into `Audio`. Rivals are looked up in a stem index,
+  never by listing every group's companions up front: that turned a re-run over a named 2000-photo
+  JPEG+RAW folder from 16 ms into 412 s.
+- **The delete's `fromTheRead` accepts a non-media file of the audio owner's take stem** — wider
+  than the planner, which forms a take only under the conditions above, but only a copy verified by
+  MD5 is ever deleted. It refuses any companion that is card media itself, and the import's plan
+  drops every medium it was not asked to plan (a `Video` clip, a file of an unticked session) from
+  the source listings, so such a file never travels as a companion into the wrong folder.
+
 **The import's copy is the third thing that writes a user's files, and it verifies every one.** `copyVerified` in
 `main/import.ts` hashes the source WHILE reading it (1 MiB blocks; ~8 % against the card's speed), creates the
 target with `wx`, flushes it (`datasync`, so a write the drive refuses after the fact fails the file), reads the
@@ -413,7 +454,11 @@ only way to ask.
 **Videos are listed, but they are not photos, and five paths say so separately.** `media.ts` is the
 single answer to "is this a video?" — deliberately NOT a field on `ImageFileInfo`, because the
 extension is already carried there and a second copy of one fact is a second thing to keep honest.
-What follows from it:
+Audio is listed as well since Task-5 and gets every "no" below too, so the pixel and rating paths ask
+`isImageFile` ("a still"), never `!isVideoFile`: the two meant the same only while stills and videos
+were all there was, and a WAV handed to the decoder or to a rating write fails as a clip did. Audio
+has no thumbnail at all — `loadThumbnail` refuses it before the cache lookup and `ThumbnailCell` draws
+a tile — and the loupe names it instead of playing it. What follows from it:
 
 - **No rating.** `setRating` returns early for a video, and the check is in the STORE rather than
   only in the cell that hides the stars, because the 0-5 keys act on the whole selection and a

@@ -3,8 +3,10 @@ import {
   IMAGE_EXTENSIONS,
   VIDEO_EXTENSIONS,
   PLAYABLE_VIDEO_EXTENSIONS,
+  AUDIO_EXTENSIONS,
   extensionOf,
   mediaKindOf,
+  isImageFile,
   isMediaFile,
   isVideoFile,
   isPlayableVideo,
@@ -48,17 +50,39 @@ describe('mediaKindOf', () => {
     },
   );
 
+  it.each(['wav', 'mp3', 'flac', 'm4a', 'aif', 'aiff'])('calls %s audio', (ext) => {
+    expect(mediaKindOf(`x.${ext}`)).toBe('audio');
+  });
+
+  it('lists audio, so the culler shows an X8 take', () => {
+    expect(isMediaFile('261114_0050_MIX.wav')).toBe(true);
+    // The take's .bin is no media of its own; it travels with its take.
+    expect(isMediaFile('261114_0050.bin')).toBe(false);
+  });
+
   it('ignores case', () => {
     expect(mediaKindOf('C0001.MP4')).toBe('video');
     expect(mediaKindOf('P1.JPEG')).toBe('image');
   });
 });
 
-describe('the two sets', () => {
+describe('isImageFile', () => {
+  it('is true for a still only: what the culler decodes, scores and rates', () => {
+    expect(isImageFile('P1.JPG')).toBe(true);
+    expect(isImageFile('png')).toBe(true);
+    expect(isImageFile('C0001.MP4')).toBe(false);
+    expect(isImageFile('261114_0050_MIX.wav')).toBe(false);
+    expect(isImageFile('README')).toBe(false);
+  });
+});
+
+describe('the three sets', () => {
   it('do not overlap', () => {
     for (const ext of VIDEO_EXTENSIONS) {
       expect(IMAGE_EXTENSIONS.has(ext)).toBe(false);
+      expect(AUDIO_EXTENSIONS.has(ext)).toBe(false);
     }
+    for (const ext of AUDIO_EXTENSIONS) expect(IMAGE_EXTENSIONS.has(ext)).toBe(false);
   });
 
   it('carry the video half of rename-by-date\u2019s @EXT list, so both tools agree', () => {

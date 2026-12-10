@@ -1,7 +1,13 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type { ImageFileInfo, QualitySubscores } from '@photo-culler/types';
 import { StarRating } from './StarRating';
-import { extensionOf, isVideoFile, videoMimeType } from '@photo-culler/image-utils/media';
+import {
+  extensionOf,
+  isAudioFile,
+  isImageFile,
+  isVideoFile,
+  videoMimeType,
+} from '@photo-culler/image-utils/media';
 import { useZoomPan } from '../hooks/useZoomPan';
 import { useFullImage } from '../hooks/useFullImage';
 import { appUrlFor } from '../lib/app-url';
@@ -136,6 +142,10 @@ export function DetailImageViewer({
    * handler answers Range requests precisely so this can seek.
    */
   const isVideo = focusedImage !== null && isVideoFile(focusedImage.name);
+  /** A still: the only kind read whole, decoded, zoomed and rated here. */
+  const isStill = focusedImage !== null && isImageFile(focusedImage.name);
+  /** Audio is named, not played: a 1 GB take is no thing to pull through IPC. */
+  const isAudio = focusedImage !== null && isAudioFile(focusedImage.name);
   const videoUrl = isVideo && focusedImage ? appUrlFor(focusedImage.path) : null;
   const videoType = focusedImage ? videoMimeType(focusedImage.name) : null;
 
@@ -144,10 +154,10 @@ export function DetailImageViewer({
     const idx = allImages.findIndex((img) => img.path === focusedImageId);
     if (idx === -1) return [];
     const paths: string[] = [];
-    // Neighbours are read whole, so a clip beside the photo you are looking at
-    // must not be prefetched.
-    if (idx > 0 && !isVideoFile(allImages[idx - 1]!.name)) paths.push(allImages[idx - 1]!.path);
-    if (idx < allImages.length - 1 && !isVideoFile(allImages[idx + 1]!.name)) {
+    // Neighbours are read whole, so a clip or a take beside the photo you are
+    // looking at must not be prefetched.
+    if (idx > 0 && isImageFile(allImages[idx - 1]!.name)) paths.push(allImages[idx - 1]!.path);
+    if (idx < allImages.length - 1 && isImageFile(allImages[idx + 1]!.name)) {
       paths.push(allImages[idx + 1]!.path);
     }
     return paths;
@@ -157,7 +167,7 @@ export function DetailImageViewer({
   // already makes the common case a cache hit. `reloadToken` covers the one way
   // an original can change without its path changing: a rotation writes the
   // file's EXIF Orientation tag, and the bytes already read carry the old one.
-  const { url: imageUrl, isLoading } = useFullImage(isVideo ? null : focusedImageId, {
+  const { url: imageUrl, isLoading } = useFullImage(isStill ? focusedImageId : null, {
     neighbours,
     reloadToken: fileRevision,
   });
@@ -281,7 +291,7 @@ export function DetailImageViewer({
 
       {/* Rating. stopPropagation because the container's mousedown starts a
           pan, and a rating click is not a drag. */}
-      {focusedImage && !isVideo && (
+      {focusedImage && isStill && (
         <div
           className="absolute top-2 right-2 z-20 bg-gray-800/80 rounded px-2 py-1"
           onMouseDown={(e) => e.stopPropagation()}
@@ -340,8 +350,23 @@ export function DetailImageViewer({
         </div>
       )}
 
+      {isAudio && focusedImage && (
+        <div className="flex h-full w-full items-center justify-center p-4">
+          <div
+            className="rounded-lg border border-gray-700 bg-gray-800/60 px-6 py-5 text-center"
+            data-testid="detail-audio"
+          >
+            <p className="text-sm text-gray-300">{focusedImage.name}</p>
+            <p className="mt-2 max-w-sm text-xs text-gray-500">
+              Audio wird hier nicht abgespielt. Die Datei lässt sich umbenennen, verschieben und
+              löschen, aber nicht bewerten.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Blurred placeholder */}
-      {!isVideo && isLoading && (
+      {isStill && isLoading && (
         <div className="absolute inset-0 flex items-center justify-center">
           <canvas
             ref={placeholderCanvasRef}

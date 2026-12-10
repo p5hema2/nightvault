@@ -2,7 +2,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { join, extname } from 'node:path';
 import type { ImageFileInfo, ScanProgress } from '@photo-culler/types';
 import { readImageMetadata } from './metadata';
-import { isMediaFile, isVideoFile } from './media';
+import { isImageFile, isMediaFile } from './media';
 import { sortImages } from './sorting';
 
 /**
@@ -183,8 +183,10 @@ async function readMetadataPass({
       // which only exiftool reads, and the one place that needs it is the
       // rename planner, which asks exiftool directly and in bulk. Until then
       // grouping falls back to `lastModified` — which for a file straight off
-      // a card IS the capture time, because the camera wrote it.
-      if (!isVideoFile(image.extension)) {
+      // a card IS the capture time, because the camera wrote it. A WAV is no
+      // still either, and its file time is the END of the take: it is grouped
+      // by that, and only a rename names it by its start (`bwfStart`).
+      if (isImageFile(image.extension)) {
         Object.assign(image, await readImageMetadata(image.path));
       }
       completed += 1;

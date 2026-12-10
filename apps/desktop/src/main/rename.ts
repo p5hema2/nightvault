@@ -45,7 +45,7 @@ import type {
   ResultsFile,
 } from '@photo-culler/types';
 import { planMoves, planRenames, type RenameSource } from '@photo-culler/image-utils/rename';
-import { isMediaFile, isVideoFile } from '@photo-culler/image-utils/media';
+import { isImageFile, isMediaFile } from '@photo-culler/image-utils/media';
 import {
   readImageMetadata,
   readCaptureLadder,
@@ -246,7 +246,8 @@ const LADDER_CONCURRENCY = 16;
  *
  * A video has to go the slow way: its date lives in the `moov` atom and exifr
  * does not read one. There are 274 of those against 21 747 stills in the
- * archive this was measured on, so the slow path is 1.2% of the work.
+ * archive this was measured on, so the slow path is 1.2% of the work. So does
+ * audio: a WAV's start lives in its `bext` chunk, which only exiftool reads.
  *
  * `FileModifyDate` is spliced in from the mtime for BOTH paths — it is not an
  * EXIF tag, and it is the rung that names a file with no metadata at all.
@@ -265,7 +266,7 @@ export async function readCaptureTags(
     onProgress?: (done: number, total: number) => void;
   } = {},
 ): Promise<{ tags: Map<string, Record<string, string>>; unread: string[] }> {
-  const { viaExifr = (p: string) => !isVideoFile(p), extraTags = [], onProgress } = options;
+  const { viaExifr = isImageFile, extraTags = [], onProgress } = options;
   const out = new Map<string, Record<string, string>>();
 
   const stills = paths.filter((p) => viaExifr(p));
