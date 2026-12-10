@@ -12,6 +12,18 @@
       "status": "wip",
       "pr": "-",
       "title": "Import the X8 recorder: WAV takes into Audio, named by the start of each take"
+    },
+    {
+      "id": "Task-8",
+      "lane": "DESKTOP-BFCGO7I/lane-2",
+      "user": "martin-hess",
+      "section": "CI",
+      "since": "2026-12-10T15:04:48.000Z",
+      "branch": "feat/task-8-github-actions-build-only-when-releases",
+      "size": "S",
+      "status": "wip",
+      "pr": "-",
+      "title": "GitHub Actions build only when releases.yml names a new version and its commit"
     }
   ]
 }
