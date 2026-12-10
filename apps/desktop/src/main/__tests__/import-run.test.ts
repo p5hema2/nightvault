@@ -225,6 +225,16 @@ describe('the check', () => {
     },
   );
 
+  it.skipIf(process.platform === 'win32')(
+    'refuses an event Audio that is a link into the card, its DCIM real',
+    async () => {
+      const event = path.join(root, 'linked-audio', '2026-09-27 - Test');
+      await mkdir(path.join(event, 'DCIM'), { recursive: true });
+      await symlink(path.join(card, 'DCIM'), path.join(event, 'Audio'));
+      expect(await failing(await plan(event))).toContain('Ziel liegt nicht in der Quelle');
+    },
+  );
+
   it('refuses a relative event folder, a source off the card and a folder off its target', async () => {
     const relative = {
       source: card,

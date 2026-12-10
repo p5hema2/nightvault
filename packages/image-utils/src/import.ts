@@ -22,7 +22,7 @@ import type {
 } from '@photo-culler/types';
 import { IMAGE_EXTENSIONS, extensionOf, isAudioFile, isVideoFile } from './media';
 import { nameFromTags, validateComponent } from './naming';
-import { joinPath, planCaptureNames, type PlanRenamesOptions } from './rename';
+import { joinPath, planCaptureNames, splitTake, type PlanRenamesOptions } from './rename';
 
 export type { CardFile, CardSkip, ImportDestination, ImportPlanEntry, ImportStatus };
 
@@ -163,7 +163,8 @@ export function classifyCard(records: readonly CardRecord[]): {
     if (key) photoCameras.add(key);
   }
 
-  // Stems of the media in each folder, longest first, for the companion reason.
+  // Stems of the media in each folder, longest first, for the companion reason. An audio file's
+  // take stem too: the X8's `261114_0050.bin` belongs to `261114_0050_MIX.wav`.
   const stemsByFolder = new Map<string, { stem: string; name: string }[]>();
   for (const { record, type } of typed) {
     if (!type) continue;
@@ -171,6 +172,8 @@ export function classifyCard(records: readonly CardRecord[]): {
     const stem = dot > 0 ? record.name.slice(0, dot) : record.name;
     const list = stemsByFolder.get(record.folder) ?? [];
     list.push({ stem, name: record.name });
+    const take = type === 'audio' ? splitTake(stem) : null;
+    if (take) list.push({ stem: take.take, name: record.name });
     stemsByFolder.set(record.folder, list);
   }
   for (const list of stemsByFolder.values()) list.sort((a, b) => b.stem.length - a.stem.length);
@@ -330,10 +333,10 @@ export function destinationFolder(eventFolder: string, destination: ImportDestin
 }
 
 /**
- * The destinations this import plans. `Audio` waits for the X8's start-time rule (Task-5) and
- * `Video` for a recorded video-camera card (Task-7); until then their files are only listed.
+ * The destinations this import plans. `Video` waits for a recorded video-camera card (Task-7);
+ * until then its files are only listed. `Audio` is named by each take's start (`bwfStart`).
  */
-export const PLANNED_DESTINATIONS: ReadonlySet<ImportDestination> = new Set(['DCIM']);
+export const PLANNED_DESTINATIONS: ReadonlySet<ImportDestination> = new Set(['DCIM', 'Audio']);
 
 /* ---------------------------------------------------------------------- plan -- */
 

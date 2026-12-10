@@ -70,11 +70,12 @@ export const PLAYABLE_VIDEO_EXTENSIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Audio the import sorts into an event's `Audio/` folder.
+ * Audio: the import sorts it into an event's `Audio/` folder, and the culler lists it.
  *
- * Deliberately NOT a `MediaKind` yet: the culler neither lists nor plays audio, and the scanner
- * asks `isMediaFile`. Only the import knows it; making audio a kind the culler lists is Task-5's.
- * The TASCAM Portacapture X8 records WAV (BWF) or MP3; the rest are the usual recorder formats.
+ * Listed, renamed, moved and deleted like any file — but never rated, scored, rotated or
+ * thumbnailed, for the reasons a video is not (`isImageFile`), and not played: the loupe names
+ * the file instead. The TASCAM Portacapture X8 records WAV (BWF) or MP3; the rest are the usual
+ * recorder formats.
  */
 export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
   'wav',
@@ -90,7 +91,7 @@ export function isAudioFile(nameOrExtension: string): boolean {
   return AUDIO_EXTENSIONS.has(extensionOf(nameOrExtension));
 }
 
-export type MediaKind = 'image' | 'video';
+export type MediaKind = 'image' | 'video' | 'audio';
 
 /** Normalise anything filename-shaped to a bare lower-case extension. */
 export function extensionOf(nameOrExtension: string): string {
@@ -104,12 +105,24 @@ export function mediaKindOf(nameOrExtension: string): MediaKind | null {
   const ext = extensionOf(nameOrExtension);
   if (IMAGE_EXTENSIONS.has(ext)) return 'image';
   if (VIDEO_EXTENSIONS.has(ext)) return 'video';
+  if (AUDIO_EXTENSIONS.has(ext)) return 'audio';
   return null;
 }
 
 /** True for anything the scanner should list. */
 export function isMediaFile(nameOrExtension: string): boolean {
   return mediaKindOf(nameOrExtension) !== null;
+}
+
+/**
+ * True for a still: the one kind the culler decodes, thumbnails, scores and rates.
+ *
+ * The question every pixel and rating path asks. It used to be asked as "not a video", which was
+ * the same answer while stills and videos were all there was; with audio listed it is not, and a
+ * WAV handed to the thumbnail decoder or to a rating write would fail the same way a clip did.
+ */
+export function isImageFile(nameOrExtension: string): boolean {
+  return IMAGE_EXTENSIONS.has(extensionOf(nameOrExtension));
 }
 
 /**

@@ -5,7 +5,13 @@ import { clickModifier } from '../lib/selection';
 import type { SelectionClickModifier } from '../lib/selection';
 import { appUrlFor } from '../lib/app-url';
 import { fitToBox, THUMB_MAX_EDGE } from '../lib/thumbnail-geometry';
-import { isVideoFile, isPlayableVideo, extensionOf } from '@photo-culler/image-utils/media';
+import {
+  isAudioFile,
+  isImageFile,
+  isVideoFile,
+  isPlayableVideo,
+  extensionOf,
+} from '@photo-culler/image-utils/media';
 import { StarRating } from './StarRating';
 import type { StarRatingSize } from './StarRating';
 
@@ -144,9 +150,11 @@ export function ThumbnailCell({
    * time.
    */
   const isVideo = isVideoFile(image.name);
+  /** Audio is listed but never drawn: a tile with its extension, no stars. */
+  const isAudio = isAudioFile(image.name);
   // Five empty stars on every unrated cell would be noise where they cannot be
   // clicked anyway; where they can, they are the affordance.
-  const showStars = !isVideo && (stars.interactive || (rating ?? 0) > 0);
+  const showStars = isImageFile(image.name) && (stars.interactive || (rating ?? 0) > 0);
   /**
    * A video the app lists but cannot draw a frame from — and WHY.
    *
@@ -253,7 +261,31 @@ export function ThumbnailCell({
             )}
           </div>
         )}
-        {thumbnail === 'error' && !isVideo && (
+        {isAudio && (
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-gray-800"
+            data-testid="thumbnail-audio-placeholder"
+          >
+            <svg
+              className="h-8 w-8 text-gray-500"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              strokeLinecap="round"
+            >
+              <line x1="4" y1="10" x2="4" y2="14" />
+              <line x1="8" y1="7" x2="8" y2="17" />
+              <line x1="12" y1="4" x2="12" y2="20" />
+              <line x1="16" y1="8" x2="16" y2="16" />
+              <line x1="20" y1="11" x2="20" y2="13" />
+            </svg>
+            <span className="font-mono text-[10px] uppercase tracking-wide text-gray-400">
+              {extensionOf(image.name)}
+            </span>
+          </div>
+        )}
+        {thumbnail === 'error' && !isVideo && !isAudio && (
           <div
             className="absolute inset-0 flex items-center justify-center bg-gray-700"
             data-testid="thumbnail-error"

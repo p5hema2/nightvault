@@ -4,6 +4,7 @@ import {
   joinPath,
   planMoves,
   planRenames,
+  splitTake,
   type RenameSource,
   type PlanRenamesOptions,
 } from '../rename';
@@ -472,6 +473,94 @@ describe('planRenames — the safety post-condition', () => {
   });
 });
 
+describe('planRenames — the tracks of an audio take', () => {
+  /** An X8 take's BWF tags: both tracks carry the same start. */
+  const BWF = {
+    DateTimeOriginal: '2026:11:14 21:45:03',
+    Duration: '3599.904',
+    TimeReference: '3585741696',
+    SampleRate: '48000',
+  };
+  const mix = '/s/261114_0050_MIX.wav';
+  const tracks = '/s/261114_0050_3-4.wav';
+  const bin = '/s/261114_0050.bin';
+
+  it('splits a take stem from its track', () => {
+    expect(splitTake('261114_0050_MIX')).toEqual({ take: '261114_0050', track: 'MIX' });
+    expect(splitTake('261114_0050_3-4')).toEqual({ take: '261114_0050', track: '3-4' });
+    expect(splitTake('P1000001')).toBeNull();
+  });
+
+  it('names the take by its start, each track as a label, the .bin with it', async () => {
+    const plan = await planRenames(
+      [src(mix, BWF), src(tracks, BWF)],
+      opts([mix, tracks, bin, '/s/dr-1.sys']),
+    );
+    expect(plan.entries.map((e) => [e.srcName, e.targetName, e.companionOf])).toEqual([
+      ['261114_0050_MIX.wav', '2026-11-14 20-45-02-952 MIX.wav', undefined],
+      // A companion follows the file that named its group.
+      ['261114_0050.bin', '2026-11-14 20-45-02-952.bin', mix],
+      ['261114_0050_3-4.wav', '2026-11-14 20-45-02-952 3-4.wav', undefined],
+    ]);
+    expect(plan.entries.every((e) => e.tag === 'TimeReference')).toBe(true);
+  });
+
+  it('recognises a one-track take by its .bin', async () => {
+    const plan = await planRenames([src(mix, BWF)], opts([mix, bin]));
+    expect(plan.entries.map((e) => e.targetName)).toEqual([
+      '2026-11-14 20-45-02-952 MIX.wav',
+      '2026-11-14 20-45-02-952.bin',
+    ]);
+  });
+
+  it('gives every file of the take the same suffix on a collision', async () => {
+    const other = '/s/2026-11-14 20-45-02-952 MIX.wav';
+    const plan = await planRenames(
+      [src(mix, BWF), src(tracks, BWF)],
+      opts([mix, tracks, bin, other], { contentKey: keyer({ [mix]: 'abcd0000' }) }),
+    );
+    expect(plan.entries.map((e) => e.targetName)).toEqual([
+      '2026-11-14 20-45-02-952~abcd MIX.wav',
+      '2026-11-14 20-45-02-952~abcd.bin',
+      '2026-11-14 20-45-02-952~abcd 3-4.wav',
+    ]);
+  });
+
+  it('keeps two recordings that merely share a prefix apart', async () => {
+    // A dictaphone's Rec_1 and Rec_2: two takes at two times, no file of a stem `Rec`.
+    const one = '/s/Rec_1.wav';
+    const two = '/s/Rec_2.wav';
+    const plan = await planRenames(
+      [src(one, DATE('2026:11:14 10:00:00')), src(two, DATE('2026:11:14 11:00:00'))],
+      opts([one, two]),
+    );
+    expect(plan.entries.map((e) => e.targetName)).toEqual([
+      '2026-11-14 10-00-00-000.wav',
+      '2026-11-14 11-00-00-000.wav',
+    ]);
+  });
+
+  it('gives a lone audio file with an underscore the name any file gets', async () => {
+    const voice = '/s/Voice_001.mp3';
+    const plan = await planRenames([src(voice, DATE('2026:11:14 10:00:00'))], opts([voice]));
+    expect(plan.entries.map((e) => e.targetName)).toEqual(['2026-11-14 10-00-00-000.mp3']);
+  });
+
+  it('never groups photos by an underscore', async () => {
+    const a = '/s/IMG_1.JPG';
+    const b = '/s/IMG_2.JPG';
+    const same = DATE('2026:11:14 10:00:00');
+    const plan = await planRenames(
+      [src(a, same), src(b, same)],
+      opts([a, b], { contentKey: keyer({ [b]: 'bbbb0000' }) }),
+    );
+    expect(plan.entries.map((e) => e.targetName)).toEqual([
+      '2026-11-14 10-00-00-000.jpg',
+      '2026-11-14 10-00-00-000~bbbb.jpg',
+    ]);
+  });
+});
+
 describe('planMoves', () => {
   const DEST = '/dest';
 
@@ -577,6 +666,16 @@ describe('planMoves', () => {
       'IMG_1.rw2.xmp',
     ]);
     expect(plan.entries.every((e) => e.targetFolder === DEST)).toBe(true);
+  });
+
+  it('keeps each track of a take under its own name', async () => {
+    const mix = '/s/261114_0050_MIX.wav';
+    const tracks = '/s/261114_0050_3-4.wav';
+    const plan = await planMoves([src(mix), src(tracks)], DEST, moveOpts([mix, tracks]));
+    expect(plan.entries.map((e) => e.targetName)).toEqual([
+      '261114_0050_MIX.wav',
+      '261114_0050_3-4.wav',
+    ]);
   });
 
   it('merges two folders without letting either overwrite the other', async () => {

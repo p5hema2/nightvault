@@ -14,7 +14,7 @@ depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
 statusdate: '2026-12-10T15:58+01:00'
-touched: '2026-12-10T15:58+01:00'
+touched: '2026-12-10T16:10+01:00'
 ---
 
 # Task-5 · Import the X8 recorder: WAV takes into Audio, named by the start of each take
@@ -81,8 +81,62 @@ the photos'.
 
 ## Work log
 
+### 2026-12-10 — analysed, slice planned
+
+- Prerequisites: Task-3 (and Task-1, Task-2, Task-4) are delivered on `origin/main` (the base of this branch).
+- No area agent: `agents.mjs` lists none for `code`, so the session builds the slice itself. No external reviewer
+  is configured (`external-review.mjs --list` exit 3): the reviews are `reviewer` and `security`.
+- **The ticket's example for take 0054 is off by 0.384 s.** By the rule the criteria state (clock =
+  `TimeReference ÷ SampleRate` mod 24 h, milliseconds kept), take 0054 starts 4 276 923 264 / 48 000 = 89 102.568 s →
+  **2026-11-15 00:45:02.568**, not .952: the X8 splits a take every 3599.904 s, not every full hour, so each
+  following take starts 0.096 s earlier on the clock (0050 .952, 0051 .856, … 0054 .568). The rule wins over the
+  example; the tests pin .568 and say why. Take 0064 → 2026-11-28 23:03:31.952.
+- The plan, by the architecture goal ("pure logic in `image-utils`, side effects in `main`"):
+  - `naming.ts`: a BWF rung **above** the ladder that applies only when `TimeReference` and `SampleRate` are read
+    (only a BWF WAV carries them); the date is the day of `DateTimeOriginal − Duration`, taken as the day whose
+    clock time lies nearest that estimate, so a start a fraction of a second either side of midnight cannot slip a
+    day. The photo ladder and its golden file stay as they are.
+  - `rename.ts`: the files of a take share one base name: audio files of one folder named `<take>_<track>` with the
+    same start form a take when there are two of them or a file `<take>.*` lies beside them; each is named
+    `<stamp> <track>.<ext>`, the take's own `<take>.*` files travel as companions as `<stamp>.<ext>` (option A).
+    Same allocator, so the import and an in-place rename in the culler name a take alike; moves keep their stems.
+  - `media.ts`: audio becomes a `MediaKind`; the scanner lists it; `isImageFile` answers "a still the culler
+    decodes, rates and scores", and the renderer's rating, scoring, thumbnail and loupe paths ask it where they
+    asked `!isVideoFile`.
+  - `import.ts` (both): `Audio` joins the planned destinations; the preflight checks every destination folder, not
+    DCIM alone; the delete accepts a take's `.bin` as the companion it is.
+  - `exiftool.ts`: the ladder read also takes `TimeReference`, `SampleRate` and `Duration` as numbers.
+
+### 2026-12-10 — built by the session, all checks green
+
+- `naming.ts`: `bwfStart` and the rung above the ladder (`BWF_START_TAG = 'TimeReference'`); `TIMESTAMP_TAGS` and the
+  golden file unchanged. `naming.test.ts`: takes 0050 (20-45-02-952), 0054 (2026-11-15 00-45-02-568), 0056 (reference
+  past 2^32), 0064 (2026-11-28 23-03-31-952), a start just before midnight whose estimate lands after it, the
+  fall-backs.
+- `rename.ts`: `splitTake`, `findTakes` and the track label in the allocation and the companion pass. Tests: a take
+  with its `.bin`, a one-track take found by its `.bin`, one suffix for a whole take, `Rec_1`/`Rec_2` and
+  `Voice_001.mp3` and photos never grouped, a move keeps the stems.
+- `media.ts`: `audio` is a `MediaKind`, `isImageFile`; the scanner lists audio without exifr. Renderer: rating
+  (`setRating`), scoring, the scoreable/thumbable counters, the thumbnail loader, the neighbour prefetch and the loupe
+  ask `isImageFile`; `ThumbnailCell` draws an audio tile without stars; the loupe names an audio file. Store test: a
+  rating key over a photo and a WAV writes the photo only.
+- Import: `Audio` planned; the preflight anchors, probes and tests containment for every destination (new test: an
+  event `Audio` linked into the card is refused while its `DCIM` is real); `fromTheRead` accepts a track's `.bin`.
+  `exiftool.ts` reads `TimeReference#`, `SampleRate#`, `Duration#` (checked by hand: `-fast2` still reaches them).
+- Main tests on the real X8 mock with the real ExifTool: 26 WAVs into Audio dated by `TimeReference`, two sessions
+  (2026-11-14: 14, 2026-11-28: 12), session 1 plans 21 files, take 0050's three under `2026-11-14 20-45-02-952`;
+  a copy and delete of two takes leaves only `dr-1.sys` on the card. The test that a crafted request cannot delete an
+  uncopied file now uses a video-camera clip, since audio is copied now.
+- Documents: CLAUDE.md (intro, the videos trap, a new BWF/take trap), `docs/nightvault-plan.md` (option A under
+  Entscheidungen), `fixtures/cards/README.md` (take 0054 is 24:45:02.568).
+- Checks: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (image-utils 530, desktop 466, mock-card 15)
+  and `pnpm build` (renderer CSS 40.6 kB, no WASI) green.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 1b6f87ec-b5b9-43e8-b1be-6e99629aad19 | main | Task-5 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 93 | 186 | 0 | 270,344 | 20,461,501 | 71,318 | 0 | 0 | 0:10:16.368 | 0:12:02.965 | 2026-12-10 14:58:31 | 2026-12-10 15:10:32 |
+| **Total** |  |  |  |  |  |  |  | 93 | 186 | 0 | 270,344 | 20,461,501 | 71,318 | 0 | 0 | 0:10:16.368 | 0:12:02.965 | 2026-12-10 14:58:31 | 2026-12-10 15:10:32 |

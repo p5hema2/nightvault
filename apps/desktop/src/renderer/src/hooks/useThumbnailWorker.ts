@@ -1,5 +1,5 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
-import { isPlayableVideo, isVideoFile } from '@photo-culler/image-utils/media';
+import { isAudioFile, isPlayableVideo, isVideoFile } from '@photo-culler/image-utils/media';
 import { THUMB_MIME } from '../lib/thumbnail-geometry';
 import { appUrlFor } from '../lib/app-url';
 import { extractVideoPoster } from '../lib/video-poster';
@@ -350,6 +350,10 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
   const loadThumbnail = useCallback(
     async (workerIndex: number, id: string, size: number) => {
       try {
+        // Audio has no picture: no cache entry to find, nothing to decode. Its
+        // cell draws a tile of its own, so 'error' is only "nothing to draw".
+        if (isAudioFile(id)) throw new Error('no picture in an audio file');
+
         // Try disk cache first. Freshness is decided in the main process, so
         // this no longer depends on the caller having registered an mtime —
         // which is why loupe and filmstrip used to skip the cache entirely.

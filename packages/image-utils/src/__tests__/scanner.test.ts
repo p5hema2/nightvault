@@ -128,6 +128,23 @@ describe('scanFolder', () => {
     expect(seen).not.toContain('/test/folder/clip.mov');
   });
 
+  it('lists an audio take without sending it through exifr, and not its .bin', async () => {
+    mockReaddir.mockResolvedValue([
+      makeDirent('261114_0050.bin'),
+      makeDirent('261114_0050_3-4.wav'),
+      makeDirent('261114_0050_MIX.wav'),
+    ] as Dirent[]);
+    mockStat.mockResolvedValue(makeStats(1024, 1000000));
+
+    const result = (await scanFolder('/test/folder')).images;
+
+    expect(result.map((r) => r.name).sort()).toEqual([
+      '261114_0050_3-4.wav',
+      '261114_0050_MIX.wav',
+    ]);
+    expect(mockReadImageMetadata).not.toHaveBeenCalled();
+  });
+
   it('excludes hidden files (names starting with .)', async () => {
     mockReaddir.mockResolvedValue([
       makeDirent('.hidden.jpg'),

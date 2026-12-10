@@ -398,7 +398,7 @@ describe('planImport', () => {
     ]);
   });
 
-  it('plans only DCIM: audio and video-camera files are listed, not planned', async () => {
+  it('plans DCIM and Audio: video-camera files are listed, not planned', async () => {
     const { files } = classifyCard([
       record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
       record('/c/SOUND/A_MIX.wav', at('2026:10:31 21:00:00')),
@@ -408,6 +408,70 @@ describe('planImport', () => {
       listing: new Map(),
       contentKey: async () => 'ffff0000',
     });
-    expect(entries.map((e) => e.srcName)).toEqual(['P1.JPG']);
+    expect(entries.map((e) => [e.srcName, e.targetFolder])).toEqual([
+      ['P1.JPG', dcim],
+      ['A_MIX.wav', `${event}/Audio`],
+    ]);
+  });
+
+  describe('an X8 take', () => {
+    /** Take 0050's BWF tags: the two tracks carry the same start, 20:45:02.952. */
+    const BWF = {
+      MIMEType: 'audio/x-wav',
+      Originator: 'TASCAM Portacapture X8',
+      DateTimeOriginal: '2026:11:14 21:45:03',
+      Duration: '3599.904',
+      TimeReference: '3585741696',
+      SampleRate: '48000',
+    };
+    const card = [
+      '/c/SOUND/261114_0050.bin',
+      '/c/SOUND/261114_0050_3-4.wav',
+      '/c/SOUND/261114_0050_MIX.wav',
+    ];
+    const read = () => classifyCard(card.map((p) => record(p, p.endsWith('.wav') ? BWF : {})));
+    const audio = `${event}/Audio`;
+    const named = [
+      `${audio}/2026-11-14 20-45-02-952 3-4.wav`,
+      `${audio}/2026-11-14 20-45-02-952.bin`,
+      `${audio}/2026-11-14 20-45-02-952 MIX.wav`,
+    ];
+
+    it('dates it by its start and names the .bin as its companion', () => {
+      const { files, skipped } = read();
+      expect(files.map((f) => [f.name, f.destination, f.stamp, f.tag])).toEqual([
+        ['261114_0050_3-4.wav', 'Audio', '2026-11-14 20-45-02-952', 'TimeReference'],
+        ['261114_0050_MIX.wav', 'Audio', '2026-11-14 20-45-02-952', 'TimeReference'],
+      ]);
+      expect(skipped).toHaveLength(1);
+      expect(skipped[0]!.reason).toMatch(/^Begleitdatei von 261114_0050_(MIX|3-4)\.wav$/);
+    });
+
+    it('copies its three files into Audio under one base name', async () => {
+      const entries = await planImport(read().files, event, {
+        listing: listingOf(card),
+        contentKey: async () => 'ffff0000',
+      });
+      expect(entries.map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
+        ['261114_0050_3-4.wav', 'new', named[0]],
+        ['261114_0050.bin', 'new', named[1]],
+        ['261114_0050_MIX.wav', 'new', named[2]],
+      ]);
+    });
+
+    it('finds each file of it already there on a second import', async () => {
+      const entries = await planImport(read().files, event, {
+        listing: listingOf([...card, ...named]),
+        // Each copy holds the content of its own original.
+        contentKey: async (p) =>
+          ({
+            [card[1]!]: 'aaaa3434',
+            [named[0]!]: 'aaaa3434',
+            [card[2]!]: 'bbbbmix0',
+            [named[2]!]: 'bbbbmix0',
+          })[p] ?? 'ffff0000',
+      });
+      expect(entries.map((e) => e.status)).toEqual(['already-there', 'already-there']);
+    });
   });
 });

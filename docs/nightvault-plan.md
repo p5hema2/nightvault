@@ -21,6 +21,9 @@ das gebündelte ExifTool `win/` und `mac/` ist per `.gitignore` ausgeschlossen).
   2026-11-14).
 - **Video der Fotokamera** (Task-2, 2026-12-10): ein Video geht nach `DCIM/`, wenn sein `Make`/`Model` dem eines Fotos auf
   **derselben Karte** gleicht, sonst nach `Video/`; ein Video ohne `Make`/`Model` ebenfalls nach `Video/`.
+- **Namen der X8-Takes** (Task-5, 2026-12-10, Option A): die Dateien eines Takes tragen den Zeitstempel seines
+  **Beginns** (`TimeReference`) als gemeinsamen Namen, die Spur als Zusatz: `2026-11-14 20-45-02-952 MIX.wav`,
+  `2026-11-14 20-45-02-952 3-4.wav`, `2026-11-14 20-45-02-952.bin`. Die Take-Nummer des X8 entfällt.
 - Arbeit nach Flow: **vertikaler Schnitt**, bis zu **3 Lanes** parallel, Abnahme **gegen Mock-Karten**, die aus der
   aufgezeichneten Struktur der echten Karten gebaut werden (`fixtures/cards/`).
 

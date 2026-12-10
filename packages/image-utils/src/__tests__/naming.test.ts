@@ -4,6 +4,7 @@ import {
   parseStamp,
   stampEpoch,
   nameFromTags,
+  bwfStart,
   validateComponent,
   splitBasename,
   targetExtension,
@@ -168,6 +169,69 @@ describe('nameFromTags', () => {
   it('returns null when no rung is plausible', () => {
     expect(nameFromTags({})).toBeNull();
     expect(nameFromTags({ DateTimeOriginal: '-', FileModifyDate: '' })).toBeNull();
+  });
+});
+
+/** An X8 take's tags as ExifTool prints them with `#`, from fixtures/cards/tascam-x8.json. */
+function x8(timeReference: number, end: string, duration = 3599.904): Record<string, string> {
+  return {
+    DateTimeOriginal: end,
+    Duration: String(duration),
+    TimeReference: String(timeReference),
+    SampleRate: '48000',
+    FileModifyDate: end.slice(0, 19) + '+01:00',
+  };
+}
+
+describe('bwfStart', () => {
+  it('names take 0050 by its start, not by its end', () => {
+    // DateTimeOriginal 21:45:03 is the end; TimeReference 3585741696 / 48000 = 20:45:02.952.
+    const got = nameFromTags(x8(3585741696, '2026:11:14 21:45:03'));
+    expect(got?.tag).toBe('TimeReference');
+    expect(got?.stamp.name).toBe('2026-11-14 20-45-02-952');
+    expect(got?.stamp.ms).toBe(952);
+  });
+
+  it('wraps a reference past 24 h onto the next day (take 0054)', () => {
+    // 4276923264 / 48000 = 89102.568 s = "24:45:02.568" since the set began on 2026-11-14. The X8
+    // splits every 3599.904 s, so each following take starts 0.096 s earlier on the clock: .568,
+    // not the .952 of take 0050 the ticket's example carried over.
+    expect(bwfStart(x8(4276923264, '2026:11:15 01:45:03'))?.name).toBe('2026-11-15 00-45-02-568');
+  });
+
+  it('dates a take begun before midnight by its start (take 0064)', () => {
+    // Ended 2026-11-29 00:03:32; began 2026-11-28 23:03:31.952 — the end's day would be wrong.
+    expect(bwfStart(x8(3984573696, '2026:11:29 00:03:32'))?.name).toBe('2026-11-28 23-03-31-952');
+  });
+
+  it('dates a short last take by its own length, its reference past 2^32 (take 0056)', () => {
+    expect(4622514048).toBeGreaterThan(2 ** 32);
+    expect(bwfStart(x8(4622514048, '2026:11:15 03:22:09', 2226.624))?.name).toBe(
+      '2026-11-15 02-45-02-376',
+    );
+  });
+
+  it('keeps a start a moment before midnight on its own day', () => {
+    // Clock 23:59:59.900; the end minus the length lands 0.3 s after midnight, on the next day.
+    const reference = Math.round(86_399.9 * 48000);
+    expect(bwfStart(x8(reference, '2026:11:15 01:00:00', 3599.7))?.name).toBe(
+      '2026-11-14 23-59-59-900',
+    );
+  });
+
+  it('falls back to the ladder for a WAV without bext timing', () => {
+    const got = nameFromTags({ DateTimeOriginal: '2026:11:14 21:45:03' });
+    expect(got?.tag).toBe('DateTimeOriginal');
+    expect(bwfStart({ DateTimeOriginal: '2026:11:14 21:45:03', SampleRate: '48000' })).toBeNull();
+    expect(bwfStart({ ...x8(3585741696, '2026:11:14 21:45:03'), Duration: '' })).toBeNull();
+    expect(bwfStart({ ...x8(3585741696, '2026:11:14 21:45:03'), SampleRate: '0' })).toBeNull();
+    expect(bwfStart({ ...x8(3585741696, '0000:00:00 00:00:00') })).toBeNull();
+  });
+
+  it('leaves every file without TimeReference to the ladder, photos and videos alike', () => {
+    expect(nameFromTags({ Duration: '12.5', MediaCreateDate: '2025:08:24 14:30:12' })?.tag).toBe(
+      'MediaCreateDate',
+    );
   });
 });
 

@@ -46,7 +46,7 @@ const DESTINATIONS: readonly ImportDestination[] = ['DCIM', 'Audio', 'Video'];
 /** Why a destination is only listed, while `PLANNED_DESTINATIONS` does not cover it. */
 const LISTED_ONLY: Record<ImportDestination, string> = {
   DCIM: '',
-  Audio: 'nur gelistet: der Audio-Import folgt',
+  Audio: '',
   Video: 'nur gelistet: der Videokamera-Import folgt',
 };
 

@@ -124,14 +124,94 @@ export function parseStamp(value: string | null | undefined): ParsedStamp | null
   };
 }
 
-export interface StampSource {
-  stamp: ParsedStamp;
-  /** Which rung of the ladder produced it — surfaced so the plan can show it. */
-  tag: TimestampTag;
+/* ---------------------------------------------------------------- BWF audio -- */
+
+/**
+ * The rung a BWF WAV is named by: its `bext` chunk's `TimeReference`, the take's START in samples.
+ *
+ * Not part of `TIMESTAMP_TAGS`, and that is the point: the ladder is a contract with
+ * legacy/rename-by-date and its golden test, and this rung is new, for audio only. It sits ABOVE
+ * the ladder because a BWF recorder's `DateTimeOriginal` (the `bext` origination date and time) is
+ * the END of the take — the TASCAM Portacapture X8 writes it when it closes the file, and its
+ * mtime too (`fixtures/cards/README.md`). Named by the ladder, a one-hour take would carry the time
+ * the next one began.
+ */
+export const BWF_START_TAG = 'TimeReference';
+
+export type StampTag = TimestampTag | typeof BWF_START_TAG;
+
+/** What a BWF start is computed from, as ExifTool prints the numbers with `#`. */
+export type BwfTags = Partial<
+  Record<'TimeReference' | 'SampleRate' | 'Duration' | 'DateTimeOriginal', string | undefined>
+>;
+
+const DAY_MS = 86_400_000;
+
+/** A tag's number, or NaN when it is absent or empty: `Number('')` would be 0. */
+function tagNumber(value: string | undefined): number {
+  return value === undefined || value.trim() === '' ? NaN : Number(value);
 }
 
-/** The first rung of the ladder that yields a plausible stamp. */
-export function nameFromTags(tags: TimestampTags): StampSource | null {
+/**
+ * The start of a BWF take, or null when the file carries no `bext` timing to compute it from —
+ * the ladder then names it as any other file.
+ *
+ * - **The clock time** is `TimeReference ÷ SampleRate`, modulo 24 h, milliseconds kept (cut, as
+ *   `parseStamp` cuts a longer fraction). The X8 counts it from midnight of the day the SET began
+ *   and runs on past 24 h — take 0054 of a set begun on 2026-11-14 reads 24:45:02.568 — and past
+ *   2^32 samples, which is why the reference is a number here and not a 32-bit field.
+ * - **The date** is that of `DateTimeOriginal − Duration`: the end minus the length is the start
+ *   to within a second (the end is whole seconds). Of the three days around that estimate, the
+ *   one whose clock time lies nearest to it is taken, so a take begun a fraction of a second
+ *   either side of midnight cannot slip a day. The file name's `YYMMDD` is the day the file was
+ *   opened, not the day the set began, and is not read.
+ *
+ * Wall-clock arithmetic in a UTC frame: `Date.UTC` consults no time zone, so no DST jump can move
+ * a take, as no time zone moves a photo (see `parseStamp`).
+ */
+export function bwfStart(tags: BwfTags): ParsedStamp | null {
+  const reference = tagNumber(tags.TimeReference);
+  const rate = tagNumber(tags.SampleRate);
+  const duration = tagNumber(tags.Duration);
+  if (!(reference >= 0) || !(rate > 0) || !(duration >= 0)) return null;
+  const end = parseStamp(tags.DateTimeOriginal);
+  if (!end) return null;
+
+  const [date, time] = end.name.split(' ') as [string, string];
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const [hour, minute, second] = time.split('-').map(Number) as [number, number, number];
+  const estimate =
+    Date.UTC(year, month - 1, day, hour, minute, second, end.ms) - Math.round(duration * 1000);
+
+  const clock = Math.floor((reference * 1000) / rate) % DAY_MS;
+  const midnight = Math.floor(estimate / DAY_MS) * DAY_MS;
+  const start = [midnight - DAY_MS, midnight, midnight + DAY_MS]
+    .map((d) => d + clock)
+    .reduce((best, c) => (Math.abs(c - estimate) < Math.abs(best - estimate) ? c : best));
+
+  const t = new Date(start);
+  const p2 = (n: number): string => String(n).padStart(2, '0');
+  return parseStamp(
+    `${t.getUTCFullYear()}:${p2(t.getUTCMonth() + 1)}:${p2(t.getUTCDate())} ` +
+      `${p2(t.getUTCHours())}:${p2(t.getUTCMinutes())}:${p2(t.getUTCSeconds())}.` +
+      String(t.getUTCMilliseconds()).padStart(3, '0'),
+  );
+}
+
+export interface StampSource {
+  stamp: ParsedStamp;
+  /** Which rung produced it — surfaced so the plan can show it. */
+  tag: StampTag;
+}
+
+/**
+ * The BWF start where the file carries one, else the first rung of the ladder that yields a
+ * plausible stamp. Only a BWF WAV carries `TimeReference`, so for every other file this is the
+ * ladder alone, exactly as legacy/rename-by-date climbs it.
+ */
+export function nameFromTags(tags: TimestampTags & BwfTags): StampSource | null {
+  const start = bwfStart(tags);
+  if (start) return { stamp: start, tag: BWF_START_TAG };
   for (const tag of TIMESTAMP_TAGS) {
     const stamp = parseStamp(tags[tag]);
     if (stamp) return { stamp, tag };

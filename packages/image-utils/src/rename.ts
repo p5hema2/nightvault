@@ -23,9 +23,11 @@ import {
   splitBasename,
   targetExtension,
   validateComponent,
-  type TimestampTag,
+  type BwfTags,
+  type StampTag,
   type TimestampTags,
 } from './naming';
+import { isAudioFile } from './media';
 
 export type { RenameAction, RenameCompanionKind, RenamePlan, RenamePlanEntry };
 
@@ -38,7 +40,7 @@ export interface RenameSource {
   /** Basename as it is now. */
   name: string;
   /** Raw timestamp tag values. An empty object is legal and means "no date". */
-  tags: TimestampTags;
+  tags: TimestampTags & BwfTags;
 }
 
 export interface PlanRenamesOptions {
@@ -116,12 +118,14 @@ interface MemberStamp {
   name: string;
   epoch: number;
   ms: number;
-  tag: TimestampTag;
+  tag: StampTag;
 }
 
 interface Member {
   source: RenameSource;
   ext: string;
+  /** `' MIX'` for a track of a take, put between the base name and the extension; else empty. */
+  label: string;
   stamp: MemberStamp | null;
 }
 
@@ -132,6 +136,60 @@ interface Group {
   srcFolder: string;
   targetFolder: string;
   members: Member[];
+  /**
+   * The stems whose companions travel with this group, each with the label its name takes: the
+   * group's own stem with none, and a take's track stems (`261114_0050_MIX`) with their track.
+   */
+  stems: { stem: string; label: string }[];
+}
+
+/* -------------------------------------------------------------------- takes -- */
+
+/** `<take>_<track>`: the X8's `261114_0050_MIX`, a Zoom's `ZOOM0001_LR`. */
+const TAKE_TRACK = /^(.+)_([^_]+)$/;
+
+/** A file stem split into the take and its track, by the name alone; null without an `_`. */
+export function splitTake(stem: string): { take: string; track: string } | null {
+  const m = TAKE_TRACK.exec(stem);
+  return m ? { take: m[1]!, track: m[2]! } : null;
+}
+
+/**
+ * The audio files that are tracks of one take, by path: a recorder writes one file per track pair
+ * and names them `<take>_<track>` — the TASCAM X8 `261114_0050_MIX.wav` and `261114_0050_3-4.wav`
+ * beside `261114_0050.bin`. They must travel and be named together, as a RAW with its JPEG.
+ *
+ * A take is only recognised where the name alone cannot mislead: audio files of one folder sharing
+ * the `<take>` prefix AND the very same start, and either two of them or a file of the take's own
+ * stem beside them. A dictaphone's `Rec_1.wav` and `Rec_2.wav` are two recordings at two times,
+ * and a lone `Voice_001.mp3` keeps the name any file would get.
+ */
+function findTakes(
+  sources: readonly RenameSource[],
+  listing: ReadonlyMap<string, ReadonlyMap<string, string>>,
+): Map<string, { take: string; track: string }> {
+  const byTake = new Map<string, { source: RenameSource; take: string; track: string }[]>();
+  for (const source of sources) {
+    if (!isAudioFile(source.name)) continue;
+    const parts = splitTake(splitBasename(source.name).stem);
+    if (!parts) continue;
+    const key = `${source.folder}\u0000${parts.take}`;
+    byTake.set(key, [...(byTake.get(key) ?? []), { source, ...parts }]);
+  }
+
+  const takes = new Map<string, { take: string; track: string }>();
+  for (const tracks of byTake.values()) {
+    const { take, source: first } = tracks[0]!;
+    const start = nameFromTags(first.tags)?.stamp.name;
+    if (!start || tracks.some((t) => nameFromTags(t.source.tags)?.stamp.name !== start)) continue;
+    const prefix = take.toLowerCase() + '.';
+    const ownFile = [...(listing.get(first.folder)?.keys() ?? [])].some((name) =>
+      name.startsWith(prefix),
+    );
+    if (tracks.length < 2 && !ownFile) continue;
+    for (const t of tracks) takes.set(t.source.path, { take, track: t.track });
+  }
+  return takes;
 }
 
 /**
@@ -193,6 +251,7 @@ export async function planCaptureNames(
       folderFor,
       nameFor: timestampNamer,
       perMemberDuplicates,
+      takes: true,
     },
   );
 }
@@ -247,6 +306,11 @@ interface PlanStrategy {
    * legacy/rename-by-date that `docs/nightvault-plan.md` P1 names).
    */
   perMemberDuplicates?: boolean;
+  /**
+   * Whether the tracks of a take share one base name (`findTakes`). On for every plan that names
+   * by capture time; off for a move, which keeps each file's own stem.
+   */
+  takes?: boolean;
 }
 
 /** The timestamp ladder, as a namer. Null means no member carried a date. */
@@ -268,6 +332,7 @@ async function planWith(
   const entries: RenamePlanEntry[] = [];
   const groups = new Map<string, Group>();
   const sourcePaths = new Set(sources.map((s) => s.path.toLowerCase()));
+  const takes = strategy.takes ? findTakes(sources, listing) : new Map<string, never>();
 
   // --- 1. Bucket by (source folder, stem) ------------------------------------
   // A shot's RAW and JPEG must get the same base name AND the same suffix, or
@@ -284,13 +349,27 @@ async function planWith(
   for (const source of sources) {
     const targetFolder = strategy.folderFor(source);
     const found = nameFromTags(source.tags);
-    const { stem, ext } = splitBasename(source.name);
+    const split = splitBasename(source.name);
+    const { ext } = split;
+    // A track of a take joins the take's group under the take's stem and keeps its track as a
+    // label: `261114_0050_MIX.wav` → `<stamp> MIX.wav`, beside `<stamp>.bin`.
+    const inTake = takes.get(source.path);
+    const stem = inTake?.take ?? split.stem;
     const key = `${source.folder}\u0000${stem}`;
     const group =
       groups.get(key) ??
-      ({ key, stem, srcFolder: source.folder, targetFolder, members: [] } as Group);
+      ({
+        key,
+        stem,
+        srcFolder: source.folder,
+        targetFolder,
+        members: [],
+        stems: [{ stem, label: '' }],
+      } as Group);
+    if (inTake) group.stems.push({ stem: split.stem, label: ` ${inTake.track}` });
     group.members.push({
       source,
+      label: inTake ? ` ${inTake.track}` : '',
       // Lower-cased HERE, once, because every target name downstream is built
       // from `member.ext` — the collision candidate and the allocated name
       // both — and the two must not be able to disagree. The collision lookup
@@ -308,7 +387,7 @@ async function planWith(
   const stemsByFolder = new Map<string, string[]>();
   for (const group of groups.values()) {
     const list = stemsByFolder.get(group.srcFolder) ?? [];
-    list.push(group.stem);
+    list.push(...group.stems.map((s) => s.stem));
     stemsByFolder.set(group.srcFolder, list);
   }
   for (const list of stemsByFolder.values()) list.sort((a, b) => b.length - a.length);
@@ -365,7 +444,7 @@ async function planWith(
     const duplicates = new Map<Member, string>();
 
     for (const member of group.members) {
-      const candidate = `${base}${member.ext ? '.' + member.ext : ''}`;
+      const candidate = memberName(base, member);
       const holder = ns.get(candidate.toLowerCase());
       if (!holder) continue;
       if (holder === member.source.path) continue; // already sits there
@@ -393,7 +472,7 @@ async function planWith(
     if (suffix && strategy.perMemberDuplicates) {
       for (const member of group.members) {
         if (duplicates.has(member)) continue;
-        const holder = ns.get(`${stemName}${member.ext ? '.' + member.ext : ''}`.toLowerCase());
+        const holder = ns.get(memberName(stemName, member).toLowerCase());
         if (!holder || holder === member.source.path) continue;
         const [holderKey, memberKey] = await Promise.all([
           contentKey(holder),
@@ -404,7 +483,7 @@ async function planWith(
     }
 
     for (const member of group.members) {
-      const { source, ext } = member;
+      const { source } = member;
 
       // For an import a member is there when its content holds either name, whatever the rest of
       // its group does: copying it again under the suffix would put a second copy beside the first.
@@ -417,7 +496,7 @@ async function planWith(
         continue;
       }
 
-      const entry = allocate(source, stemName + (ext ? '.' + ext : ''), group.targetFolder, ns, {
+      const entry = allocate(source, memberName(stemName, member), group.targetFolder, ns, {
         tag: groupTag,
         maxTargetPathLength,
       });
@@ -435,7 +514,7 @@ async function planWith(
     for (const found of companionsOf(group, listing, sourcePaths, stemsByFolder)) {
       const entry = allocate(
         { path: found.path, folder: group.srcFolder, name: found.name, tags: {} },
-        found.prefix + stemName + targetExtension(found.tail),
+        found.prefix + stemName + found.label + targetExtension(found.tail),
         group.targetFolder,
         ns,
         {
@@ -478,6 +557,11 @@ async function planWith(
 }
 
 /* ---------------------------------------------------------------- internals -- */
+
+/** A member's name under a base name: the base, its track label, its extension. */
+function memberName(base: string, member: Member): string {
+  return `${base}${member.label}${member.ext ? '.' + member.ext : ''}`;
+}
 
 /** An entry for a file that stays exactly where it is. */
 function leaveAlone(source: RenameSource, action: RenameAction, reason: string): RenamePlanEntry {
@@ -562,6 +646,8 @@ interface Companion {
    * which is why `targetExtension` may lower-case the whole of it.
    */
   tail: string;
+  /** The track label of the stem it belongs to (`' MIX'`), empty for the group's own stem. */
+  label: string;
   kind: RenameCompanionKind;
 }
 
@@ -598,18 +684,19 @@ function companionsOf(
     const apple = name.startsWith('._');
     const bare = apple ? name.slice(2) : name;
 
-    // Longest stem wins, and it has to be THIS group's.
+    // Longest stem wins, and it has to be THIS group's: its own, or one of its tracks'.
     const owner = stems.find((s) => bare === s || bare.startsWith(s + '.'));
-    if (owner !== group.stem) continue;
+    const mine = group.stems.find((s) => s.stem === owner);
+    if (!mine) continue;
 
-    const tail = bare.slice(group.stem.length);
+    const tail = bare.slice(mine.stem.length);
     const kind: RenameCompanionKind = apple
       ? 'appledouble'
       : tail.indexOf('.', 1) === -1
         ? 'stem'
         : 'sidecar';
 
-    found.push({ path, name, prefix: apple ? '._' : '', tail, kind });
+    found.push({ path, name, prefix: apple ? '._' : '', tail, label: mine.label, kind });
   }
 
   // Sorted by name so the plan is a pure function of its inputs — a directory

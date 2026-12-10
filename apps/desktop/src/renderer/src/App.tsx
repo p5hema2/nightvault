@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import type { MenuCommand } from '@photo-culler/types';
-import { isVideoFile } from '@photo-culler/image-utils/media';
+import { isImageFile } from '@photo-culler/image-utils/media';
 import { usePhotoStore, isScanIncomplete } from './hooks/usePhotoStore';
 import { useKeyboardNav } from './hooks/useKeyboardNav';
 import { useScoringWorker } from './hooks/useScoringWorker';
@@ -725,8 +725,8 @@ function App(): React.JSX.Element {
         // frame, and a score derived from one arbitrary frame of a clip would
         // be worse than no score — it would look exactly like a photo's and
         // mean nothing. It would also cost a whole-file read of a 2 GB clip to
-        // produce.
-        .filter((img) => !isVideoFile(img.extension))
+        // produce. Audio has no pixels at all.
+        .filter((img) => isImageFile(img.extension))
         .filter((img) => currentState.qualityScores[img.path] == null)
         .map((img) => ({ path: img.path, name: img.name }));
 

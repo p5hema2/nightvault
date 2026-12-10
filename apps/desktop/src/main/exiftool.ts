@@ -447,6 +447,12 @@ export async function rotateImage(
  * NOT `-m` either, for the reason the Perl records at rename-by-date.pl:194:
  * `-m` demotes "Tag not defined" to ignorable, and an undefined tag then
  * interpolates as empty rather than being reported missing.
+ *
+ * The three `#` tags are a BWF WAV's start (`bwfStart` in naming.ts): `TimeReference` and
+ * `SampleRate` from its `bext` and `fmt ` chunks, `Duration` from the declared data length. As
+ * numbers, because ExifTool prints `Duration` as `0:59:59` otherwise and drops the milliseconds the
+ * start is computed from. Only a BWF file carries `TimeReference`, so a photo or a video reads the
+ * ladder alone exactly as before; `-fast2` still reaches them, since `bext` precedes `data`.
  */
 const TIMESTAMP_READ_ARGS = [
   '-fast2',
@@ -457,9 +463,12 @@ const TIMESTAMP_READ_ARGS = [
   '-SubSecMediaCreateDate',
   '-MediaCreateDate',
   '-FileModifyDate',
+  '-TimeReference#',
+  '-SampleRate#',
+  '-Duration#',
 ];
 
-/** Raw tag strings for one file, exactly as ExifTool prints them. */
+/** Raw tag strings for one file, exactly as ExifTool prints them; a number as its digits. */
 export type TimestampTagValues = Record<string, string>;
 
 /**
@@ -499,7 +508,9 @@ export async function readTimestampTags(
         });
         const values: TimestampTagValues = {};
         for (const [key, value] of Object.entries(raw)) {
+          // A `#` tag comes back as a JSON number. `SourceFile` and every date stay strings.
           if (typeof value === 'string') values[key] = value;
+          else if (typeof value === 'number' && Number.isFinite(value)) values[key] = String(value);
         }
         out.set(filePath, values);
       } catch (err) {
