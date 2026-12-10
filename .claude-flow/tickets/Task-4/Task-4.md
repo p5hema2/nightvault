@@ -3,7 +3,7 @@ id: Task-4
 title: 'Delete the originals on the card once their copy is verified'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 3500000
 depends: [Task-3]
 touches: []
 created: '2026-12-10T14:09+01:00'
-statusdate: '2026-12-10T14:09+01:00'
-touched: '2026-12-10T14:11+01:00'
+statusdate: '2026-12-10T15:37+01:00'
+touched: '2026-12-10T15:37+01:00'
 ---
 
 # Task-4 · Delete the originals on the card once their copy is verified
