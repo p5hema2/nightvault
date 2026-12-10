@@ -480,7 +480,10 @@ export type TimestampTagValues = Record<string, string>;
 export async function readTimestampTags(
   filePaths: readonly string[],
   onProgress?: (done: number, total: number) => void,
+  /** More tags to read in the same pass, e.g. `Make`: the import classifies by them. */
+  extraTags: readonly string[] = [],
 ): Promise<Map<string, TimestampTagValues>> {
+  const readArgs = [...TIMESTAMP_READ_ARGS, ...extraTags.map((tag) => `-${tag}`)];
   const out = new Map<string, TimestampTagValues>();
   const exiftool = getExifTool();
   if (!exiftool) return out;
@@ -492,7 +495,7 @@ export async function readTimestampTags(
     if (path.isAbsolute(filePath) && !/[\r\n]/.test(filePath)) {
       try {
         const raw = await exiftool.readRaw<Record<string, unknown>>(filePath, {
-          readArgs: TIMESTAMP_READ_ARGS,
+          readArgs,
         });
         const values: TimestampTagValues = {};
         for (const [key, value] of Object.entries(raw)) {

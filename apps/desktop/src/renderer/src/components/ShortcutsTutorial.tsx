@@ -60,6 +60,10 @@ const SECTIONS: ShortcutSection[] = [
       },
       { keys: '\u2318/Ctrl + O', description: 'Open folder' },
       {
+        keys: '\u2318/Ctrl + Shift + O',
+        description: 'Import \u2014 read a card, see its sessions',
+      },
+      {
         keys: 'F5',
         description: 'Rescan folder \u2014 new images in, missing ones out, scores kept',
       },

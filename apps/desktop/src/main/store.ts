@@ -12,6 +12,8 @@ const defaults: SessionConfig = {
   showClipping: false,
   showAfPoint: false,
   focusPeakingThreshold: 80,
+  importRoot: 'D:\\Aufnahmen\\Zu Bearbeiten',
+  importGapMinutes: 90,
 };
 
 const schema = {
@@ -29,6 +31,13 @@ const schema = {
   showClipping: { type: 'boolean' as const, default: defaults.showClipping },
   showAfPoint: { type: 'boolean' as const, default: defaults.showAfPoint },
   focusPeakingThreshold: { type: 'number' as const, default: defaults.focusPeakingThreshold },
+  importRoot: { type: 'string' as const, default: defaults.importRoot },
+  importGapMinutes: {
+    type: 'number' as const,
+    minimum: 1,
+    maximum: 1440,
+    default: defaults.importGapMinutes,
+  },
 };
 
 export const sessionStore = new Store<SessionConfig>({
@@ -46,6 +55,8 @@ export function getSession(): SessionConfig {
     showClipping: sessionStore.get('showClipping'),
     showAfPoint: sessionStore.get('showAfPoint'),
     focusPeakingThreshold: sessionStore.get('focusPeakingThreshold'),
+    importRoot: sessionStore.get('importRoot'),
+    importGapMinutes: sessionStore.get('importGapMinutes'),
   };
 }
 

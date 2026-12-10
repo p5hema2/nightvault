@@ -1,0 +1,353 @@
+import { describe, it, expect } from 'vitest';
+import {
+  buildSessions,
+  classifyCard,
+  clampGapMinutes,
+  destinationFolder,
+  entersDirectory,
+  eventFolderPath,
+  eventNameProblem,
+  isSkippedFile,
+  planImport,
+  type CardFile,
+  type CardRecord,
+} from '../import';
+
+/* ------------------------------------------------------------------ helpers -- */
+
+function record(path: string, tags: Record<string, string> = {}, size = 1): CardRecord {
+  const cut = path.lastIndexOf('/');
+  return { path, folder: path.slice(0, cut), name: path.slice(cut + 1), size, tags };
+}
+
+const LUMIX = { Make: 'Panasonic', Model: 'DC-S5D' };
+const at = (stamp: string): Record<string, string> => ({ DateTimeOriginal: stamp });
+
+/** Classified files at the given capture times, all photos in one folder. */
+function photos(...stamps: string[]): CardFile[] {
+  return classifyCard(
+    stamps.map((s, i) => record(`/card/DCIM/P${String(i).padStart(4, '0')}.JPG`, at(s))),
+  ).files;
+}
+
+function listingOf(paths: readonly string[]): Map<string, Map<string, string>> {
+  const dirs = new Map<string, Map<string, string>>();
+  for (const p of paths) {
+    const cut = p.lastIndexOf('/');
+    const bucket = dirs.get(p.slice(0, cut)) ?? new Map<string, string>();
+    bucket.set(p.slice(cut + 1).toLowerCase(), p);
+    dirs.set(p.slice(0, cut), bucket);
+  }
+  return dirs;
+}
+
+/* --------------------------------------------------------------------- walk -- */
+
+describe('the walk', () => {
+  it('never enters dot-folders, PRIVATE’s database or the Windows system folders', () => {
+    for (const name of ['.Trashes', '.photo-culler-thumbs', '.Spotlight-V100', '.fseventsd']) {
+      expect(entersDirectory([name]), name).toBe(false);
+    }
+    expect(entersDirectory(['System Volume Information'])).toBe(false);
+    expect(entersDirectory(['$RECYCLE.BIN'])).toBe(false);
+    expect(entersDirectory(['PRIVATE', 'PANA_GRP'])).toBe(false);
+    expect(entersDirectory(['DCIM'])).toBe(true);
+    expect(entersDirectory(['DCIM', '105_PANA'])).toBe(true);
+    expect(entersDirectory(['SOUND'])).toBe(true);
+  });
+
+  it('enters PRIVATE for its AVCHD clips only, and lists nothing there but media', () => {
+    expect(entersDirectory(['PRIVATE'])).toBe(true);
+    expect(entersDirectory(['PRIVATE', 'AVCHD'])).toBe(true);
+    expect(entersDirectory(['PRIVATE', 'AVCHD', 'BDMV', 'STREAM'])).toBe(true);
+    expect(isSkippedFile('FILEINFO.TBL', ['PRIVATE'])).toBe(true);
+    expect(isSkippedFile('INDEX.BDM', ['PRIVATE', 'AVCHD', 'BDMV'])).toBe(true);
+    expect(isSkippedFile('00000.MTS', ['PRIVATE', 'AVCHD', 'BDMV', 'STREAM'])).toBe(false);
+  });
+
+  it('treats a PRIVATE below the root as an ordinary folder', () => {
+    expect(entersDirectory(['DCIM', 'Private', 'Sub'])).toBe(true);
+    expect(isSkippedFile('notes.txt', ['DCIM', 'Private'])).toBe(false);
+  });
+
+  it('skips AppleDouble twins, dotfiles and the culler’s own files', () => {
+    expect(isSkippedFile('._P1055859.JPG', ['DCIM'])).toBe(true);
+    expect(isSkippedFile('.DS_Store', ['DCIM'])).toBe(true);
+    expect(isSkippedFile('.photo-culler-results.json', ['DCIM'])).toBe(true);
+    expect(isSkippedFile('photo-culler-results.json', ['DCIM'])).toBe(true);
+    expect(isSkippedFile('P1055859.JPG', ['DCIM'])).toBe(false);
+    expect(isSkippedFile('dr-1.sys', [])).toBe(false);
+  });
+});
+
+/* ----------------------------------------------------------- classification -- */
+
+describe('classifyCard', () => {
+  it('sorts each file by itself: photo to DCIM, audio to Audio', () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.JPG', { ...LUMIX, ...at('2026:11:14 21:00:00') }),
+      record('/c/SOUND/261114_0050_MIX.wav', {
+        MIMEType: 'audio/x-wav',
+        Originator: 'TASCAM Portacapture X8',
+      }),
+    ]);
+    expect(files.map((f) => [f.name, f.destination, f.device])).toEqual([
+      ['P1.JPG', 'DCIM', 'Panasonic DC-S5D'],
+      ['261114_0050_MIX.wav', 'Audio', 'TASCAM Portacapture X8'],
+    ]);
+  });
+
+  it('puts a video of a photo camera on the card into DCIM and every other video into Video', () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.JPG', LUMIX),
+      record('/c/DCIM/P2.MP4', { ...LUMIX, MIMEType: 'video/mp4' }),
+      record('/c/DCIM/DJI_0001.MP4', {
+        Make: 'DJI',
+        Model: 'Osmo Action 4',
+        MIMEType: 'video/mp4',
+      }),
+      record('/c/DCIM/CLIP.MOV', {}),
+    ]);
+    expect(files.map((f) => f.destination)).toEqual(['DCIM', 'DCIM', 'Video', 'Video']);
+  });
+
+  it('matches the camera case- and space-insensitively, and needs a photo of it on the card', () => {
+    const alone = classifyCard([record('/c/P2.MP4', LUMIX)]).files;
+    expect(alone[0]!.destination).toBe('Video');
+    const both = classifyCard([
+      record('/c/P1.JPG', { Make: 'Panasonic ', Model: 'DC-S5D' }),
+      record('/c/P2.MP4', { Make: 'PANASONIC', Model: 'dc-s5d' }),
+    ]).files;
+    expect(both[1]!.destination).toBe('DCIM');
+  });
+
+  it('lets the MIME type ExifTool read override the extension', () => {
+    const { files } = classifyCard([record('/c/x.mp4', { MIMEType: 'audio/mp4' })]);
+    expect(files[0]!.destination).toBe('Audio');
+  });
+
+  it('takes RAW and HEIC for photos, and a RAW camera’s videos into DCIM', () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.RW2', LUMIX),
+      record('/c/DCIM/P2.MP4', { ...LUMIX, MIMEType: 'video/mp4' }),
+      record('/c/DCIM/IMG_1.HEIC'),
+    ]);
+    expect(files.map((f) => [f.name, f.destination])).toEqual([
+      ['P1.RW2', 'DCIM'],
+      ['P2.MP4', 'DCIM'],
+      ['IMG_1.HEIC', 'DCIM'],
+    ]);
+  });
+
+  it('lists everything else as not imported, with its reason', () => {
+    const { files, skipped } = classifyCard([
+      record('/c/DCIM/P1.JPG', LUMIX),
+      record('/c/DCIM/P1.JPG.xmp'),
+      record('/c/SOUND/261114_0050.bin'),
+      record('/c/dr-1.sys'),
+    ]);
+    expect(files).toHaveLength(1);
+    expect(skipped).toEqual([
+      { path: '/c/DCIM/P1.JPG.xmp', reason: 'Begleitdatei von P1.JPG' },
+      { path: '/c/SOUND/261114_0050.bin', reason: 'kein Foto, Video oder Audio' },
+      { path: '/c/dr-1.sys', reason: 'kein Foto, Video oder Audio' },
+    ]);
+  });
+
+  it('names each file through the ladder, sub-seconds included', () => {
+    const { files } = classifyCard([
+      record('/c/P1.JPG', { SubSecDateTimeOriginal: '2026:10:31 21:30:01.25+01:00' }),
+    ]);
+    expect(files[0]).toMatchObject({
+      stamp: '2026-10-31 21-30-01-250',
+      tag: 'SubSecDateTimeOriginal',
+      ms: 250,
+    });
+  });
+});
+
+/* ----------------------------------------------------------------- sessions -- */
+
+describe('buildSessions', () => {
+  it('cuts at a gap longer than the setting and keeps a night across midnight whole', () => {
+    const files = photos(
+      '2026:10:31 21:30:00',
+      '2026:10:31 23:00:00', // 90 min exactly: still the same session
+      '2026:11:01 00:09:00',
+      '2026:11:01 01:40:00', // 91 min: a new one
+    );
+    const { sessions } = buildSessions(files, 90);
+    expect(sessions.map((s) => s.files.length)).toEqual([3, 1]);
+    expect(sessions[0]).toMatchObject({
+      index: 1,
+      start: '2026-10-31 21-30-00-000',
+      end: '2026-11-01 00-09-00-000',
+      date: '2026-10-31',
+    });
+  });
+
+  it('takes the gap from the setting', () => {
+    const files = photos('2026:10:31 21:00:00', '2026:10:31 21:20:00');
+    expect(buildSessions(files, 10).sessions).toHaveLength(2);
+    expect(buildSessions(files, 30).sessions).toHaveLength(1);
+  });
+
+  it('marks small and isolated sessions and never drops one', () => {
+    const many = Array.from(
+      { length: 10 },
+      (_, i) => `2026:10:01 20:${String(i).padStart(2, '0')}:00`,
+    );
+    const files = photos(
+      ...many,
+      '2026:10:01 23:00:00', // 2.5 h after: small, not isolated
+      '2026:10:02 12:00:00', // 13 h from both sides: isolated
+      '2026:10:02 20:00:00',
+    );
+    const { sessions } = buildSessions(files, 90);
+    expect(sessions.map((s) => [s.files.length, s.small, s.isolated])).toEqual([
+      [10, false, false],
+      [1, true, false],
+      [1, true, true],
+      [1, true, true],
+    ]);
+  });
+
+  it('keeps files without a date in a group of their own', () => {
+    const { files } = classifyCard([
+      record('/c/P1.JPG', at('2026:10:01 20:00:00')),
+      record('/c/P2.JPG', {}),
+    ]);
+    const { sessions, undated } = buildSessions(files, 90);
+    expect(sessions).toHaveLength(1);
+    expect(undated.map((f) => f.name)).toEqual(['P2.JPG']);
+  });
+
+  it('keeps the gap within 1 to 1440 minutes', () => {
+    expect(clampGapMinutes(0)).toBe(1);
+    expect(clampGapMinutes(5000)).toBe(1440);
+    expect(clampGapMinutes(45.4)).toBe(45);
+    expect(clampGapMinutes(Number.NaN)).toBe(90);
+  });
+});
+
+/* -------------------------------------------------------------------- event -- */
+
+describe('the event folder', () => {
+  it('refuses names Windows refuses', () => {
+    for (const bad of [
+      'a<b',
+      'a:b',
+      'a"b',
+      'a|b',
+      'a?b',
+      'a*b',
+      'Gig.',
+      'Gig ',
+      'CON',
+      'nul',
+      '',
+    ]) {
+      expect(eventNameProblem(bad), bad).not.toBeNull();
+    }
+    expect(eventNameProblem('Überschall')).toBeNull();
+  });
+
+  it('builds YYYY-MM-DD - Event below the root with the root’s separator', () => {
+    const event = eventFolderPath('D:\\Aufnahmen\\Zu Bearbeiten', '2026-10-31', 'Überschall');
+    expect(event).toBe('D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall');
+    expect(destinationFolder(event, 'DCIM')).toBe(
+      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall\\DCIM',
+    );
+    expect(eventFolderPath('/media/d/', '2026-10-31', 'X')).toBe('/media/d/2026-10-31 - X');
+  });
+});
+
+/* --------------------------------------------------------------------- plan -- */
+
+describe('planImport', () => {
+  const event = '/d/2026-10-31 - Gig';
+  const dcim = `${event}/DCIM`;
+
+  it('names each file into DCIM: new, already there, or with a hash suffix', async () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/P2.JPG', at('2026:10:31 21:00:01')),
+      record('/c/DCIM/P3.JPG', at('2026:10:31 21:00:02')),
+    ]);
+    const existing = [`${dcim}/2026-10-31 21-00-01-000.jpg`, `${dcim}/2026-10-31 21-00-02-000.jpg`];
+    const keys: Record<string, string> = {
+      '/c/DCIM/P2.JPG': 'aaaa1111',
+      [existing[0]!]: 'aaaa1111',
+      '/c/DCIM/P3.JPG': 'bbbb2222',
+      [existing[1]!]: 'cccc3333',
+    };
+    const entries = await planImport(files, event, {
+      listing: listingOf([...files.map((f) => f.path), ...existing]),
+      contentKey: async (p) => keys[p] ?? 'ffff0000',
+    });
+    expect(entries.map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
+      ['P1.JPG', 'new', `${dcim}/2026-10-31 21-00-00-000.jpg`],
+      ['P2.JPG', 'already-there', existing[0]],
+      ['P3.JPG', 'hash-suffix', `${dcim}/2026-10-31 21-00-02-000~bbbb.jpg`],
+    ]);
+  });
+
+  it('names a RAW and its JPEG alike, and carries the XMP along', async () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/P1.RW2', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/P1.RW2.xmp'),
+    ]);
+    const entries = await planImport(files, event, {
+      listing: listingOf(['/c/DCIM/P1.JPG', '/c/DCIM/P1.RW2', '/c/DCIM/P1.RW2.xmp']),
+      contentKey: async () => 'ffff0000',
+    });
+    expect(entries.map((e) => [e.targetName, e.companionOf])).toEqual([
+      ['2026-10-31 21-00-00-000.jpg', undefined],
+      ['2026-10-31 21-00-00-000.rw2.xmp', '/c/DCIM/P1.JPG'],
+      ['2026-10-31 21-00-00-000.rw2', undefined],
+    ]);
+  });
+
+  it('reports a RAW as new when only its JPEG is already there, and the other way round', async () => {
+    const pair = classifyCard([
+      record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/P1.RW2', at('2026:10:31 21:00:00')),
+    ]).files;
+    const jpg = `${dcim}/2026-10-31 21-00-00-000.jpg`;
+    const rw2 = `${dcim}/2026-10-31 21-00-00-000.rw2`;
+    const keys: Record<string, string> = {
+      '/c/DCIM/P1.JPG': 'aaaa1111',
+      [jpg]: 'aaaa1111',
+      '/c/DCIM/P1.RW2': 'bbbb2222',
+      [rw2]: 'bbbb2222',
+    };
+    const plan = (existing: string) =>
+      planImport(pair, event, {
+        listing: listingOf([...pair.map((f) => f.path), existing]),
+        contentKey: async (p) => keys[p] ?? 'ffff0000',
+      });
+
+    expect((await plan(jpg)).map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
+      ['P1.JPG', 'already-there', jpg],
+      ['P1.RW2', 'new', rw2],
+    ]);
+    expect((await plan(rw2)).map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
+      ['P1.JPG', 'new', jpg],
+      ['P1.RW2', 'already-there', rw2],
+    ]);
+  });
+
+  it('plans only DCIM: audio and video-camera files are listed, not planned', async () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
+      record('/c/SOUND/A_MIX.wav', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/DJI_1.MP4', { Make: 'DJI', ...at('2026:10:31 21:00:00') }),
+    ]);
+    const entries = await planImport(files, event, {
+      listing: new Map(),
+      contentKey: async () => 'ffff0000',
+    });
+    expect(entries.map((e) => e.srcName)).toEqual(['P1.JPG']);
+  });
+});

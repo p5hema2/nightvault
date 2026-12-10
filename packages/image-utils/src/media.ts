@@ -69,6 +69,27 @@ export const PLAYABLE_VIDEO_EXTENSIONS: ReadonlySet<string> = new Set([
   'webm',
 ]);
 
+/**
+ * Audio the import sorts into an event's `Audio/` folder.
+ *
+ * Deliberately NOT a `MediaKind` yet: the culler neither lists nor plays audio, and the scanner
+ * asks `isMediaFile`. Only the import knows it; making audio a kind the culler lists is Task-5's.
+ * The TASCAM Portacapture X8 records WAV (BWF) or MP3; the rest are the usual recorder formats.
+ */
+export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
+  'wav',
+  'mp3',
+  'flac',
+  'm4a',
+  'aif',
+  'aiff',
+]);
+
+/** True for an audio file by its extension. */
+export function isAudioFile(nameOrExtension: string): boolean {
+  return AUDIO_EXTENSIONS.has(extensionOf(nameOrExtension));
+}
+
 export type MediaKind = 'image' | 'video';
 
 /** Normalise anything filename-shaped to a bare lower-case extension. */

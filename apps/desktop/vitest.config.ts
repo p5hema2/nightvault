@@ -41,6 +41,10 @@ export default defineConfig({
         __dirname,
         '../../packages/image-utils/src/naming',
       ),
+      '@photo-culler/image-utils/import': resolve(
+        __dirname,
+        '../../packages/image-utils/src/import',
+      ),
       '@photo-culler/image-utils': resolve(__dirname, '../../packages/image-utils/src'),
     },
   },

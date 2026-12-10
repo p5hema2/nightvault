@@ -68,6 +68,10 @@ describe('store', () => {
         // Sobel magnitudes reach ~1442 on 8-bit input, so the previous
         // hardcoded 30 flagged nearly every texture as in focus.
         focusPeakingThreshold: 80,
+        // The import's defaults: Martin's folder for events still to edit, and the
+        // 90-minute session gap legacy/rename-by-date used.
+        importRoot: 'D:\\Aufnahmen\\Zu Bearbeiten',
+        importGapMinutes: 90,
       });
     });
 

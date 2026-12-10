@@ -166,11 +166,35 @@ export async function planRenames(
   sources: readonly RenameSource[],
   options: PlanRenamesOptions,
 ): Promise<RenamePlan> {
-  return planWith(sources, options, {
-    folderFor: (source) =>
-      options.consolidateDcim ? consolidationTarget(source.folder) : source.folder,
-    nameFor: timestampNamer,
-  });
+  return planCaptureNames(
+    sources,
+    (source) => (options.consolidateDcim ? consolidationTarget(source.folder) : source.folder),
+    options,
+  );
+}
+
+/**
+ * Capture-time names in whatever folder `folderFor` gives each file.
+ *
+ * The import's plan: the same ladder, namespace, suffix and companion pass as `planRenames`, with
+ * the target an event folder instead of the file's own. One allocator, so a file comes out of an
+ * import named exactly as an in-place rename would have named it.
+ */
+export async function planCaptureNames(
+  sources: readonly RenameSource[],
+  folderFor: (source: RenameSource) => string,
+  options: Omit<PlanRenamesOptions, 'consolidateDcim'>,
+  perMemberDuplicates = false,
+): Promise<RenamePlan> {
+  return planWith(
+    sources,
+    { ...options, consolidateDcim: false },
+    {
+      folderFor,
+      nameFor: timestampNamer,
+      perMemberDuplicates,
+    },
+  );
 }
 
 /**
@@ -212,6 +236,17 @@ export async function planMoves(
 interface PlanStrategy {
   folderFor: (source: RenameSource) => string;
   nameFor: (group: Group) => { base: string; tag: string | null } | null;
+  /**
+   * Whether a group with a duplicate leaves alone only the members whose OWN name is held by the
+   * same content, and plans the rest under the shared base name.
+   *
+   * Off for a rename and a move: in place, a JPEG whose twin already holds its name stays where it
+   * is, and its RAW stays beside it, so the pair on disk does not come apart. On for an import,
+   * which copies into a fresh folder: there "the JPEG is there" says nothing about the RAW, and
+   * reporting the RAW as there too would leave it on the card (the second of the two gaps in
+   * legacy/rename-by-date that `docs/nightvault-plan.md` P1 names).
+   */
+  perMemberDuplicates?: boolean;
 }
 
 /** The timestamp ladder, as a namer. Null means no member carried a date. */
@@ -326,6 +361,8 @@ async function planWith(
     // the pair does not come apart.
     let suffix = '';
     let duplicateOf: string | null = null;
+    /** Each member whose own name is held by the same content, with that holder. */
+    const duplicates = new Map<Member, string>();
 
     for (const member of group.members) {
       const candidate = `${base}${member.ext ? '.' + member.ext : ''}`;
@@ -339,6 +376,7 @@ async function planWith(
       ]);
       if (holderKey === memberKey) {
         duplicateOf = holder;
+        duplicates.set(member, holder);
         continue;
       }
       suffix = '~' + memberKey.slice(0, 4);
@@ -350,10 +388,12 @@ async function planWith(
     for (const member of group.members) {
       const { source, ext } = member;
 
-      if (duplicateOf && !suffix) {
-        entries.push(
-          leaveAlone(source, 'duplicate', `inhaltsgleich mit ${duplicateOf} — bleibt liegen`),
-        );
+      if (duplicateOf && !suffix && (!strategy.perMemberDuplicates || duplicates.has(member))) {
+        const holder = duplicates.get(member) ?? duplicateOf;
+        entries.push({
+          ...leaveAlone(source, 'duplicate', `inhaltsgleich mit ${holder} — bleibt liegen`),
+          duplicateOf: holder,
+        });
         continue;
       }
 

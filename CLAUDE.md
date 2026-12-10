@@ -21,6 +21,11 @@ scored or rotated. Renaming is the second thing that changes a user's files: rig
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
+**Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions and the
+event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. It writes nothing yet: copying,
+deleting the originals and the audio and video-camera imports are later tickets. Its state lives in
+`ImportView`, never in `usePhotoStore`.
+
 No server, no accounts, no network calls. All state lives beside the user's photos:
 `.photo-culler-results.json` (quality scores and nothing else) and a `.photo-culler-thumbs/`
 cache dir — **one of each per directory**, beside the photos they describe. Treat both as user data;
@@ -211,8 +216,8 @@ for ever and read as unfinished work that is in fact finished. `FolderOwnCounts`
 `isVideoFile` / `isPlayableVideo`. Both pairs are clamped: a thumbnail outlives its image until the
 next vacuum, and 41/40 is a bug report.
 
-**The capture-time ladder is read with exifr for stills and exiftool ONLY for videos, and that is
-a 38x difference.** Measured on the user's 22 108-file archive:
+**The capture-time ladder is read with exifr for stills and exiftool ONLY for videos — and, in the
+import, for RAW and HEIC, which exifr's still path does not cover — and that is a 38x difference.** Measured on the user's 22 108-file archive:
 
 | reader | ms per file |
 |---|---|
@@ -302,6 +307,29 @@ batch — one every 400 ms. Its CONTENTS barely move: `sortImages` orders by fil
 does not change, and `groupByTimestamp` only re-cuts group boundaries inside an already-sorted list.
 `syncVisibleOrder` is fine with the churn; the menu was not, and was being shut two or three times a
 second for the whole scan. `visibleOrderKey` is the value-identity that fixed it.
+
+**The import judges every FILE, never the card.** Cards are swapped between devices, so nothing in
+`packages/image-utils/src/import.ts` asks what a card is: a photo goes to `DCIM`, a video to `DCIM` only when its
+`Make`/`Model` equals a photo's on the same card (the Lumix's own clips), every other video to `Video`, audio to
+`Audio`. A photo is any of the Perl's `@EXT` stills, RAW and HEIC included, so a RAW-only card is a card of
+photos. The MIME type ExifTool reads from the content outranks the extension. The tags come through the
+rename's own `readCaptureTags` (exifr for the stills it knows, ExifTool for RAW, HEIC, video and audio), and
+a file ExifTool gave nothing for is reported as a warning, not sorted silently by its name. The plan is the rename planner's
+own allocation (`planCaptureNames`), so an imported file is named exactly as an in-place rename names it, and its
+statuses map from the rename actions: `duplicate` is *already there*, a `~hash` in the target name is *hash suffix*.
+Reading and planning are two channels (`READ_CARD`, `PLAN_IMPORT`) because the plan reruns on every tick and every
+keystroke of the event name, and the read costs ExifTool's 28 ms per video. The walk enters a card-root `PRIVATE` only for
+`PRIVATE/AVCHD`, where AVCHD cameras keep their clips, and lists only media inside it; the rest is a camera's
+database. A `Private` folder anywhere else is an ordinary folder.
+
+**`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
+`.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project
+(TS6307, TS5097, TS6059), though vitest runs them happily. `main/__tests__/import.test.ts` therefore imports
+`write.ts` dynamically from a computed path, and runs with `// @vitest-environment node`: vitest 4 no longer
+reads `environmentMatchGlobs`, so without the docblock a main test runs in jsdom, where `import.meta.url` is
+not a file URL and the builder cannot find its fixtures. Running the CLI in a child process instead would need
+Node's type stripping (>= 22.18), which `engines` does not promise. The full Lumix mock is ~660 MB and two
+seconds to write on Linux.
 
 **Moving is renaming, and shares the executor deliberately.** `planMoves` and `planRenames` differ in
 exactly one thing — where the base name comes from, the clock or the file's own stem — so they share
@@ -795,7 +823,7 @@ recovers lazily and can still name a photo a filter has hidden. When it names no
 out rather than shown doing nothing.
 
 **The renderer must never import the `image-utils` barrel.** It aliases
-`@photo-culler/image-utils/sorting`, `/grouping`, `/focus`, `/folders`, `/rating` and `/media` deep,
+`@photo-culler/image-utils/sorting`, `/grouping`, `/focus`, `/folders`, `/rating`, `/media`, `/tree` and `/import` deep,
 on purpose, and has **no** whole-package fallback alias: the barrel re-exports `scanner.ts`, which
 imports `node:fs/promises` and would break the browser bundle. The absence of the fallback is the
 guard — an accidental barrel or deep import fails to resolve instead of quietly bundling `node:fs`.
@@ -1169,9 +1197,11 @@ exist because nothing else in CI packages anything — see the portable traps fo
   Don't bypass with `--no-verify`.
 - **TypeScript:** strict, plus `noUncheckedIndexedAccess` — hence the `!` assertions throughout the
   pixel-loop code. `no-explicit-any` is a warning; don't add new ones.
-- **Tests:** Vitest. Main-process tests run in the `node` environment, renderer tests in `jsdom`
-  (`environmentMatchGlobs` in `apps/desktop/vitest.config.ts`). Pure logic in `packages/image-utils`
-  is the easiest place to test — prefer putting testable logic there.
+- **Tests:** Vitest. `apps/desktop/vitest.config.ts` defaults to `jsdom` and still names `node` for
+  `src/main/**` through `environmentMatchGlobs` — but vitest 4 no longer reads that option, so every
+  desktop suite runs in `jsdom` unless it says `// @vitest-environment node` itself, as
+  `main/__tests__/import.test.ts` does. The other main suites pass in `jsdom` and were left so. Pure logic
+  in `packages/image-utils` is the easiest place to test — prefer putting testable logic there.
 
 ## `.planning/`
 

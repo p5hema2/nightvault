@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS } from '@photo-culler/types';
-import type { ElectronAPI, MenuCommand, ScanProgress } from '@photo-culler/types';
+import type { CardReadProgress, ElectronAPI, MenuCommand, ScanProgress } from '@photo-culler/types';
 
 const api: ElectronAPI = {
   selectFolder: () => ipcRenderer.invoke(IPC_CHANNELS.SELECT_FOLDER),
@@ -48,6 +48,18 @@ const api: ElectronAPI = {
   deleteFolder: (folderPath, root) =>
     ipcRenderer.invoke(IPC_CHANNELS.DELETE_FOLDER, folderPath, root),
   statFolder: (folderPath) => ipcRenderer.invoke(IPC_CHANNELS.STAT_FOLDER, folderPath),
+  listDrives: () => ipcRenderer.invoke(IPC_CHANNELS.LIST_DRIVES),
+  readCard: (root, readId) => ipcRenderer.invoke(IPC_CHANNELS.READ_CARD, root, readId),
+  onReadCardProgress: (listener) => {
+    ipcRenderer.on(IPC_CHANNELS.READ_CARD_PROGRESS, (_event, progress: CardReadProgress) =>
+      listener(progress),
+    );
+  },
+  // One subscriber, the import view, as with the scan progress above.
+  removeReadCardProgressListener: () => {
+    ipcRenderer.removeAllListeners(IPC_CHANNELS.READ_CARD_PROGRESS);
+  },
+  planImport: (request) => ipcRenderer.invoke(IPC_CHANNELS.PLAN_IMPORT, request),
 };
 
 contextBridge.exposeInMainWorld('api', api);

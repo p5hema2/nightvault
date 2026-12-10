@@ -307,11 +307,23 @@ export function fileModifyDateTag(mtimeMs: number): string {
 /**
  * Read one image's capture-time ladder. Never throws; {} is a normal outcome.
  *
+ * `extraTags` are copied from the same parse where exifr found them as text — the import asks for
+ * `Make` and `Model`, to tell a photo camera's videos from a video camera's.
+ *
  * Stills only — see captureLadderFromTags.
  */
-export async function readCaptureLadder(filePath: string): Promise<Record<string, string>> {
+export async function readCaptureLadder(
+  filePath: string,
+  extraTags: readonly string[] = [],
+): Promise<Record<string, string>> {
   try {
-    return captureLadderFromTags(await exifr.parse(filePath, PARSE_OPTIONS));
+    const parsed = (await exifr.parse(filePath, PARSE_OPTIONS)) as Record<string, unknown> | null;
+    const tags = captureLadderFromTags(parsed);
+    for (const key of extraTags) {
+      const value = trimmed(parsed?.[key]);
+      if (value) tags[key] = value;
+    }
+    return tags;
   } catch {
     return {};
   }

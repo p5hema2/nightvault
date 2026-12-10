@@ -8,6 +8,13 @@ import type {
   RenamePlanResult,
   RenameRequest,
 } from './rename';
+import type {
+  CardReadProgress,
+  CardReadResult,
+  ImportDrive,
+  ImportPlanRequest,
+  ImportPlanResult,
+} from './import';
 
 export const IPC_CHANNELS = {
   SELECT_FOLDER: 'dialog:select-folder',
@@ -42,6 +49,14 @@ export const IPC_CHANNELS = {
   DELETE_FOLDER: 'fs:delete-folder',
   /** Count what a folder holds, for the delete confirmation. */
   STAT_FOLDER: 'fs:stat-folder',
+  /** The mounted drives an import can read from. */
+  LIST_DRIVES: 'import:list-drives',
+  /** Read a card file by file and classify it. Writes nothing. */
+  READ_CARD: 'import:read-card',
+  /** Main -> renderer push while a card is read. See CardReadProgress. */
+  READ_CARD_PROGRESS: 'import:read-card-progress',
+  /** The plan of an import into one event folder. Writes nothing. */
+  PLAN_IMPORT: 'import:plan',
 } as const;
 
 /**
@@ -64,6 +79,7 @@ export const MENU_COMMANDS = [
   'toggle-focus-peaking',
   'toggle-clipping',
   'toggle-af-point',
+  'import',
 ] as const;
 
 export type MenuCommand = (typeof MENU_COMMANDS)[number];
@@ -94,6 +110,10 @@ export interface SessionConfig {
    * essentially every texture as sharp.
    */
   focusPeakingThreshold: number;
+  /** Where event folders are created by an import. */
+  importRoot: string;
+  /** Minutes without a capture that start a new session, 1-1440. */
+  importGapMinutes: number;
 }
 
 /**
@@ -438,4 +458,20 @@ export interface ElectronAPI {
    */
   deleteFolder: (folderPath: string, root: string) => Promise<FolderOpResult>;
   statFolder: (folderPath: string) => Promise<FolderStats>;
+  /**
+   * Every mounted drive, with its free space and whether `DCIM/` or `SOUND/` sits at its root.
+   * A hint for the user, never an identification: the import judges each file by itself.
+   */
+  listDrives: () => Promise<ImportDrive[]>;
+  /**
+   * Walk a card, read each media file's tags and classify it into DCIM, Audio or Video.
+   * Reads only. Videos and audio cost ~28 ms each in ExifTool, so progress arrives over
+   * `onReadCardProgress`, tagged with `readId`.
+   */
+  readCard: (root: string, readId: number) => Promise<CardReadResult>;
+  /** Subscribe to card-read progress. One subscriber: the import view. */
+  onReadCardProgress: (listener: (progress: CardReadProgress) => void) => void;
+  removeReadCardProgressListener: () => void;
+  /** What importing files into an event folder would do. Reads only; nothing is written. */
+  planImport: (request: ImportPlanRequest) => Promise<ImportPlanResult>;
 }

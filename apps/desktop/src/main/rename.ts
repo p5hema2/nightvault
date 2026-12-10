@@ -92,7 +92,7 @@ const HASH_BYTES = 65536;
  * quietly stop working for those files, which is a far worse failure than
  * refusing the name.
  */
-const WINDOWS_MAX_TARGET_PATH = 259 - 32;
+export const WINDOWS_MAX_TARGET_PATH = 259 - 32;
 
 /**
  * Identity digest: file size plus the first 64 kB.
@@ -118,7 +118,12 @@ const WINDOWS_MAX_TARGET_PATH = 259 - 32;
  */
 const contentKeyCache = new Map<string, string>();
 
-async function contentKey(filePath: string): Promise<string> {
+/** Start a plan with no remembered keys; see contentKeyCache for why per plan. */
+export function clearContentKeys(): void {
+  contentKeyCache.clear();
+}
+
+export async function contentKey(filePath: string): Promise<string> {
   const cached = contentKeyCache.get(filePath);
   if (cached !== undefined) return cached;
   const computed = await computeContentKey(filePath);
@@ -199,7 +204,7 @@ async function collectSources(request: RenameRequest): Promise<string[]> {
  * a target name just as effectively as a photo, and the planner's companion
  * pass reads this same listing to find the RAW and the XMP.
  */
-async function listDirectories(
+export async function listDirectories(
   folders: Iterable<string>,
 ): Promise<Map<string, Map<string, string>>> {
   const listings = new Map<string, Map<string, string>>();
@@ -245,29 +250,56 @@ const LADDER_CONCURRENCY = 16;
  *
  * `FileModifyDate` is spliced in from the mtime for BOTH paths — it is not an
  * EXIF tag, and it is the rung that names a file with no metadata at all.
+ *
+ * The import reads a card through here too, with its own split (`viaExifr`: the
+ * stills exifr knows; RAW, HEIC, video and audio go to exiftool), the tags it
+ * classifies by, and progress. `unread` names the files exiftool gave nothing
+ * for — all of them when it could not start — so a caller can say so instead of
+ * classifying by the file name alone without a word.
  */
-async function readCaptureTags(
+export async function readCaptureTags(
   paths: readonly string[],
-): Promise<Map<string, Record<string, string>>> {
+  options: {
+    viaExifr?: (filePath: string) => boolean;
+    extraTags?: readonly string[];
+    onProgress?: (done: number, total: number) => void;
+  } = {},
+): Promise<{ tags: Map<string, Record<string, string>>; unread: string[] }> {
+  const { viaExifr = (p: string) => !isVideoFile(p), extraTags = [], onProgress } = options;
   const out = new Map<string, Record<string, string>>();
 
-  const videos = paths.filter((p) => isVideoFile(p));
-  const stills = paths.filter((p) => !isVideoFile(p));
-
-  if (videos.length > 0) {
-    for (const [filePath, tags] of await readTimestampTags(videos)) {
-      out.set(filePath, { ...tags });
-    }
-  }
+  const stills = paths.filter((p) => viaExifr(p));
+  const others = paths.filter((p) => !viaExifr(p));
+  let done = 0;
 
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < stills.length) {
       const filePath = stills[next++]!;
-      out.set(filePath, await readCaptureLadder(filePath));
+      // Under the per-path lock: a rating write renames a temp file over this very file.
+      out.set(filePath, await withFileLock(filePath, () => readCaptureLadder(filePath, extraTags)));
+      onProgress?.(++done, paths.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(LADDER_CONCURRENCY, stills.length) }, worker));
+
+  const unread: string[] = [];
+  if (others.length > 0) {
+    const base = done;
+    const read = await readTimestampTags(
+      others,
+      (n) => onProgress?.(base + n, paths.length),
+      extraTags,
+    );
+    for (const filePath of others) {
+      // Empty is a failed read too: a read that succeeds always carries FileModifyDate, and
+      // `readTimestampTags` stores {} for a file whose read threw — which is how an exiftool
+      // broken by a too-long portable path fails, file by file, without ever latching.
+      const tags = read.get(filePath);
+      if (tags && Object.keys(tags).length > 0) out.set(filePath, { ...tags });
+      else unread.push(filePath);
+    }
+  }
 
   // The bottom rung, for every file, from a stat rather than a read.
   await Promise.all(
@@ -284,18 +316,18 @@ async function readCaptureTags(
     }),
   );
 
-  return out;
+  return { tags: out, unread };
 }
 
 export async function planRename(request: RenameRequest): Promise<RenamePlanResult> {
   try {
-    contentKeyCache.clear();
+    clearContentKeys();
     const paths = await collectSources(request);
     if (paths.length === 0) {
       return { plan: { entries: [], counts: emptyCounts(), touchedFolders: [] } };
     }
 
-    const tagsByPath = await readCaptureTags(paths);
+    const { tags: tagsByPath } = await readCaptureTags(paths);
 
     const sources: RenameSource[] = paths.map((filePath) => ({
       path: filePath,
@@ -643,7 +675,7 @@ export async function planMove(
   targetFolder: string,
 ): Promise<RenamePlanResult> {
   try {
-    contentKeyCache.clear();
+    clearContentKeys();
     const media = paths.filter((p) => isMediaFile(p));
     if (media.length === 0) {
       return { plan: { entries: [], counts: emptyCounts(), touchedFolders: [] } };
