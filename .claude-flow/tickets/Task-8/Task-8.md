@@ -3,7 +3,7 @@ id: Task-8
 title: 'GitHub Actions build only when releases.yml names a new version and its commit'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 3000000
 depends: []
 touches: [.github/workflows/ci.yml, .github/workflows/build.yml, releases.yml, CLAUDE.md, .claude-flow/rules/project/DEPLOY.md]
 created: '2026-12-10T16:03+01:00'
-statusdate: '2026-12-10T16:03+01:00'
-touched: '2026-12-10T16:03+01:00'
+statusdate: '2026-12-10T16:04+01:00'
+touched: '2026-12-10T16:04+01:00'
 ---
 
 # Task-8 · GitHub Actions build only when releases.yml names a new version and its commit
