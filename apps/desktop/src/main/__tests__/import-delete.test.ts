@@ -88,7 +88,7 @@ async function planEvent(eventFolder: string, files: CardFile[]): Promise<Import
 
 async function plan(card: string, eventFolder: string, files: CardFile[]) {
   const event = await planEvent(eventFolder, files);
-  return { source: card, events: [event], entries: event.entries } satisfies ImportRunRequest & {
+  return { sources: [card], events: [event], entries: event.entries } satisfies ImportRunRequest & {
     entries: ImportPlanEntry[];
   };
 }
@@ -110,6 +110,40 @@ const md5 = async (file: string): Promise<string> =>
 const run = (request: ImportRunRequest) => executeImport(request, () => undefined);
 
 describe('deleting the originals', () => {
+  it(
+    'deletes from every source the run read, each by its own last read',
+    async () => {
+      const a = await freshCard({ sessions: [1], limit: 2 });
+      const b = await freshCard({ sessions: [2], limit: 2 });
+      const eventFolder = path.join(a.root, 'out', '2026-09-27 - Zwei');
+      const event = await planEvent(eventFolder, [...a.files, ...b.files]);
+      const result = await run({ sources: [a.card, b.card], events: [event] });
+      expect(result.copied).toBe(event.entries.length);
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted.failed).toEqual([]);
+      expect(deleted.deleted).toBe(event.entries.length);
+      for (const f of [...a.files, ...b.files]) {
+        await expect(stat(f.path)).rejects.toThrow();
+      }
+    },
+    SLOW,
+  );
+
+  it(
+    'refuses a copy from a source the run does not name',
+    async () => {
+      const a = await freshCard({ sessions: [1], limit: 2 });
+      const b = await freshCard({ sessions: [2], limit: 2 });
+      const event = await planEvent(path.join(a.root, 'out', '2026-09-27 - Eins'), [
+        ...a.files,
+        ...b.files,
+      ]);
+      const result = await run({ sources: [a.card], events: [event] });
+      expect(result.error).toContain('Quellen auf der Karte');
+    },
+    SLOW,
+  );
+
   it(
     'removes only the verified ones whose copy is intact, with their AppleDouble twin',
     async () => {
@@ -177,7 +211,7 @@ describe('deleting the originals', () => {
       const eins = path.join(root, 'out', '2026-09-27 - Eins');
       const zwei = path.join(root, 'out', '2026-09-28 - Zwei');
       const request: ImportRunRequest = {
-        source: card,
+        sources: [card],
         events: [await planEvent(eins, [...one!, ...three!]), await planEvent(zwei, two!)],
       };
       expect((await checkImport(request)).ok).toBe(true);
@@ -219,7 +253,7 @@ describe('deleting the originals', () => {
           path.join(entry!.targetFolder, 'lnk') + `${path.sep}..${path.sep}${entry!.targetName}`,
       };
       const result = await run({
-        source: card,
+        sources: [card],
         events: [{ eventFolder: event, entries: [crooked] }],
       });
       expect(result.copied).toBe(1);
@@ -240,7 +274,7 @@ describe('deleting the originals', () => {
       const [one] = sessions;
       const good = path.join(root, 'out', '2026-09-27 - Eins');
       const request: ImportRunRequest = {
-        source: card,
+        sources: [card],
         events: [
           await planEvent(good, one!),
           { eventFolder: path.join(root, 'out', '2026-09-28 - Gig.'), entries: [] },
@@ -284,7 +318,10 @@ describe('deleting the originals', () => {
     const event = path.join(root, 'out', '2026-09-27 - Test');
     const copied = await run(await plan(card, event, sessions[0]!));
     // A run that is refused before its first file still ends the last run's offer.
-    const refused = await run({ source: card, events: [{ eventFolder: 'relative', entries: [] }] });
+    const refused = await run({
+      sources: [card],
+      events: [{ eventFolder: 'relative', entries: [] }],
+    });
     expect(refused.error).toBeDefined();
     expect(refused.runId).toBeUndefined();
     expect((await deleteImported(copied.runId!)).error).toMatch(/nichts gelöscht/);
@@ -298,6 +335,8 @@ describe('deleting the originals', () => {
       const photo = sessions[0]![0]!.path;
       const sidecar = `${photo}.xmp`;
       await writeFile(sidecar, '<x:xmpmeta/>');
+      // Read again: the walk has to have seen the sidecar.
+      await readCard(card, () => undefined);
       const request = await plan(card, path.join(root, 'out', '2026-09-27 - Test'), sessions[0]!);
       expect(request.entries.find((e) => e.src === sidecar)?.companionOf).toBe(photo);
 
@@ -306,6 +345,25 @@ describe('deleting the originals', () => {
       const deleted = await deleteImported(result.runId!);
       expect(deleted).toEqual({ deleted: request.entries.length, kept: 0, failed: [] });
       await expect(stat(sidecar)).rejects.toThrow();
+    },
+    SLOW,
+  );
+
+  it(
+    'copies a sidecar put on the card after the read, and keeps it',
+    async () => {
+      // Another card in the slot may hold it: nothing ties it to the card that was read.
+      const { root, card, sessions } = await freshCard();
+      const photo = sessions[0]![0]!.path;
+      const sidecar = `${photo}.xmp`;
+      await writeFile(sidecar, '<x:xmpmeta/>');
+      const request = await plan(card, path.join(root, 'out', '2026-09-27 - Test'), sessions[0]!);
+
+      const result = await run(request);
+      expect(result.copied).toBe(request.entries.length);
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted).toEqual({ deleted: request.entries.length - 1, kept: 1, failed: [] });
+      expect((await stat(sidecar)).isFile()).toBe(true);
     },
     SLOW,
   );
@@ -390,7 +448,7 @@ describe('deleting the originals', () => {
         companionOf: owner,
       };
       const result = await run({
-        source: card,
+        sources: [card],
         events: [{ eventFolder: event, entries: [...request.entries, forged] }],
       });
       expect(result.copied).toBe(request.entries.length + 1);
@@ -410,7 +468,7 @@ describe('deleting the originals', () => {
     const event = path.join(root, 'out', '2026-09-27 - Test');
     const dcim = path.join(event, 'Photo', 'Unbekannt');
     const result = await run({
-      source: card,
+      sources: [card],
       events: [
         {
           eventFolder: event,

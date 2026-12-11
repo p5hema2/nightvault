@@ -66,6 +66,7 @@ const api: ElectronAPI = {
     ipcRenderer.removeAllListeners(IPC_CHANNELS.READ_CARD_PROGRESS);
   },
   listEvents: (root) => ipcRenderer.invoke(IPC_CHANNELS.LIST_EVENTS, root),
+  eventTotals: (folders) => ipcRenderer.invoke(IPC_CHANNELS.EVENT_TOTALS, folders),
   planImport: (request) => ipcRenderer.invoke(IPC_CHANNELS.PLAN_IMPORT, request),
   checkImport: (request) => ipcRenderer.invoke(IPC_CHANNELS.CHECK_IMPORT, request),
   executeImport: (request) => ipcRenderer.invoke(IPC_CHANNELS.EXECUTE_IMPORT, request),

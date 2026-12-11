@@ -4,30 +4,37 @@ import { createElement } from 'react';
 import type {
   CardFile,
   CardReadResult,
+  EventTotals,
   ExistingEvent,
   ImportCheckResult,
   ImportDeleteResult,
   ImportPlanRequest,
+  ImportRunRequest,
   ImportRunResult,
 } from '@photo-culler/types';
 import { DISARM_MS, ImportView, MIN_CONFIRM_MS } from '../components/ImportView';
 
 /**
- * The import view's path, against a stubbed main process: read a card, tick a session, name the
- * event, see the target and the plan, check, copy, delete the originals and hand over to the
- * culler. Asserts what the UAT asks to see, that a copy only starts after a passing check, and
- * that a delete takes two clicks.
+ * The import view against a stubbed main process: sources read one after the other, the sessions
+ * across them, a session sent to an event by the picker or by a drag, the plan, the check, the copy,
+ * the report and the delete. Asserts what the UAT asks to see, that a copy only starts after a
+ * passing check, and that a delete takes two clicks.
  */
 
+const H = 3600;
+const ROOT = 'D:\\Aufnahmen\\Zu Bearbeiten';
+const EVENT = `${ROOT}\\2026-10-31 - Gig`;
+
 function file(
+  root: string,
   name: string,
   stamp: string,
   destination: CardFile['destination'],
   epoch: number,
 ): CardFile {
   return {
-    path: `/card/DCIM/${name}`,
-    folder: '/card/DCIM',
+    path: `${root}/DCIM/${name}`,
+    folder: `${root}/DCIM`,
     name,
     size: 1,
     destination,
@@ -40,28 +47,29 @@ function file(
   };
 }
 
-const H = 3600;
-const baseNameOf = (p: string): string => p.slice(p.lastIndexOf('\\') + 1);
-const ROOT = 'D:\\Aufnahmen\\Zu Bearbeiten';
-const EVENT = `${ROOT}\\2026-10-31 - Gig`;
+/** Three sessions: one across midnight (a photo and a clip), a take, a photo days later. */
 const card: CardReadResult = {
   root: '/card',
   files: [
-    file('P1.JPG', '2026-10-31 21-30-00-000', 'Photo', 100 * H),
-    file('P2.MP4', '2026-11-01 00-09-00-000', 'Video', 100 * H + 2340),
-    file('A_MIX.wav', '2026-11-14 20-45-02-952', 'Audio', 400 * H),
-    file('P3.JPG', '2026-11-20 22-00-00-000', 'Photo', 550 * H),
+    file('/card', 'P1.JPG', '2026-10-31 21-30-00-000', 'Photo', 100 * H),
+    file('/card', 'P2.MP4', '2026-11-01 00-09-00-000', 'Video', 100 * H + 2340),
+    file('/card', 'A_MIX.wav', '2026-11-14 20-45-02-952', 'Audio', 400 * H),
+    file('/card', 'P3.JPG', '2026-11-20 22-00-00-000', 'Photo', 550 * H),
   ],
   skipped: [{ path: '/card/SOUND/A.bin', reason: 'kein Foto, Video oder Audio' }],
 };
 
-let planImport: ReturnType<typeof vi.fn>;
-let events: ExistingEvent[];
+/** A second card of the first night: the recorder, twenty minutes into the set. */
+const card2: CardReadResult = {
+  root: '/card2',
+  files: [file('/card2', 'B_MIX.wav', '2026-10-31 21-50-00-000', 'Audio', 100 * H + 1200)],
+  skipped: [],
+};
 
 /** An event folder under the root whose files span `first` to `last`. */
 function existing(name: string, first: number | null, last: number | null): ExistingEvent {
   return {
-    path: `D:\\Aufnahmen\\Zu Bearbeiten\\${name}`,
+    path: `${ROOT}\\${name}`,
     name,
     date: name.slice(0, 10),
     event: name.slice(13),
@@ -69,10 +77,6 @@ function existing(name: string, first: number | null, last: number | null): Exis
     last,
   };
 }
-let checkImport: ReturnType<typeof vi.fn>;
-let executeImport: ReturnType<typeof vi.fn>;
-let deleteImported: ReturnType<typeof vi.fn>;
-let onOpenFolder: ReturnType<typeof vi.fn<(folder: string) => void>>;
 
 const passed: ImportCheckResult = {
   checks: [{ name: 'Schreibprobe', ok: true, detail: 'D:\\Aufnahmen' }],
@@ -87,44 +91,65 @@ const refused: ImportCheckResult = {
   copyBytes: 2,
 };
 
-/** A run into `folders`, the first holding what was copied, each holding what was there. */
-function ran(copied: number, alreadyThere: number, folders = [EVENT]): ImportRunResult {
-  const results = folders.flatMap((eventFolder, i) => [
-    ...Array.from({ length: i === 0 ? copied : 0 }, (_, n) => ({
-      src: `/card/DCIM/C${n}.JPG`,
-      targetPath: `${eventFolder}\\Photo\\Lumix S5D MOCKS5D0001\\C${n}.jpg`,
-      eventFolder,
+/** A run that copied every planned entry of the request. */
+function ranAll(request: ImportRunRequest): ImportRunResult {
+  const results = request.events.flatMap((e) =>
+    e.entries.map((entry) => ({
+      src: entry.src,
+      targetPath: entry.targetPath,
+      eventFolder: e.eventFolder,
       status: 'copied' as const,
     })),
-    ...Array.from({ length: alreadyThere }, (_, n) => ({
-      src: `/card/DCIM/T${i}-${n}.JPG`,
-      targetPath: `${eventFolder}\\Photo\\Lumix S5D MOCKS5D0001\\T${n}.jpg`,
-      eventFolder,
-      status: 'already-there' as const,
-    })),
-  ]);
-  return {
-    results,
-    copied,
-    alreadyThere: alreadyThere * folders.length,
-    failed: 0,
-    stopped: false,
-    runId: 7,
-  };
+  );
+  return { results, copied: results.length, alreadyThere: 0, failed: 0, stopped: false, runId: 7 };
 }
 
-const deletedTwo: ImportDeleteResult = {
+const deletedOne: ImportDeleteResult = {
   deleted: 1,
   kept: 0,
   failed: [{ src: '/card/DCIM/P2.MP4', reason: 'Kopie nicht mehr vorhanden — nicht gelöscht' }],
 };
 
+let events: ExistingEvent[];
+let planImport: ReturnType<typeof vi.fn>;
+let readCard: ReturnType<typeof vi.fn>;
+let checkImport: ReturnType<typeof vi.fn>;
+let executeImport: ReturnType<typeof vi.fn>;
+let deleteImported: ReturnType<typeof vi.fn>;
+let selectFolder: ReturnType<typeof vi.fn>;
+let setSession: ReturnType<typeof vi.fn>;
+let eventTotals: ReturnType<typeof vi.fn>;
+let onOpenFolder: ReturnType<typeof vi.fn<(folder: string) => void>>;
+let onClose: ReturnType<typeof vi.fn<() => void>>;
+
+const zero = { files: 0, bytes: 0 };
+
 beforeEach(() => {
   events = [];
   checkImport = vi.fn(async () => passed);
-  executeImport = vi.fn(async () => ran(2, 0));
-  deleteImported = vi.fn(async () => deletedTwo);
+  // A copy makes its new folders: the next list of events holds them.
+  executeImport = vi.fn(async (request: ImportRunRequest) => {
+    for (const e of request.events) {
+      const name = e.eventFolder.slice(ROOT.length + 1);
+      if (!events.some((x) => x.path === e.eventFolder))
+        events.push(existing(name, 100 * H, 101 * H));
+    }
+    return ranAll(request);
+  });
+  deleteImported = vi.fn(async () => deletedOne);
+  readCard = vi.fn(async (root: string) => (root === '/card2' ? card2 : card));
+  selectFolder = vi.fn(async () => '/card');
+  setSession = vi.fn(async () => undefined);
+  eventTotals = vi.fn(
+    async (folders: string[]): Promise<EventTotals[]> =>
+      folders.map((path) => ({
+        path,
+        totals: { Photo: { files: 12, bytes: 2 ** 30 }, Video: zero, Audio: zero },
+        devices: ['Lumix S5D MOCKS5D0001'],
+      })),
+  );
   onOpenFolder = vi.fn<(folder: string) => void>();
+  onClose = vi.fn<() => void>();
   planImport = vi.fn(async (request: ImportPlanRequest) => ({
     entries: request.files.map((f) => {
       const ext = { Photo: '.jpg', Video: '.mp4', Audio: ' MIX.wav' }[f.destination];
@@ -142,19 +167,15 @@ beforeEach(() => {
   }));
   Object.assign(window, {
     api: {
-      listDrives: vi.fn(async () => [
-        { path: 'F:\\', freeBytes: 2 ** 34, totalBytes: 2 ** 36, hasDcim: true, hasSound: false },
-      ]),
-      getSession: vi.fn(async () => ({
-        importRoot: 'D:\\Aufnahmen\\Zu Bearbeiten',
-        importGapMinutes: 90,
-      })),
-      setSession: vi.fn(async () => undefined),
+      listDrives: vi.fn(async () => []),
+      getSession: vi.fn(async () => ({ importRoot: ROOT, importGapMinutes: 90 })),
+      setSession,
       onReadCardProgress: vi.fn(),
       removeReadCardProgressListener: vi.fn(),
-      readCard: vi.fn(async () => card),
-      listEvents: vi.fn(async () => events),
-      selectFolder: vi.fn(async () => '/card'),
+      readCard,
+      listEvents: vi.fn(async (root: string) => (root === ROOT ? [...events] : [])),
+      eventTotals,
+      selectFolder,
       planImport,
       checkImport,
       executeImport,
@@ -167,203 +188,319 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
-async function openAndRead() {
-  const view = render(
-    createElement(ImportView, { open: true, onClose: () => undefined, onOpenFolder }),
-  );
-  await waitFor(() => expect(view.getByTestId('import-drives').textContent).toContain('F:\\'));
-  await act(async () => {
-    fireEvent.click(view.getByTestId('import-choose-folder'));
-  });
-  await waitFor(() => view.getByTestId('import-card'));
+type View = ReturnType<typeof render>;
+
+/** Open the view and add `/card` as a source, which ticks and reads it. */
+async function openAndRead(): Promise<View> {
+  const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+  await addFolder(view);
+  await waitFor(() => expect(view.getAllByTestId('import-session').length).toBeGreaterThan(0));
   return view;
 }
 
-/** Read, tick the first session, name the event, and wait for its plan. */
-async function planned() {
-  const view = await openAndRead();
-  fireEvent.click(view.getByTestId('import-session-1'));
-  fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'Gig' } });
+async function addFolder(view: View): Promise<void> {
+  fireEvent.click(view.getByTestId('import-menu-src'));
+  await act(async () => fireEvent.click(view.getByTestId('import-add-folder')));
+}
+
+const sessions = (view: View): HTMLElement[] => view.getAllByTestId('import-session');
+const titles = (view: View): string[] =>
+  view.getAllByTestId('import-session-title').map((el) => el.textContent ?? '');
+
+/** Pick a target for the `index`th session by its port: `none`, `new`, or an event's title. */
+function pick(view: View, index: number, target: 'none' | 'new' | string): void {
+  fireEvent.click(view.getAllByTestId('import-port')[index]!);
+  if (target === 'none') fireEvent.click(view.getByTestId('import-pick-none'));
+  else if (target === 'new') fireEvent.click(view.getByTestId('import-pick-new'));
+  else {
+    const tile = view
+      .getAllByTestId('import-pick-event')
+      .find((el) => el.textContent?.includes(target));
+    if (!tile) throw new Error(`no event ${target} in the picker`);
+    fireEvent.click(tile);
+  }
+}
+
+/** Send a session to a new event and name it: the new name field has the focus. */
+async function toNewEvent(view: View, index: number, name: string): Promise<void> {
+  pick(view, index, 'new');
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('import-draft-name'),
+  );
+  fireEvent.change(document.activeElement!, { target: { value: name } });
+}
+
+/** Wait until a plan is there to check. */
+async function checkable(view: View): Promise<void> {
   await waitFor(() => expect(view.getByTestId('import-check')).toHaveProperty('disabled', false));
+}
+
+/** Read, send the first session to a new event named Gig, and wait for its plan. */
+async function planned(): Promise<View> {
+  const view = await openAndRead();
+  await toNewEvent(view, 0, 'Gig');
+  await checkable(view);
   return view;
+}
+
+/**
+ * Drag the session at `index` and let go over the element `over` (null: over nothing). jsdom has
+ * no layout and no PointerEvent, so what lies under the pointer is stubbed and the events are
+ * mouse events of the pointer types; they carry no pointer id, and the hook compares the two.
+ */
+async function drag(view: View, index: number, over: Element | null): Promise<void> {
+  document.elementFromPoint = vi.fn(() => over);
+  const at = (type: string, x: number): MouseEvent =>
+    Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10, button: 0 }), {
+      pointerType: 'mouse',
+    });
+  fireEvent(sessions(view)[index]!, at('pointerdown', 10));
+  act(() => {
+    window.dispatchEvent(at('pointermove', 20));
+    window.dispatchEvent(at('pointermove', 60));
+  });
+  await act(async () => window.dispatchEvent(at('pointerup', 60)));
 }
 
 describe('ImportView', () => {
-  it('shows the sessions, one across midnight, and what is not imported', async () => {
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the sessions of a source, one across midnight, and what is not imported', async () => {
     const view = await openAndRead();
-    const counts = view.getAllByTestId('import-session-count').map((el) => el.textContent);
-    expect(counts).toEqual(['2 Dateien', '1 Dateien', '1 Dateien']);
-    expect(view.getByTestId('import-sessions').textContent).toContain(
-      '2026-10-31 21:30 → 2026-11-01 00:09',
-    );
-    expect(view.getByTestId('import-skipped').textContent).toContain('A.bin');
+    expect(titles(view)).toEqual([
+      'Sa 31.10. 21:30 – So 00:09',
+      'Sa 14.11. 20:45 – 20:45',
+      'Fr 20.11. 22:00 – 22:00',
+    ]);
+    const rows = sessions(view)[0]!;
+    expect(rows.querySelector('[data-row="Photo"]')?.textContent).toContain('1Foto');
+    expect(rows.querySelector('[data-row="Video"]')?.textContent).toContain('1Video');
+    expect(rows.querySelector('[data-row="Audio"]')?.textContent).toContain('–');
+    expect(view.getByTestId('import-skipped').textContent).toContain('1 nicht importiert');
+    expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel');
+    // Nothing is copied until a session has a target.
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
   });
 
-  it('builds the target from the earliest ticked session and the event name, then plans', async () => {
+  it('forms the sessions across every ticked source, and reads one source at a time', async () => {
     const view = await openAndRead();
-    fireEvent.click(view.getByTestId('import-session-1'));
-    fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'Überschall' } });
+    selectFolder.mockResolvedValueOnce('/card2');
+    await addFolder(view);
+    await waitFor(() => expect(readCard).toHaveBeenCalledWith('/card2', expect.any(Number)));
+    // The take twenty minutes into the set joins the first night's session.
+    await waitFor(() => expect(titles(view)[0]).toBe('Sa 31.10. 21:30 – So 00:09'));
+    expect(sessions(view)[0]!.querySelector('[data-row="Audio"]')?.textContent).toContain('1Audio');
+    expect(view.getByTestId('import-head-src').textContent).toContain('2 von 2');
 
-    expect(view.getByTestId('import-target').textContent).toContain(
-      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall',
-    );
-    // Below the event folder, each device folder its files go to, Photo before Video.
-    expect(
-      [...view.getByTestId('import-target-devices').children].map((li) => li.textContent),
-    ).toEqual(['Photo/Lumix S5D MOCKS5D0001/1 Dateien', 'Video/Lumix S5D MOCKS5D0001/1 Dateien']);
-    expect(view.getByTestId('import-session-devices-1').textContent).toBe(
-      'Lumix S5D MOCKS5D0001 2',
-    );
-    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
-    expect(planImport.mock.calls[0]![0].eventFolder).toBe(
-      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall',
-    );
-    await waitFor(() =>
-      expect(view.getByTestId('import-plan').textContent).toContain('2026-10-31 21-30-00-000.jpg'),
-    );
-    // Each planned file with the device folder it goes to.
-    expect(view.getByTestId('import-plan').textContent).toContain(
-      'Video/Lumix S5D MOCKS5D0001/2026-11-01 00-09-00-000.mp4',
-    );
+    // Unticked, a source's files leave the sessions; ticked again, it is not read again.
+    fireEvent.click(view.getByLabelText('card2'));
+    expect(sessions(view)[0]!.querySelector('[data-row="Audio"]')?.textContent).toContain('–');
+    fireEvent.click(view.getByLabelText('card2'));
+    expect(readCard).toHaveBeenCalledTimes(2);
   });
 
-  it('plans the audio of a ticked session into Audio, named by the take’s start', async () => {
+  it('copies one run from every ticked source', async () => {
     const view = await openAndRead();
-    fireEvent.click(view.getByTestId('import-session-2'));
-    fireEvent.change(view.getByTestId('import-event-name-2'), { target: { value: 'Gig' } });
+    selectFolder.mockResolvedValueOnce('/card2');
+    await addFolder(view);
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
     await waitFor(() =>
-      expect(view.getByTestId('import-plan').textContent).toContain(
-        '2026-11-14 20-45-02-952 MIX.wav',
+      expect(sessions(view)[0]!.querySelector('[data-row="Audio"]')?.textContent).toContain(
+        '1Audio',
       ),
     );
-    expect(view.getByTestId('import-plan').textContent).not.toContain('folgt');
-    expect(view.getByTestId('import-target').textContent).toContain(
-      '2026-11-14 - GigAudio/Portacapture X8/',
-    );
+    await toNewEvent(view, 0, 'Gig');
+    await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect(checkImport.mock.calls[0]![0].sources).toEqual(['/card', '/card2']);
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    const request = executeImport.mock.calls[0]![0] as ImportRunRequest;
+    expect(request.sources).toEqual(['/card', '/card2']);
+    expect(request.events[0]!.entries.map((e) => e.src)).toEqual([
+      '/card/DCIM/P1.JPG',
+      '/card2/DCIM/B_MIX.wav',
+      '/card/DCIM/P2.MP4',
+    ]);
   });
 
-  it('proposes the event the same night already has, and takes its folder’s date', async () => {
+  it('plans a new event into a folder dated by its session, and the arriving files show', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 0, 'Überschall');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    expect(planImport.mock.calls[0]![0].eventFolder).toBe(`${ROOT}\\2026-10-31 - Überschall`);
+    const draft = view.getByTestId('import-draft');
+    expect(draft.getAttribute('aria-label')).toBe('Neues Event 2026-10-31');
+    expect(draft.querySelector('[data-row="Photo"]')?.textContent).toContain('+1');
+    expect(view.getByTestId('import-summary').textContent).toContain('→ 1 Event:');
+    expect(view.getByTestId('import-unassigned').textContent).toBe('2 Sessions ohne Ziel');
+    // The session's port takes the event's colour and names it.
+    expect(view.getAllByTestId('import-port')[0]!.getAttribute('data-assigned')).toBe('true');
+  });
+
+  it('plans the audio of a session into Audio, named by the take’s start', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 1, 'Gig');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    const request = planImport.mock.calls[0]![0] as ImportPlanRequest;
+    expect(request.eventFolder).toBe(`${ROOT}\\2026-11-14 - Gig`);
+    expect(request.files.map((f) => f.destination)).toEqual(['Audio']);
+  });
+
+  it('asks for a valid name before a check, and refuses one Windows would refuse', async () => {
+    const view = await openAndRead();
+    pick(view, 0, 'new');
+    await waitFor(() => view.getByTestId('import-unnamed'));
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+    fireEvent.change(view.getByTestId('import-draft-name'), { target: { value: 'Gig?' } });
+    expect(view.getByTestId('import-draft-hint').textContent).toContain('?');
+    expect(view.getByTestId('import-draft-name').getAttribute('aria-invalid')).toBe('true');
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+    fireEvent.change(view.getByTestId('import-draft-name'), { target: { value: 'Gig' } });
+    await checkable(view);
+  });
+
+  it('shows the event a session fits in time, and copies into that folder when it is chosen', async () => {
     // Another card's photos of that night, in a folder dated the day before the set began.
     events = [
       existing('2026-10-31 - Gig', 100 * H, 101 * H),
       existing('2026-11-13 - Test', 398 * H, 399 * H + 1800),
+      existing('2025-01-01 - Alt', 0, 1),
     ];
     const view = await openAndRead();
-    expect(view.queryByTestId('import-event-proposal-2')).toBeNull();
-    fireEvent.click(view.getByTestId('import-session-2'));
+    // The two that fit are listed, with what they hold; the other is folded away.
+    await waitFor(() => expect(view.getAllByTestId('import-event')).toHaveLength(2));
+    expect(view.getByTestId('import-more').textContent).toContain('Weitere im Ziel (1)');
+    expect(view.getAllByTestId('import-event')[1]!.textContent).toContain('passt zeitlich');
     await waitFor(() =>
-      expect(view.getByTestId('import-event-proposal-2').textContent).toContain(
-        '2026-11-13 - Test',
-      ),
+      expect(eventTotals).toHaveBeenCalledWith([
+        `${ROOT}\\2026-10-31 - Gig`,
+        `${ROOT}\\2026-11-13 - Test`,
+      ]),
+    );
+    await waitFor(() =>
+      expect(view.getAllByTestId('import-event')[1]!.textContent).toContain('12Fotos'),
     );
 
-    fireEvent.click(view.getByTestId('import-event-accept-2'));
-    expect(view.getByTestId('import-event-name-2')).toHaveProperty('value', 'Test');
-    expect(view.queryByTestId('import-event-proposal-2')).toBeNull();
-    expect(view.getByTestId('import-target').textContent).toContain(
-      '2026-11-13 - TestAudio/Portacapture X8/',
-    );
-    expect(view.getByTestId('import-target-existing')).toBeTruthy();
+    pick(view, 1, '2026-11-13 - Test');
     await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
-    expect(planImport.mock.calls[0]![0].eventFolder).toBe(
-      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-11-13 - Test',
-    );
-
-    // Another name is a folder of its own, dated by the session.
-    fireEvent.change(view.getByTestId('import-event-name-2'), { target: { value: 'Neu' } });
-    expect(view.getByTestId('import-target').textContent).toContain(
-      '2026-11-14 - NeuAudio/Portacapture X8/',
-    );
-    expect(view.queryByTestId('import-target-existing')).toBeNull();
-    expect(view.getByTestId('import-event-proposal-2')).toBeTruthy();
+    expect(planImport.mock.calls[0]![0].eventFolder).toBe(`${ROOT}\\2026-11-13 - Test`);
+    const test = view.getAllByTestId('import-event')[1]!;
+    expect(test.querySelector('[data-row="Audio"]')?.textContent).toContain('+1');
   });
 
-  it('keeps a joined event when a nearer folder is proposed, and joins it whatever the case', async () => {
-    events = [
-      existing('2026-10-31 - Gig', 100 * H, 101 * H),
-      existing('2026-11-13 - Test', 398 * H, 399 * H + 1800),
-    ];
+  it('joins an event of the same name within the gap, and keeps its own date and spelling', async () => {
+    events = [existing('2026-10-30 - GIG', 99 * H, 99 * H + 600)];
     const view = await openAndRead();
-    fireEvent.click(view.getByTestId('import-session-2'));
-    await waitFor(() => view.getByTestId('import-event-proposal-2'));
-    // Typed in another case: still that folder, under its own spelling and date.
-    fireEvent.change(view.getByTestId('import-event-name-2'), { target: { value: 'test' } });
-    expect(view.getByTestId('import-target').textContent).toContain(
-      '2026-11-13 - TestAudio/Portacapture X8/',
-    );
-
-    // Session 1 lies on the Gig folder's night. Named alike, it does not move session 2: each
-    // session joins by its own time, and session 1 joins nothing of that name.
-    fireEvent.click(view.getByTestId('import-session-1'));
-    fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'test' } });
-    expect(view.getByTestId('import-session-target-2').textContent).toBe(
-      '…/2026-11-13 - Test/Audio',
-    );
-    expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-10-31 - test/Photo · …/2026-10-31 - test/Video',
-    );
-    expect(view.getByTestId('import-event-proposal-1').textContent).toContain('2026-10-31 - Gig');
-    expect(view.queryByTestId('import-event-proposal-2')).toBeNull();
+    await toNewEvent(view, 0, 'gig');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    expect(planImport.mock.calls[0]![0].eventFolder).toBe(`${ROOT}\\2026-10-30 - GIG`);
+    expect(view.getByTestId('import-draft-hint').textContent).toContain('geht zu 2026-10-30 - GIG');
+    // The arrow and the number go to the folder, not to the draft.
+    expect(view.getByTestId('import-event').textContent).toMatch(/^1/);
   });
 
-  it('still proposes the night’s event to a session whose name only shares a date with a folder', async () => {
-    // A morning shoot of that date and name, and the night's own folder.
-    events = [
-      existing('2026-10-31 - Test', 90 * H, 91 * H),
-      existing('2026-10-31 - Gig', 100 * H, 101 * H),
-    ];
+  it('gives a name outside its gap a folder of its own, and says why', async () => {
+    events = [existing('2026-10-01 - Gig', 10 * H, 11 * H)];
     const view = await openAndRead();
-    fireEvent.click(view.getByTestId('import-session-1'));
-    await waitFor(() => view.getByTestId('import-event-proposal-1'));
-    fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'test' } });
-    // The folder of that date and name is that folder by its path; the hint names the night's.
-    expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-10-31 - Test/Photo · …/2026-10-31 - Test/Video',
-    );
-    expect(view.getByTestId('import-event-proposal-1').textContent).toContain('2026-10-31 - Gig');
-  });
-
-  it('takes a folder of that date and name under its spelling on disk', async () => {
-    // Decomposed, as a Mac writes it, and without capture-time names: it joins nothing by time.
-    events = [existing('2026-10-31 - U\u0308berschall', null, null)];
-    const view = await openAndRead();
-    fireEvent.click(view.getByTestId('import-session-1'));
-    await waitFor(() => expect(window.api.listEvents).toHaveBeenCalled());
-    fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'überschall' } });
-    await waitFor(() => view.getByTestId('import-target-existing'));
-    await waitFor(() => expect(planImport).toHaveBeenCalled());
-    expect(planImport.mock.calls.at(-1)![0].eventFolder).toBe(
-      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - U\u0308berschall',
-    );
-  });
-
-  it('forgets the events of a root once another is typed', async () => {
-    events = [existing('2026-11-13 - Test', 398 * H, 399 * H + 1800)];
-    const view = await openAndRead();
-    fireEvent.click(view.getByTestId('import-session-2'));
-    fireEvent.change(view.getByTestId('import-event-name-2'), { target: { value: 'Test' } });
-    await waitFor(() => view.getByTestId('import-target-existing'));
-
-    events = [];
-    fireEvent.change(view.getByTestId('import-root'), { target: { value: 'E:\\Neu' } });
-    expect(view.getByTestId('import-target').textContent).toContain('E:\\Neu\\2026-11-14 - Test');
-    expect(view.queryByTestId('import-target-existing')).toBeNull();
+    await toNewEvent(view, 0, 'Gig');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    expect(planImport.mock.calls[0]![0].eventFolder).toBe(EVENT);
+    expect(view.getByTestId('import-draft-hint').textContent).toContain('passt zeitlich nicht');
   });
 
   it('offers the existing spelling of an event name', async () => {
-    events = [existing('2026-10-31 - Überschall', null, null)];
+    events = [existing('2026-01-01 - Überschall', 0, 1)];
     const view = await openAndRead();
-    fireEvent.click(view.getByTestId('import-session-1'));
-    await waitFor(() => expect(window.api.listEvents).toHaveBeenCalled());
-    fireEvent.focus(view.getByTestId('import-event-name-1'));
-    fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'Ueberschall' } });
-    await waitFor(() =>
-      expect(view.getByTestId('import-event-suggestions').textContent).toContain('Überschall'),
-    );
-    fireEvent.click(view.getByRole('button', { name: 'Überschall' }));
-    expect(view.getByTestId('import-event-name-1')).toHaveProperty('value', 'Überschall');
-    expect(view.queryByTestId('import-event-suggestions')).toBeNull();
-    expect(view.getByTestId('import-target-existing')).toBeTruthy();
+    await toNewEvent(view, 0, 'ueberschall');
+    const suggestion = await waitFor(() => view.getByTestId('import-draft-suggestion'));
+    expect(suggestion.textContent).toBe('Überschall');
+    fireEvent.click(suggestion);
+    expect(view.getByTestId('import-draft-name')).toHaveProperty('value', 'Überschall');
+  });
+
+  it('assigns by dropping a session on Neues Event, and says so when it lands on nothing', async () => {
+    const view = await openAndRead();
+    await drag(view, 0, null);
+    expect(view.getByTestId('import-status').textContent).toContain('Nicht zugeordnet');
+    expect(view.queryByTestId('import-draft')).toBeNull();
+
+    await drag(view, 0, view.getByTestId('import-new-event').querySelector('div'));
+    expect(view.getByTestId('import-draft')).toBeTruthy();
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('import-draft-name');
+    expect(view.queryByTestId('import-status')).toBeNull();
+
+    // A second session dropped on that draft goes with it into one folder.
+    fireEvent.change(view.getByTestId('import-draft-name'), { target: { value: 'Gig' } });
+    await drag(view, 2, view.getByTestId('import-draft'));
+    expect(view.getAllByTestId('import-draft')).toHaveLength(1);
+    await waitFor(() => expect(planImport).toHaveBeenCalled());
+    const last = planImport.mock.calls.at(-1)![0] as ImportPlanRequest;
+    expect(last.eventFolder).toBe(EVENT);
+    expect(last.files.map((f) => f.name)).toEqual(['P1.JPG', 'P2.MP4', 'P3.JPG']);
+  });
+
+  it('opens the picker for a drop on the folded events', async () => {
+    events = [existing('2025-01-01 - Alt', 0, 1)];
+    const view = await openAndRead();
+    await waitFor(() => view.getByTestId('import-more'));
+    await drag(view, 0, view.getByTestId('import-more'));
+    expect(view.getByTestId('import-picker').textContent).toContain('2025-01-01 - Alt');
+  });
+
+  it('takes a session back to no target, and drops the draft nothing goes to any more', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 0, 'Gig');
+    pick(view, 0, 'none');
+    expect(view.queryByTestId('import-draft')).toBeNull();
+    expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel');
+  });
+
+  it('keeps each file’s target when a new gap cuts the sessions again, and saves the gap', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 1, 'Gig');
+    fireEvent.click(view.getByTestId('import-menu-ses'));
+    // 24 h: the take and the photo six days later stay apart, the first night stays alone.
+    fireEvent.change(view.getByTestId('import-gap'), { target: { value: '20' } });
+    expect(setSession).toHaveBeenCalledWith({ importGapMinutes: 1440 });
+    expect(view.getByTestId('import-head-ses').textContent).toContain('Lücke 24 h');
+    expect(
+      view.getByTestId('import-draft').querySelector('[data-row="Audio"]')?.textContent,
+    ).toContain('+1');
+    // 1 min: still only the take goes there.
+    fireEvent.change(view.getByTestId('import-gap'), { target: { value: '0' } });
+    expect(
+      view.getByTestId('import-draft').querySelector('[data-row="Audio"]')?.textContent,
+    ).toContain('+1');
+  });
+
+  it('gives every name one folder, dated by its earliest session (Task-9)', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 0, 'Eins');
+    await toNewEvent(view, 1, 'Zwei');
+    await toNewEvent(view, 2, 'zwei');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
+    const plans = planImport.mock.calls.map((c) => c[0] as ImportPlanRequest);
+    expect(plans.map((p) => p.eventFolder)).toEqual([
+      `${ROOT}\\2026-10-31 - Eins`,
+      `${ROOT}\\2026-11-14 - Zwei`,
+    ]);
+    expect(plans[1]!.files.map((f) => f.name)).toEqual(['A_MIX.wav', 'P3.JPG']);
+  });
+
+  it('plans again only the folder whose name changed', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 0, 'Eins');
+    await toNewEvent(view, 1, 'Zwei');
+    await checkable(view);
+    planImport.mockClear();
+    const names = view.getAllByTestId('import-draft-name');
+    fireEvent.change(names[1]!, { target: { value: 'Drei' } });
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    expect(planImport.mock.calls[0]![0].eventFolder).toBe(`${ROOT}\\2026-11-14 - Drei`);
   });
 
   it('copies only after a passing check, then reports and opens the culler on request', async () => {
@@ -378,21 +515,30 @@ describe('ImportView', () => {
 
     await act(async () => fireEvent.click(view.getByTestId('import-check')));
     expect(copy).toHaveProperty('disabled', false);
-    await act(async () => fireEvent.click(copy));
+    await act(async () => fireEvent.click(view.getByTestId('import-sheet-copy')));
 
-    const request = executeImport.mock.calls[0]![0];
-    expect(request.source).toBe('/card');
+    const request = executeImport.mock.calls[0]![0] as ImportRunRequest;
+    expect(request.sources).toEqual(['/card']);
     expect(request.events).toHaveLength(1);
-    expect(request.events[0].eventFolder).toBe(EVENT);
-    expect(request.events[0].entries).toHaveLength(2);
-    // The report stays, because it is where the originals are deleted.
+    expect(request.events[0]!.eventFolder).toBe(EVENT);
+    expect(request.events[0]!.entries).toHaveLength(2);
     expect(onOpenFolder).not.toHaveBeenCalled();
     expect(view.getByTestId('import-report').textContent).toContain('2 kopiert und geprüft');
-    // Planned again, so the import opened next time shows what is in the target now.
+    // Planned again against the target, now into the folder the copy made.
     await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
     expect(copy).toHaveProperty('disabled', true);
     fireEvent.click(view.getByTestId('import-open'));
     expect(onOpenFolder).toHaveBeenCalledWith(EVENT);
+  });
+
+  it('turns a copied new event into its folder: the next run adds to that very folder', async () => {
+    const view = await planned();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    await waitFor(() => expect(view.queryByTestId('import-draft')).toBeNull());
+    expect(view.getByTestId('import-event').getAttribute('aria-label')).toBe('2026-10-31 - Gig');
+    // The report outlives that: it is no change the user made.
+    expect(view.getByTestId('import-report')).toBeTruthy();
   });
 
   it('deletes the originals on the second click only, and disarms after six seconds', async () => {
@@ -405,7 +551,7 @@ describe('ImportView', () => {
     vi.useFakeTimers();
     try {
       fireEvent.click(button);
-      expect(button.textContent).toContain('aus /card löschen? Nochmal klicken');
+      expect(button.textContent).toContain('aus card löschen? Nochmal klicken');
       act(() => vi.advanceTimersByTime(DISARM_MS));
       expect(button.textContent).not.toContain('Nochmal klicken');
 
@@ -428,214 +574,153 @@ describe('ImportView', () => {
 
     const report = view.getByTestId('import-delete-report').textContent;
     expect(report).toContain('1 Originale gelöscht');
-    expect(report).toContain('0 behalten');
     expect(report).toContain('1 nicht gelöscht');
     expect(report).toContain('P2.MP4: Kopie nicht mehr vorhanden');
-    // Offered once; the card is read again before anything else is checked or copied.
+    // Offered once; the source is read again, as what was read is out of date.
     expect(view.queryByTestId('import-delete')).toBeNull();
-    expect(view.getByTestId('import-card-changed')).toBeTruthy();
-    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
   });
 
-  it('keeps the delete offer when the event or the ticks change after the copy', async () => {
+  it('keeps the delete offer when the assignments change after the copy', async () => {
     const view = await planned();
     await act(async () => fireEvent.click(view.getByTestId('import-check')));
     await act(async () => fireEvent.click(view.getByTestId('import-copy')));
-    fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'Gig 2' } });
+    pick(view, 0, 'none');
     expect(view.queryByTestId('import-report')).toBeNull();
     expect(view.getByTestId('import-delete').textContent).toContain('2 geprüft kopiert');
   });
 
-  it('reports a second run that copied nothing, and opens the folder on request', async () => {
-    executeImport.mockResolvedValueOnce(ran(0, 2));
+  it('offers no delete after a run that copied nothing', async () => {
+    executeImport.mockImplementationOnce(async (request: ImportRunRequest) => ({
+      ...ranAll(request),
+      results: ranAll(request).results.map((r) => ({ ...r, status: 'already-there' as const })),
+      copied: 0,
+      alreadyThere: 2,
+    }));
     const view = await planned();
     await act(async () => fireEvent.click(view.getByTestId('import-check')));
     await act(async () => fireEvent.click(view.getByTestId('import-copy')));
-
-    expect(onOpenFolder).not.toHaveBeenCalled();
     expect(view.getByTestId('import-report').textContent).toContain('0 kopiert und geprüft');
     expect(view.getByTestId('import-report').textContent).toContain('2 schon da');
-    // Nothing was copied and verified in this run, so nothing may leave the card.
     expect(view.queryByTestId('import-delete')).toBeNull();
-    // The plan is read again against what is now in the target.
-    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
-    fireEvent.click(view.getByTestId('import-open'));
-    expect(onOpenFolder).toHaveBeenCalledWith(EVENT);
   });
 
-  it('gives every session its own name: one folder per name, dated by its earliest session', async () => {
-    const view = await openAndRead();
-    for (const [index, name] of [
-      [1, 'Eins'],
-      [2, 'Zwei'],
-      [3, 'eins'],
-    ] as const) {
-      fireEvent.click(view.getByTestId(`import-session-${index}`));
-      fireEvent.change(view.getByTestId(`import-event-name-${index}`), { target: { value: name } });
-    }
-    const eins = `${ROOT}\\2026-10-31 - Eins`;
-    const zwei = `${ROOT}\\2026-11-14 - Zwei`;
-    expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-10-31 - Eins/Photo · …/2026-10-31 - Eins/Video',
-    );
-    expect(view.getByTestId('import-session-target-3').textContent).toBe(
-      '…/2026-10-31 - Eins/Photo',
-    );
-    expect(view.getByTestId('import-session-target-2').textContent).toBe(
-      '…/2026-11-14 - Zwei/Audio',
-    );
-
-    await waitFor(() => expect(view.getAllByTestId('import-plan-event')).toHaveLength(2));
-    const plans = planImport.mock.calls.map(([r]) => [
-      r.eventFolder,
-      r.files.map((f: CardFile) => f.name),
-    ]);
-    expect(plans).toEqual([
-      [eins, ['P1.JPG', 'P2.MP4', 'P3.JPG']],
-      [zwei, ['A_MIX.wav']],
-    ]);
-
-    executeImport.mockResolvedValueOnce(ran(3, 0, [eins, zwei]));
+  it('closes the picker, then the menu, then the sheet, then the view on Escape', async () => {
+    const view = await planned();
     await act(async () => fireEvent.click(view.getByTestId('import-check')));
-    expect(checkImport).toHaveBeenCalledTimes(1);
-    expect(
-      checkImport.mock.calls[0]![0].events.map((e: { eventFolder: string }) => e.eventFolder),
-    ).toEqual([eins, zwei]);
-    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
-    expect(executeImport).toHaveBeenCalledTimes(1);
-    expect(executeImport.mock.calls[0]![0].events).toHaveLength(2);
-
-    // One report, a line per event folder.
-    const lines = view.getByTestId('import-report-events').textContent;
-    expect(lines).toContain('2026-10-31 - Eins3 kopiert · 0 schon da');
-    expect(view.getByTestId('import-report').textContent).toContain('3 kopiert und geprüft');
-    expect(view.getAllByTestId('import-open')).toHaveLength(1);
-    fireEvent.click(view.getByTestId('import-open'));
-    expect(onOpenFolder).toHaveBeenCalledWith(eins);
-    expect(view.getByTestId('import-delete').textContent).toContain('3 geprüft kopiert');
+    fireEvent.click(view.getByTestId('import-menu-tgt'));
+    fireEvent.click(view.getAllByTestId('import-port')[1]!);
+    const escape = (): void => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    };
+    escape();
+    expect(view.queryByTestId('import-picker')).toBeNull();
+    expect(view.getByTestId('import-choose-root')).toBeTruthy();
+    escape();
+    expect(view.queryByTestId('import-choose-root')).toBeNull();
+    expect(view.getByTestId('import-sheet')).toBeTruthy();
+    escape();
+    expect(view.queryByTestId('import-sheet')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    escape();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the report of a stopped copy when the rest of a name is planned into a new folder', async () => {
+  it('reads every source again when the view opens again, and keeps the targets of the same files', async () => {
     const view = await openAndRead();
-    for (const index of [1, 3]) {
-      fireEvent.click(view.getByTestId(`import-session-${index}`));
-      fireEvent.change(view.getByTestId(`import-event-name-${index}`), {
-        target: { value: 'Eins' },
-      });
-    }
-    const eins = `${ROOT}\\2026-10-31 - Eins`;
-    expect(view.getByTestId('import-session-target-3').textContent).toBe(
-      '…/2026-10-31 - Eins/Photo',
-    );
-    await waitFor(() => expect(view.getByTestId('import-check')).toHaveProperty('disabled', false));
-    // The card is pulled after the first session: the folder spans only its night.
-    executeImport.mockImplementationOnce(async () => {
-      events = [existing('2026-10-31 - Eins', 100 * H, 100 * H + 2340)];
-      return { ...ran(2, 0, [eins]), failed: 5, stopped: true };
+    await toNewEvent(view, 0, 'Gig');
+    const reopen = (): void => {
+      view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+      view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    };
+    reopen();
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(sessions(view)).toHaveLength(3));
+    expect(view.getByTestId('import-draft-name')).toHaveProperty('value', 'Gig');
+    expect(view.getByTestId('import-unassigned').textContent).toBe('2 Sessions ohne Ziel');
+
+    // Another card in the slot, its reset counter repeating the paths: no target of the last one.
+    readCard.mockResolvedValue({
+      ...card,
+      files: card.files.map((f) => ({ ...f, stamp: f.stamp!.replace('2026', '2025') })),
     });
-    await act(async () => fireEvent.click(view.getByTestId('import-check')));
-    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
-
-    // Session 3 lies outside that folder's gap now, so it goes to a folder of its own date.
-    await waitFor(() =>
-      expect(view.getByTestId('import-session-target-3').textContent).toBe(
-        '…/2026-11-20 - Eins/Photo',
-      ),
-    );
-    expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-10-31 - Eins/Photo · …/2026-10-31 - Eins/Video',
-    );
-    await waitFor(() => expect(view.getAllByTestId('import-plan-event')).toHaveLength(2));
-    expect(view.getByTestId('import-report').textContent).toContain('abgebrochen');
-    expect(view.getByTestId('import-delete').textContent).toContain('2 geprüft kopiert');
+    reopen();
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(view.queryByTestId('import-draft')).toBeNull());
+    expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel');
   });
 
-  it('copies another session after a copy without reading the card again', async () => {
-    const view = await planned();
-    await act(async () => fireEvent.click(view.getByTestId('import-check')));
-    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
-    fireEvent.click(view.getByTestId('import-session-3'));
-    fireEvent.change(view.getByTestId('import-event-name-3'), { target: { value: 'Vier' } });
-    await waitFor(() => expect(view.getAllByTestId('import-plan-event')).toHaveLength(2));
-    await act(async () => fireEvent.click(view.getByTestId('import-check')));
-    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
-    expect(window.api.readCard).toHaveBeenCalledTimes(1);
-    expect(
-      executeImport.mock.calls[1]![0].events.map((e: { eventFolder: string }) => e.eventFolder),
-    ).toEqual([EVENT, `${ROOT}\\2026-11-20 - Vier`]);
-  });
-
-  it('plans again only the folder whose name changed', async () => {
-    const view = await planned();
-    fireEvent.click(view.getByTestId('import-session-3'));
-    fireEvent.change(view.getByTestId('import-event-name-3'), { target: { value: 'Drei' } });
-    await waitFor(() => expect(view.getAllByTestId('import-plan-event')).toHaveLength(2));
-    fireEvent.change(view.getByTestId('import-event-name-3'), { target: { value: 'Vier' } });
-    await waitFor(() =>
-      expect(view.getByTestId('import-target').textContent).toContain('2026-11-20 - Vier'),
-    );
-    await waitFor(() => expect(planImport.mock.calls.at(-1)![0].eventFolder).toContain('Vier'));
-    await waitFor(() => expect(view.getAllByTestId('import-plan-event')).toHaveLength(2));
-    expect(planImport.mock.calls.map(([r]) => baseNameOf(r.eventFolder))).toEqual([
-      '2026-10-31 - Gig',
-      '2026-11-20 - Drei',
-      '2026-11-20 - Vier',
-    ]);
-  });
-
-  it('leaves out a ticked session without a name, and says so', async () => {
-    const view = await planned();
-    fireEvent.click(view.getByTestId('import-session-2'));
-    expect(view.getByTestId('import-session-target-2').textContent).toBe('Eventnamen eingeben');
-    expect(view.getByTestId('import-unnamed').textContent).toContain('1 angekreuzt');
-    await waitFor(() => expect(view.getByTestId('import-check')).toHaveProperty('disabled', false));
-    expect(planImport.mock.calls.every(([r]) => r.eventFolder === EVENT)).toBe(true);
-  });
-
-  it('neither plans again nor drops the report when a session outside the run is named', async () => {
-    const view = await planned();
-    await act(async () => fireEvent.click(view.getByTestId('import-check')));
-    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
-    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
-    fireEvent.change(view.getByTestId('import-event-name-3'), { target: { value: 'Später' } });
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(planImport).toHaveBeenCalledTimes(2);
-    expect(view.getByTestId('import-report')).toBeTruthy();
-  });
-
-  it('keeps a session’s name when a new gap cuts the sessions again', async () => {
+  it('keeps the targets through a failed read: the next read that succeeds decides', async () => {
     const view = await openAndRead();
-    fireEvent.change(view.getByTestId('import-event-name-2'), { target: { value: 'Zwei' } });
-    const gap = view.getByTestId('import-gap');
-    // 30 minutes cut 21:30 from 00:09: the audio session is the third now.
-    fireEvent.change(gap, { target: { value: '30' } });
-    fireEvent.blur(gap);
-    expect(view.getAllByTestId('import-session-count')).toHaveLength(4);
-    expect(view.getByTestId('import-event-name-3')).toHaveProperty('value', 'Zwei');
-    expect(view.getByTestId('import-event-name-2')).toHaveProperty('value', '');
+    await toNewEvent(view, 0, 'Gig');
+    readCard.mockResolvedValueOnce({ root: '/card', files: [], skipped: [], error: 'weg' });
+    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(sessions(view)).toHaveLength(3));
+    expect(view.getByTestId('import-draft-name')).toHaveProperty('value', 'Gig');
   });
 
-  it('refuses an event name Windows would refuse', async () => {
+  it('drops the read of a drive that is pulled out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      Object.assign(window.api, { listDrives: drives });
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      fireEvent.click(await view.findByLabelText('F: LUMIX'));
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      expect(view.getByTestId('import-source').textContent).toContain('schreibgeschützt');
+      drives.mockResolvedValue([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(view.queryAllByTestId('import-session')).toHaveLength(0));
+      // Plugged in again, it is read anew.
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('locks the copy while a new event has no name, even after a passing check', async () => {
+    const view = await planned();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', false);
+    pick(view, 1, 'new');
+    expect(view.getByTestId('import-unnamed')).toBeTruthy();
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', true);
+  });
+
+  it('shows one box for two new events of one name, as they share one folder', async () => {
     const view = await openAndRead();
-    fireEvent.click(view.getByTestId('import-session-1'));
-    fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'CON' } });
-    expect(view.getByTestId('import-event-problem-1').textContent).toContain('reserviert');
-    expect(view.getByTestId('import-target').textContent).not.toContain('CON');
+    await toNewEvent(view, 1, 'Zwei');
+    await toNewEvent(view, 2, 'Zwei');
+    const drafts = view.getAllByTestId('import-draft');
+    expect(drafts).toHaveLength(2);
+    // A number before the date on the first, none on the second.
+    expect(drafts[0]!.textContent).toMatch(/^12026-11-14 -/);
+    expect(drafts[1]!.textContent).toMatch(/^2026-11-14 -/);
+    expect(drafts[1]!.querySelector('[data-testid="import-draft-hint"]')?.textContent).toBe(
+      'gleicher Name: ein Ordner mit Event 1',
+    );
+    expect(drafts[0]!.querySelector('[data-row="Photo"]')?.textContent).toContain('+1');
   });
 
-  it('keeps the gap when its field is emptied, and saves a typed one on close', async () => {
-    const onClose = vi.fn();
-    const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
-    await waitFor(() => expect(view.getByTestId('import-gap')).toHaveProperty('value', '90'));
-    const gap = view.getByTestId('import-gap');
-    fireEvent.change(gap, { target: { value: '' } });
-    fireEvent.blur(gap);
-    expect(gap).toHaveProperty('value', '90');
-    expect(window.api.setSession).not.toHaveBeenCalled();
-
-    fireEvent.change(gap, { target: { value: '120' } });
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(window.api.setSession).toHaveBeenCalledWith({ importGapMinutes: 120 });
-    expect(onClose).toHaveBeenCalled();
+  it('forgets the events of a root once another is chosen', async () => {
+    events = [existing('2026-10-31 - Gig', 100 * H, 101 * H)];
+    const view = await openAndRead();
+    await waitFor(() => view.getByTestId('import-event'));
+    fireEvent.click(view.getByTestId('import-menu-tgt'));
+    selectFolder.mockResolvedValueOnce('E:\\Anderswo');
+    await act(async () => fireEvent.click(view.getByTestId('import-choose-root')));
+    expect(view.queryByTestId('import-event')).toBeNull();
+    expect(setSession).toHaveBeenCalledWith({ importRoot: 'E:\\Anderswo' });
   });
 });

@@ -2,7 +2,17 @@
 // Explicit for the same reason as import.test.ts: the mock-card builder needs a file URL.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CardFile, ImportPlanEntry, ImportRunRequest } from '@photo-culler/types';
@@ -57,7 +67,7 @@ const single = (
   source: string,
   eventFolder: string,
   entries: ImportPlanEntry[],
-): ImportRunRequest => ({ source, events: [{ eventFolder, entries }] });
+): ImportRunRequest => ({ sources: [source], events: [{ eventFolder, entries }] });
 
 async function plan(eventFolder: string): Promise<ImportRunRequest> {
   const result = await planImport({ eventFolder, files });
@@ -67,7 +77,7 @@ async function plan(eventFolder: string): Promise<ImportRunRequest> {
 
 /** The request with its one event's entries replaced. */
 const withEntries = (request: ImportRunRequest, entries: ImportPlanEntry[]): ImportRunRequest =>
-  single(request.source, request.events[0]!.eventFolder, entries);
+  single(request.sources[0]!, request.events[0]!.eventFolder, entries);
 
 const run = (request: ImportRunRequest) => executeImport(request, () => undefined);
 
@@ -225,7 +235,7 @@ describe('the check', () => {
 
     const event = path.join(root, 'around', '2026-09-27 - Test');
     await mkdir(path.join(event, 'card'), { recursive: true });
-    const around = { ...(await plan(event)), source: path.join(event, 'card') };
+    const around = { ...(await plan(event)), sources: [path.join(event, 'card')] };
     // Its files are not under the source given here either; that is a refusal of its own.
     expect(await failing(around)).toContain('Quelle liegt nicht im Ziel');
   });
@@ -335,5 +345,42 @@ describe('the check', () => {
     expect(result.error).toMatch(/Ziele im Event-Ordner/);
     expect(result.results).toEqual([]);
     await expect(stat(event)).rejects.toThrow();
+  });
+});
+
+describe('another card in the slot', () => {
+  it('refuses a file that is not what the read found, and copies the rest', async () => {
+    // A reset counter on another card repeats the path: here, the same path with another mtime.
+    const event = path.join(root, 'swapped', '2026-09-27 - Test');
+    const request = await plan(event);
+    const swapped = request.events[0]!.entries.find((e) => e.status === 'new')!;
+    const { atime, mtime } = await stat(swapped.src);
+    await utimes(swapped.src, atime, new Date(mtime.getTime() + 60_000));
+    try {
+      const result = await run(request);
+      const own = result.results.find((r) => r.src === swapped.src)!;
+      expect(own.status).toBe('failed');
+      expect(own.reason).toContain('anders als beim Einlesen');
+      await expect(stat(swapped.targetPath)).rejects.toThrow();
+      expect(result.copied).toBe(request.events[0]!.entries.length - 1);
+    } finally {
+      await utimes(swapped.src, atime, mtime);
+    }
+  });
+
+  it('does not call a file "already there" that is not what the read found', async () => {
+    const event = path.join(root, 'swapped-there', '2026-09-27 - Test');
+    const request = await plan(event);
+    const first = request.events[0]!.entries[0]!;
+    const there = { ...first, status: 'already-there' as const };
+    const { atime, mtime } = await stat(first.src);
+    await utimes(first.src, atime, new Date(mtime.getTime() + 60_000));
+    try {
+      const result = await run(withEntries(request, [there]));
+      expect(result.results[0]).toMatchObject({ status: 'failed' });
+      expect(result.results[0]!.reason).toContain('anders als beim Einlesen');
+    } finally {
+      await utimes(first.src, atime, mtime);
+    }
   });
 });

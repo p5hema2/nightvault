@@ -95,6 +95,14 @@ describe('store', () => {
       expect(session.groupingThresholdMs).toBe(5000);
     });
 
+    it('writes no unset field: electron-store refuses undefined', () => {
+      updateSession({ importRoot: '/target' });
+
+      expect(Object.values(mockStoreData)).not.toContain(undefined);
+      expect('lastFolderPath' in mockStoreData).toBe(false);
+      expect(getSession().importRoot).toBe('/target');
+    });
+
     it('persists lastFolderPath', () => {
       updateSession({ lastFolderPath: '/some/path' });
 

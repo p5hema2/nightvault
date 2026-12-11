@@ -3,7 +3,7 @@ id: Task-13
 title: 'Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows'
 scope: [implementation]
 type: feature
-status: todo
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 13000000
 depends: [Task-9, Task-10]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/image-utils/src/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-11T22:24+01:00'
-statusdate: '2026-12-11T22:24+01:00'
-touched: '2026-12-11T22:49+01:00'
+statusdate: '2026-12-12T00:40+01:00'
+touched: '2026-12-12T00:40+01:00'
 ---
 
 # Task-13 · Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows
@@ -109,35 +109,155 @@ Task-2 and Task-6 together (10 M) and a third again.
 
 **What to do:**
 
-1. `pnpm mock-card lumix-s5d /tmp/mock-lumix` and `pnpm mock-card tascam-x8 /tmp/mock-x8`. Choose an empty folder as
-   the target in the target column's ☰.
-2. *Import* → sources ☰ *Ordner hinzufügen…* `/tmp/mock-lumix`, then `/tmp/mock-x8`; tick both.
-3. Drag one session onto *Neues Event*, name it `Eins`; drag a second session of another night onto *Neues Event*,
-   name it `Zwei`; leave the rest without a target. Hover a source, then an event.
-4. Set the gap in the sessions ☰ to 6 h, then back to 90 min. Resize the window and scroll.
-5. *Prüfen* → *Kopieren*.
+1. `pnpm mock-card lumix-s5d /tmp/mock-lumix --sessions 1,2,3 --limit 15`, `pnpm mock-card tascam-x8 /tmp/mock-x8`
+   and `pnpm mock-card gopro-hero11 /tmp/mock-gopro`. *Import* → target column ☰ → *Ändern…*: an empty folder.
+2. Sources ☰ *Ordner hinzufügen…* `/tmp/mock-lumix`, then `/tmp/mock-x8`, then `/tmp/mock-gopro`. Plug in a real
+   card, once writable and once with its lock switch on (the card is only read; nothing is copied from it).
+3. Drag one session onto *Neues Event*, name it `Eins`; drag a session of another night onto *Neues Event*, name it
+   `Zwei`; drag a third session onto the `Eins` box. Leave the rest without a target. Hover a source, a session, an
+   event. Click a session's ○ and pick *Ohne Ziel*, then the target again.
+4. Sessions ☰: set the gap to 6 h, then back to 90 min. Resize the window down to 1000 px wide and scroll.
+5. *Prüfen* → *Kopieren*. Close the report sheet; open it again with *Bericht*.
+6. *Originale löschen* in the report, twice within 6 s (on the mock folders only).
+7. Close the import, take the real card out, put it back, open *Import* again.
 
 **What is correct:**
 
 1. —
-2. Two source boxes, each with its devices and the three rows; the sessions are formed across both, each source's lane
-   branching to the sessions holding its files.
-3. The sessions of `Eins` merge into one arrow at the `Eins` box, `Zwei` likewise; each event shows its totals after
-   the import with "+new"; the unassigned sessions show ○ and the footer "N Sessions ohne Ziel". Hovering highlights
-   that box's paths only.
-4. The sessions re-cut and the arrows follow at once; resizing and scrolling never leave an arrow detached from its
-   box.
-5. One report with a line per event folder; both folders hold the files of their sessions.
+2. Each source a box with its devices and the three rows Videos, Fotos, Audio; a folder titled by its name. The real
+   card is listed by itself as `<letter>: <label>`, and with the lock on it says *schreibgeschützt*; the sessions are
+   formed across every ticked source, each source's lane branching to the sessions holding its files.
+3. The sessions of `Eins` merge into one arrow at the `Eins` box, `Zwei` likewise; each event shows its rows with
+   "+N" for what arrives; the unassigned sessions show ○, the footer "N Sessions ohne Ziel". Hovering highlights that
+   box's paths and fades the rest. *Ohne Ziel* takes the session's arrow away.
+4. The sessions re-cut and keep their targets; the arrows follow at once; resizing and scrolling never leave an arrow
+   detached from its box.
+5. One report with a line per event folder; each folder holds `Photo`/`Video`/`Audio` per device with the files of
+   its sessions. After the copy `Eins` and `Zwei` stand as existing events (no "neu" box beside them), "nichts Neues".
+6. The mock folders lose exactly the files copied; the sources are read again.
+7. The card is read again; the sessions shown are the card's as it is now.
 
 **What would be wrong:** a box with other contents than title, devices, three rows and a hint; an arrow pointing at
-the wrong box or left behind on scroll or resize; a run per event; a typed name joining a folder outside the gap.
+the wrong box or left behind on scroll or resize; a run per event; a typed name joining a folder outside the gap; any
+file written onto the real card; a write-protected card without *schreibgeschützt*.
 
 ## Needs input
 
 ## Work log
 
+### 2026-12-11 — analysed: Task-4, -6, -9 and -10 at `uat` on origin/main; no question open
+
+The project has no code agent (`agents.mjs`: "no agent for: code"), so the session builds every part itself. The
+design source is `docs/design/import/` (`Main.dc.html`, `BRIEF-3.md`). Technical decisions, by the architecture goal:
+
+- **Assignment by file, not by session:** a drop gives every file of the session its target (`Map<path, target>`), so a
+  new gap that re-cuts the sessions keeps each file's target, as the draft keeps it per block. A session holding files
+  of several targets shows an arrow to each.
+- **Joining stays Task-9's `eventGroups`, live:** a new event's parts go through `eventGroups` under its typed name on
+  every render, so a part within the gap of an existing event of that name points at that event at once, and the rest
+  shares one new folder dated by the earliest. The draft's "Enter commits the join" is not built: the arrows always
+  show where the files go, and nothing hidden happens at *Prüfen*.
+- **Several sources:** the renderer reads each ticked source with the existing `readCard`, one after the other, and
+  merges the files for `buildSessions`; main keeps the last read PER ROOT (`lastRead` a map), and `ImportRunRequest`
+  carries `sources[]`, so the preflight and the delete hold every copy to one of the sources read.
+- **Removable drives:** Windows by one PowerShell `Get-Volume`/`Get-Partition`/`Get-Disk` read (DriveType Removable,
+  label, read-only), run only when the set of mounted letters changes; macOS `/Volumes` without the boot volume, Linux
+  `/media/<user>` and `/run/media/<user>`; read-only there by `access(W_OK)` = `EROFS`. Nothing is written to probe.
+- **Event totals:** a new read-only channel `EVENT_TOTALS` counts and sizes the media of the event folders shown (the
+  involved ones; the folded ones only once unfolded), by extension over the whole folder, old layout included.
+- **The source dot carries no letter**, so it cannot collide with a drive letter (the draft's known gap).
+- **Undated files** are one note and never part of the run; the old "tick undated" option goes.
+
+### 2026-12-12 — built: the three columns, drag and drop, the arrows; driven in the app against mock cards
+
+Built by the session (no code agent). Main: `listDrives` per platform (Windows: `parseWindowsVolumes` over one
+PowerShell read, cached by the set of mounted letters), `lastRead` per root, `ImportRunRequest.sources[]` in the
+preflight, the copy and the delete, and `EVENT_TOTALS`. `image-utils`: `GAP_STEPS`, `deviceLabel`, `splitByTarget`,
+`runGroups`. Renderer: `ImportView` rebuilt with `components/import/` (`MediaBox`, `TargetPicker`, `RunSheet`,
+`useSessionDrag`, `FlowLayer`) and `lib/flow-arrows.ts`, `lib/import-format.ts`.
+
+Run in the Electron app (Playwright, WSLg) against `pnpm mock-card` copies of the Lumix (3 sessions), the X8 and the
+GoPro in the scratchpad: three sources read one after the other, eight sessions across them, two dragged onto
+*Neues Event* and one dropped on the draft, named, *Prüfen* → *Kopieren* → 18 files in `Photo`/`Video` per device →
+*Originale löschen* removed exactly those 18 from the mock folders. Found and fixed on the way:
+
+- After a copy the drafts stood beside the folders they had become; a copied draft's files now point at the folder
+  itself. The run's report now goes with an edit the user makes (a counter), not with that.
+- A draft whose files all join an existing event took a number and an arrow of its own; numbers go to boxes files
+  arrive at.
+- A folder source showed its whole path, truncated to the useless start; it shows its name, the path as a tooltip.
+- Pre-existing, outside the view: `updateSession` failed every write of a fresh profile, because electron-store refuses
+  the `undefined` of a `lastFolderPath` never set — the import's root and gap were not saved there. It now leaves unset
+  fields out (`store.test.ts`).
+
+A mistake of the session, reported as it is: while checking how read-only is detected, it created and at once removed
+an empty file `.probe-test` on the LUMIX card plugged in as `F:` (`touch` + `rm`), before deciding that nothing may be
+written to probe. Nothing else on the card was touched; the code writes nothing to a source to probe it.
+
+Read-only on Windows is unverified against a write-protected card: the card plugged in was writable
+(`PartRO`/`DiskRO` false); the UAT asks for one.
+
+### 2026-12-12 — review round 1 of 6c0402e: reviewer and security; no external reviewer is set
+
+`external-review.mjs --list` exits 3: none configured, so the reviewer and the security agent only. Fixed:
+
+- **A swapped card kept the last card's read** (reviewer, high): a source was read once and never again, so card B in
+  card A's slot, a reset counter repeating the paths, would have been planned under A's names and its originals
+  deleted after a copy into A's event. Now the view reads every source anew when it opens and drops the read and the
+  targets of a drive that is pulled out; main keeps each medium's size and mtime in `lastRead` and the copy refuses a
+  file that is not what the read found (`import-run.test.ts`, "another card in the slot").
+- **The drive poll** (both): no new listing while one runs, in the view and in main; a failed PowerShell answer is
+  kept like a good one until the letters change; the list only replaces the drives when it changed. PowerShell is
+  started by its full path under `%SystemRoot%` (security: a bare name is looked up in the working directory first).
+- A touch swipe scrolls again (`touch-pan-y`, not `touch-none`); two drafts of one name show one numbered box, the
+  other says "ein Ordner mit Event N"; *Kopieren* is locked while a new event has no valid name; a read's progress no
+  longer throws the plans away; the events' totals are counted anew on each open; `deviceLabel` takes a serial from
+  eight characters, so `DJI FC3582` keeps its model.
+- CLAUDE.md said Task-9's re-cut of a stopped copy still happened; since a copied draft's files point at the folder
+  it made, that re-cut is left only where not one file reached the folder. The paragraph now says so.
+
+Not changed: `lastRead` is not cleared by a swap in main (security, note) — the size-and-mtime check now covers that
+case; that main cannot tell which drive is a card is as before (security, pre-existing).
+
+### 2026-12-12 — review round 2 of 804bd2c: reviewer and security
+
+Fixed:
+
+- **Companions and *already there* skipped the swap check** (both): `lastRead` now holds the size and mtime of every
+  file the walk saw, not only the media; the copy compares them on the handle it reads (`copyVerified`'s `accept`), so
+  no swap fits between check and copy (security); an *already there* entry is compared too, so another card's file is
+  never reported safe; a file the walk never saw is copied but not counted for the delete (`import-delete.test.ts`,
+  "copies a sidecar put on the card after the read, and keeps it").
+- **An older read of a root ending last** overwrote or cleared main's record: only the newest read of a root counts.
+- **Reopening threw every assignment away** (reviewer), against CLAUDE.md's word that a copied draft's files go to its
+  folder next time: a re-read now keeps a file's target when the file at that path has the same size and capture
+  time, and drops it otherwise — the same card keeps its assignments, a swapped one with repeated paths takes none.
+- A failed PowerShell answer is asked again after a minute instead of kept for the session; an empty `SystemRoot`
+  falls back to `C:\Windows`.
+
+### 2026-12-12 — review round 3 of ee6632f: security clean, reviewer three low findings, fixed without a fourth round
+
+The flow allows three rounds; the last findings were low and are fixed here, reviewed by no one else: a read's result
+is accepted against the newest state again (inside the updater), and which targets a re-read keeps is settled by an
+effect once the read has finished; a failed read keeps the targets, the next read that succeeds decides
+(`import-view.test.ts`); CLAUDE.md names the minute after which a failed PowerShell answer is asked again. Not done:
+a test that an older read of a root ending after a newer one changes nothing (`readSerial`) — the order of two real
+reads cannot be fixed in a test without a seam built for it alone.
+
+Checks: `pnpm format:check`, `lint` (0 errors), `typecheck`, `test` (desktop 512, image-utils 582, mock-card 18),
+`build`; driven once more in the app against the mock cards: 18 files copied, the drafts turned into their folders.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 766c60e1-24b4-414c-9701-49f2b1305a79 | main | Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 170 | 352 | 0 | 636,643 | 40,005,475 | 203,966 | 0 | 0 | 0:35:53.703 | 0:42:28.077 | 2026-12-11 22:51:15 | 2026-12-11 23:40:36 |
+| a9e60615b6a111f82 | reviewer | Review Task-13 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 62 | 166,485 | 0 | 3,632,050 | 34,436 | 0 | 0 | 0:06:55.592 | 0:07:03.430 | 2026-12-11 23:19:31 | 2026-12-11 23:26:11 |
+| a9bdf0088ad9d9d8e | security | Security review Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 24 | 91,625 | 0 | 824,803 | 14,360 | 0 | 0 | 0:02:46.252 | 0:02:49.365 | 2026-12-11 23:19:40 | 2026-12-11 23:22:15 |
+| a2281b8701eaaa80a | reviewer | Re-review Task-13 fix round | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 30 | 85,908 | 0 | 1,034,107 | 14,320 | 0 | 0 | 0:02:56.037 | 0:03:00.025 | 2026-12-11 23:31:14 | 2026-12-11 23:33:58 |
+| a2706980b9195cc19 | security | Security re-review Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 4 | 8 | 64,139 | 0 | 167,375 | 4,987 | 0 | 0 | 0:00:59.745 | 0:01:00.564 | 2026-12-11 23:31:20 | 2026-12-11 23:32:08 |
+| a47d32b02d29446fa | reviewer | Round 3 review Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 77,570 | 0 | 594,986 | 9,945 | 0 | 0 | 0:02:05.086 | 0:02:07.601 | 2026-12-11 23:37:08 | 2026-12-11 23:39:03 |
+| aa09ca6b73398f890 | security | Round 3 security Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 5 | 10 | 61,737 | 0 | 228,816 | 5,725 | 0 | 0 | 0:01:09.958 | 0:01:11.095 | 2026-12-11 23:37:13 | 2026-12-11 23:38:15 |
+| **Total** |  |  |  |  |  |  |  | 247 | 506 | 547,464 | 636,643 | 46,487,612 | 287,739 | 0 | 0 | 0:52:46.373 | 0:59:40.157 | 2026-12-11 22:51:15 | 2026-12-11 23:40:36 |
