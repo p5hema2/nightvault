@@ -1,17 +1,4 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": [
-    {
-      "id": "Task-10",
-      "lane": "DESKTOP-BFCGO7I/lane-2",
-      "user": "martin-hess",
-      "section": "Import",
-      "since": "2026-12-11T22:03:56.000Z",
-      "branch": "feat/task-10-import-sorted-by-type-and-device-photo",
-      "size": "L",
-      "status": "wip",
-      "pr": "-",
-      "title": "Import sorted by type and device: Photo, Video and Audio, each with a folder per device named by model and serial number"
-    }
-  ]
+  "claims": []
 }
