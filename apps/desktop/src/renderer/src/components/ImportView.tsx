@@ -231,8 +231,9 @@ export function ImportView({
   /** After a read: drop the targets of the files that are not what the forgotten read held. */
   const settleTargets = useCallback((source: string, result: CardReadResult) => {
     const before = previousRef.current.get(source);
+    // A failed read proves nothing about the files: the next read that succeeds decides.
+    if (!before || result.error) return;
     previousRef.current.delete(source);
-    if (!before) return;
     const now = new Map(result.files.map((f) => [f.path, fileKey(f)]));
     const changed = [...before].filter(([p, key]) => now.get(p) !== key).map(([p]) => p);
     if (changed.length === 0) return;
@@ -311,12 +312,13 @@ export function ImportView({
     setReads((prev) => new Map(prev).set(next.path, { reading: true, readId, progress: null }));
     void window.api.readCard(next.path, readId).then((result) => {
       // A read the view has forgotten since — closed, the drive pulled — lands nowhere.
-      const current = readsRef.current.get(next.path);
-      if (!current?.reading || current.readId !== readId) return;
-      setReads((prev) => new Map(prev).set(next.path, { reading: false, readId, result }));
-      settleTargets(next.path, result);
+      setReads((prev) => {
+        const current = prev.get(next.path);
+        if (!current?.reading || current.readId !== readId) return prev;
+        return new Map(prev).set(next.path, { reading: false, readId, result });
+      });
     });
-  }, [open, busy, sources, ticked, reads, settleTargets]);
+  }, [open, busy, sources, ticked, reads]);
 
   const reading = [...reads.entries()].some(([p, r]) => r.reading && ticked.has(p));
 
@@ -363,6 +365,13 @@ export function ImportView({
     finishedRef.current = { key: readsKey, map };
   }
   const finished = finishedRef.current.map;
+
+  // A read that follows a forgotten one settles which targets its files keep.
+  useEffect(() => {
+    for (const [p, result] of finished) {
+      if (previousRef.current.has(p)) settleTargets(p, result);
+    }
+  }, [finished, settleTargets]);
 
   /** Every file of the ticked, read sources, each once, with the source it came from. */
   const { files, sourceOf } = useMemo(() => {

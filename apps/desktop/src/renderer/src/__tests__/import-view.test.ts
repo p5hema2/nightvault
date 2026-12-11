@@ -650,6 +650,20 @@ describe('ImportView', () => {
     expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel');
   });
 
+  it('keeps the targets through a failed read: the next read that succeeds decides', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 0, 'Gig');
+    readCard.mockResolvedValueOnce({ root: '/card', files: [], skipped: [], error: 'weg' });
+    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(sessions(view)).toHaveLength(3));
+    expect(view.getByTestId('import-draft-name')).toHaveProperty('value', 'Gig');
+  });
+
   it('drops the read of a drive that is pulled out', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

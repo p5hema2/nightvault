@@ -37,7 +37,8 @@ and drops the read of a drive that is pulled out; a file keeps its target across
 it with the same size and capture time. And the copy refuses any file — a companion too, an *already there* one
 too — whose size or mtime is not what the read found, compared on the very handle it copies from; a file the walk
 never saw is copied but never deleted. The drives come from `listDrives`: on Windows one PowerShell
-`Get-Volume`/`Get-Disk` read, again only when the set of mounted letters changes (it takes about a second); on
+`Get-Volume`/`Get-Disk` read, again only when the set of mounted letters changes, or a minute after an answer it did not give (it takes about a
+second); on
 macOS `/Volumes` but the boot volume, on Linux `/media/<user>` and `/run/media/<user>`. A drive is read-only by its
 partition or disk flag, or `access(W_OK)` returning EROFS — nothing is written to find out. What an event already
 holds per type comes from `EVENT_TOTALS`, a `readdir` walk asked only for the events shown.
