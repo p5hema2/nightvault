@@ -3,7 +3,7 @@ id: Task-9
 title: 'Several events on one card: an event name per session, all copied in one run without reading the card again'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 4000000
 depends: [Task-6]
 touches: [packages/image-utils/src/import.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/types/src/ipc.ts]
 created: '2026-12-11T10:19+01:00'
-statusdate: '2026-12-11T22:20+01:00'
-touched: '2026-12-11T22:20+01:00'
+statusdate: '2026-12-11T22:48+01:00'
+touched: '2026-12-11T22:48+01:00'
 ---
 
 # Task-9 · Several events on one card: an event name per session, all copied in one run without reading the card again
