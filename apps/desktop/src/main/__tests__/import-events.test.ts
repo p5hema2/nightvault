@@ -9,8 +9,8 @@ import { buildSessions, eventFolderPath, proposeEvent } from '@photo-culler/imag
 
 /**
  * One event from two cards, on the Task-1 mocks: the Lumix's 2026-11-14 session is imported as
- * `Test`, then the X8's set of the same night is offered that folder and lands in its `Audio/`
- * beside the photos, which stay as they were.
+ * `Test`, then the X8's set of the same night is offered that folder and lands in its
+ * `Audio/Portacapture X8/` beside the photos, which stay as they were.
  */
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
@@ -54,17 +54,17 @@ async function snapshot(folder: string): Promise<Map<string, number>> {
 describe('listEvents', () => {
   it('lists the event folders under the root with the span of their capture-time names', async () => {
     const root = path.join(dir, 'list');
-    await mkdir(path.join(root, '2026-10-31 - Überschall', 'DCIM'), { recursive: true });
-    await mkdir(path.join(root, '2026-10-31 - Überschall', 'Audio'), { recursive: true });
-    await writeFile(
-      path.join(root, '2026-10-31 - Überschall', 'DCIM', '2026-10-31 21-30-00-000.jpg'),
-      '',
-    );
-    await writeFile(path.join(root, '2026-10-31 - Überschall', 'DCIM', 'P1000123.JPG'), '');
-    await writeFile(
-      path.join(root, '2026-10-31 - Überschall', 'Audio', '2026-11-01 00-09-00-000 MIX.wav'),
-      '',
-    );
+    const night = path.join(root, '2026-10-31 - Überschall');
+    const lumix = path.join(night, 'Photo', 'Lumix S5D MOCKS5D0001');
+    const x8 = path.join(night, 'Audio', 'Portacapture X8');
+    await mkdir(lumix, { recursive: true });
+    await mkdir(x8, { recursive: true });
+    await mkdir(path.join(night, 'Video'), { recursive: true });
+    await writeFile(path.join(lumix, '2026-10-31 21-30-00-000.jpg'), '');
+    await writeFile(path.join(lumix, 'P1000123.JPG'), '');
+    await writeFile(path.join(x8, '2026-11-01 00-09-00-000 MIX.wav'), '');
+    // A file lying in a destination itself counts too; the span is 21:15 to 00:09.
+    await writeFile(path.join(night, 'Video', '2026-10-31 21-15-00-000.mp4'), '');
     await mkdir(path.join(root, '2026-11-02 - Leer'));
     await mkdir(path.join(root, 'kein Event'));
     await writeFile(path.join(root, '2026-11-03 - eine Datei'), '');
@@ -74,7 +74,7 @@ describe('listEvents', () => {
       ['2026-10-31 - Überschall', '2026-10-31', 'Überschall'],
       ['2026-11-02 - Leer', '2026-11-02', 'Leer'],
     ]);
-    expect(events[0]!.last! - events[0]!.first!).toBe(159 * 60);
+    expect(events[0]!.last! - events[0]!.first!).toBe(174 * 60);
     expect(events[1]).toMatchObject({ first: null, last: null });
     expect(await listEvents(path.join(dir, 'absent'))).toEqual([]);
   });
@@ -97,8 +97,10 @@ describe('a second card of the same night', () => {
         copied: 250,
         failed: 0,
       });
-      const photos = await snapshot(path.join(event, 'DCIM'));
-      expect(photos.size).toBe(250);
+      // Its photos into the Lumix's folder in Photo, its clips, if any, into its folder in Video.
+      const photos = await snapshot(path.join(event, 'Photo', 'Lumix S5D MOCKS5D0001'));
+      const before = (await readdir(event)).sort();
+      expect(before[0]).toBe('Photo');
 
       // The X8: its set of that night proposes `2026-11-14 - Test`, the set of 2026-11-28 nothing.
       const x8 = path.join(dir, 'x8');
@@ -122,9 +124,10 @@ describe('a second card of the same night', () => {
       expect(audio).toMatchObject({ copied: 21, failed: 0 });
 
       expect(await readdir(root)).toEqual(['2026-11-14 - Test']);
-      expect((await readdir(event)).sort()).toEqual(['Audio', 'DCIM']);
-      expect(await snapshot(path.join(event, 'DCIM'))).toEqual(photos);
-      expect(await readdir(path.join(event, 'Audio'))).toHaveLength(21);
+      expect((await readdir(event)).sort()).toEqual(['Audio', ...before]);
+      expect(await snapshot(path.join(event, 'Photo', 'Lumix S5D MOCKS5D0001'))).toEqual(photos);
+      expect(await readdir(path.join(event, 'Audio'))).toEqual(['Portacapture X8']);
+      expect(await readdir(path.join(event, 'Audio', 'Portacapture X8'))).toHaveLength(21);
     },
     SLOW,
   );

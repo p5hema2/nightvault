@@ -7,20 +7,22 @@ das gebündelte ExifTool `win/` und `mac/` ist per `.gitignore` ausgeschlossen).
 ## Entscheidungen (Martin, 2026-12-10)
 
 - Repo umbenannt: photo-culler → **nightvault**.
-- Event-Ordner hat **drei** Unterordner: `DCIM/` (Lumix: Fotos **und** Lumix-Videos), `Audio/` (TASCAM X8),
-  `Video/` (alle Videokameras außer der Lumix: DJI, früher GoPro).
+- Event-Ordner hat **drei** Unterordner nach Typ: `Photo/`, `Video/`, `Audio/`, darunter **ein Ordner je Gerät**,
+  benannt nach Modell und Seriennummer, z. B. `Video/DJI Osmo Pocket 3 <Seriennummer>` (Task-10, 2026-12-11; ersetzt
+  das frühere `DCIM/` für Lumix-Fotos und -Videos). Ohne Seriennummer heißt der Ordner nur nach dem Gerät, ohne
+  Gerät `Unbekannt`. Alte Event-Ordner mit `DCIM/` bleiben, wie sie sind.
 - Begleitdateien der Videokameras werden **mitkopiert**: DJI `.LRF` und `.OSV`, GoPro `.LRV` und `.THM`. Die Vorschau-Proxys
   dienen dazu, in langen Videos schnell etwas zu finden.
 - Originale auf der Karte werden **gelöscht, sobald sie gegen die Kopie geprüft sind**.
 - Reihenfolge: **Import** (Lumix → X8 → DJI-Kameras), **danach** die Übersicht.
 - **Der Import ist geräte-agnostisch.** Er weiß vorher nicht, welche Karte steckt, sondern sieht sich **jede Datei**
-  an (Dateityp, `Make`/`Model`, `Originator`, Begleitdateien) und ordnet sie zu: Foto → `DCIM/`, Video der Fotokamera
-  → `DCIM/`, Video einer Videokamera → `Video/`, Audio → `Audio/`. Eine Karte kann alles gemischt enthalten, auch weil
+  an (Dateityp, `Make`/`Model`, `Encoder`, `Originator`, Seriennummer, Begleitdateien) und ordnet sie zu: Foto →
+  `Photo/<Gerät>`, Video → `Video/<Gerät>`, Audio → `Audio/<Gerät>`. Eine Karte kann alles gemischt enthalten, auch weil
   Karten zwischen Geräten getauscht werden. Eine Erkennung „pro Karte“ gibt es nicht.
 - Sessions mehrerer Geräte, die sich zeitlich überschneiden, gehören zum selben Event (z. B. Lumix + X8 am
   2026-11-14).
-- **Video der Fotokamera** (Task-2, 2026-12-10): ein Video geht nach `DCIM/`, wenn sein `Make`/`Model` dem eines Fotos auf
-  **derselben Karte** gleicht, sonst nach `Video/`; ein Video ohne `Make`/`Model` ebenfalls nach `Video/`.
+- ~~**Video der Fotokamera** (Task-2, 2026-12-10): ein Video geht nach `DCIM/`, wenn sein `Make`/`Model` dem eines Fotos auf
+  **derselben Karte** gleicht, sonst nach `Video/`.~~ Ersetzt durch Task-10: jedes Video geht nach `Video/<Gerät>`.
 - **Namen der X8-Takes** (Task-5, 2026-12-10, Option A): die Dateien eines Takes tragen den Zeitstempel seines
   **Beginns** (`TimeReference`) als gemeinsamen Namen, die Spur als Zusatz: `2026-11-14 20-45-02-952 MIX.wav`,
   `2026-11-14 20-45-02-952 3-4.wav`, `2026-11-14 20-45-02-952.bin`. Die Take-Nummer des X8 entfällt.
@@ -66,9 +68,9 @@ Ein Golden-Test hält das Ergebnis deckungsgleich mit der Perl-Engine.
 ```
 Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
   → Import: Einlesen → Sessions → Event wählen/benennen → Prüfen → Kopieren (MD5) → Originale löschen
-      Ziel: D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\DCIM\    (Lumix: Fotos + Videos)
-            D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Audio\   (TASCAM X8: WAV)
-            D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Video\   (DJI-Kameras)
+      Ziel: D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Photo\<Gerät>\   (Fotos)
+            D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Video\<Gerät>\   (Videos, mit LRF/LRV/THM)
+            D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Audio\<Gerät>\   (WAV, mit .bin)
   → öffnet direkt im Culler (Thumbnails werden vorgewärmt) → bewerten → aussortieren
   → fertig auf G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\
   → Übersicht: welches Event ist neu / in Arbeit (bewertet?) / fertig auf G: / nur auf G:

@@ -87,8 +87,8 @@ function tiff(ifd0: IfdEntry[], exif: IfdEntry[]): Buffer {
   return Buffer.concat([header, first, second, ...data]);
 }
 
-/** The EXIF block of a Lumix photo or video, from its recorded row. */
-function exifFor(tags: Tags, size?: { width: number; height: number }): Buffer {
+/** The EXIF block of a Lumix or GoPro photo or a Lumix video, from its recorded row. */
+function exifFor(tags: Tags, size?: { width: number; height: number }, serial?: string): Buffer {
   const ifd0: IfdEntry[] = [];
   if (tags.Make !== undefined) ifd0.push({ tag: 0x010f, value: String(tags.Make) });
   if (tags.Model !== undefined) ifd0.push({ tag: 0x0110, value: String(tags.Model) });
@@ -111,6 +111,7 @@ function exifFor(tags: Tags, size?: { width: number; height: number }): Buffer {
     exif.push({ tag: 0xa002, value: size.width });
     exif.push({ tag: 0xa003, value: size.height });
   }
+  if (serial !== undefined) exif.push({ tag: 0xa431, value: serial }); // SerialNumber
   return tiff(ifd0, exif);
 }
 
@@ -132,7 +133,7 @@ function segment(marker: number, payload: Buffer): Buffer {
  * one-bit code — DC "no change" and AC "end of block" — so each 8x8 block costs two zero bits:
  * 6000x4000 is 375 000 blocks, about 94 kB, and decodes everywhere.
  */
-export function jpeg(tags: Tags, note: string): Buffer {
+export function jpeg(tags: Tags, note: string, serial?: string): Buffer {
   const size = imageSize(tags) ?? { width: 8, height: 8 };
   const dqt = Buffer.concat([Buffer.from([0]), Buffer.alloc(64, 1)]);
   const sof = Buffer.concat([
@@ -157,7 +158,7 @@ export function jpeg(tags: Tags, note: string): Buffer {
   if (bits % 8) scan[scan.length - 1] = (1 << (8 - (bits % 8))) - 1;
   return Buffer.concat([
     Buffer.from([0xff, 0xd8]),
-    segment(0xe1, Buffer.concat([ascii('Exif\0\0'), exifFor(tags, size)])),
+    segment(0xe1, Buffer.concat([ascii('Exif\0\0'), exifFor(tags, size, serial)])),
     segment(0xfe, ascii(note)),
     segment(0xdb, dqt),
     segment(0xc0, sof),
@@ -191,25 +192,103 @@ function quickTimeSeconds(value: TagValue | undefined): number {
   return Date.UTC(+y!, +mo! - 1, +d!, +h!, +mi!, +s!) / 1000 + QUICKTIME_EPOCH;
 }
 
+/**
+ * The first movie timescale that holds `seconds` exactly, as the camera's did: a Lumix counts in
+ * 1/1000 s, a GoPro in 1/90000 (`9.94326666666667` is 894894 ticks), an Osmo 360 finer still.
+ */
+function timescaleFor(seconds: number): number {
+  for (const scale of [1000, 90_000, 100_000]) {
+    if (Math.abs(seconds * scale - Math.round(seconds * scale)) < 1e-4) return scale;
+  }
+  return 100_000;
+}
+
 const MATRIX = Buffer.concat([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].map(u32be));
 
+/** Panasonic's `udta/PANA` atom, where ExifTool's Panasonic::PANA table finds a JPEG-like
+ * `FFD8 FFE1 … Exif` at offset 0x10: the EXIF block with local time, `Make`, `Model`, the serial. */
+function pana(tags: Tags, serial?: string): Buffer {
+  const exif = Buffer.concat([ascii('Exif\0\0'), exifFor(tags, undefined, serial)]);
+  const head = Buffer.concat([
+    Buffer.alloc(0x10),
+    Buffer.from([0xff, 0xd8, 0xff, 0xe1]),
+    u16be(exif.length + 2),
+    exif,
+  ]);
+  // The table also reads 0x600 bytes at 0x40 to look for a thumbnail, and warns on a shorter
+  // atom; the camera's is far longer, so pad to where that read ends.
+  return box('PANA', head, Buffer.alloc(Math.max(0, 0x640 - head.length)));
+}
+
+/** One GPMF entry: a four-character key, a type, the size of one sample, the count, padded to 4. */
+function gpmf(key: string, type: string, payload: Buffer, sampleSize = 1): Buffer {
+  const header = Buffer.concat([ascii(key), ascii(type), Buffer.from([sampleSize])]);
+  const count = u16be(payload.length / sampleSize);
+  const pad = Buffer.alloc((4 - (payload.length % 4)) % 4);
+  return Buffer.concat([header, count, payload, pad]);
+}
+
+/** A GoPro clip's `udta/GPMF`: its device entry with `MINF` (the model) and `CASN` (the serial). */
+function goproGpmf(tags: Tags, serial?: string): Buffer {
+  const entries = [gpmf('MINF', 'c', ascii(String(tags.Model ?? '')))];
+  if (serial !== undefined) entries.push(gpmf('CASN', 'c', ascii(serial)));
+  return box('GPMF', gpmf('DEVC', '\0', Buffer.concat(entries)));
+}
+
+/** A DJI clip's `udta/meta/ilst`, where ExifTool reads `Encoder` from the `©too` item. */
+function djiItems(tags: Tags): Buffer {
+  const encoder = Buffer.concat([u32be(1), u32be(0), Buffer.from(String(tags.Encoder), 'utf8')]);
+  return fullBox(
+    'meta',
+    0,
+    0,
+    fullBox('hdlr', 0, 0, u32be(0), ascii('mdir'), ascii('appl'), Buffer.alloc(9)),
+    box('ilst', box('\xa9too', box('data', encoder))),
+  );
+}
+
+/** A protobuf string field. */
+const protoString = (field: number, text: string): Buffer =>
+  Buffer.concat([Buffer.from([(field << 3) | 2, text.length]), ascii(text)]);
+
 /**
- * A Lumix MP4 as ExifTool reads one: `MediaCreateDate` (UTC) from the track's `mdhd`, `Duration`
- * from `mvhd`, `ImageSize` from `tkhd`, `VideoFrameRate` from the time-to-sample table, and the
- * EXIF block (local time, `Make`, `Model`) from Panasonic's `udta/PANA` atom, where ExifTool's
- * Panasonic::PANA table finds a JPEG-like `FFD8 FFE1 … Exif` at offset 0x10.
+ * DJI's own record at the start of `mdat`, which ExifTool does not decode: a protobuf message
+ * named by its schema (field 1), with versions (2, 3), the serial number (5), the firmware (6) and
+ * the model (10), as the Pocket 3 and the Osmo 360 write it. The versions and the firmware are
+ * made up, as the serial is.
+ */
+function djiRecord(tags: Tags, serial: string): Buffer {
+  const pocket = /pocket/i.test(String(tags.Encoder));
+  const message = Buffer.concat([
+    protoString(1, pocket ? 'dvtm_PP-101.proto' : 'dvtm_oq101.proto'),
+    protoString(2, '01.00.00'),
+    protoString(3, '1.0.0'),
+    protoString(5, serial),
+    protoString(6, '01.00.00.00'),
+    protoString(10, String(tags.Encoder)),
+  ]);
+  return Buffer.concat([Buffer.from([0x0a, message.length + 2, 0x0a, message.length]), message]);
+}
+
+/**
+ * An MP4 as ExifTool reads one: `CreateDate` from `mvhd` and `MediaCreateDate` from the track's
+ * `mdhd` (both UTC, as recorded), `Duration` from `mvhd`, `ImageSize` from `tkhd`,
+ * `VideoFrameRate` from the time-to-sample table — and in `udta` what its device writes there: a
+ * Lumix the EXIF block of Panasonic's `PANA` atom, a GoPro its `GPMF` (`Model`, the serial), a DJI
+ * camera its `Encoder` item, with its serial in DJI's own record at the start of `mdat`.
  *
  * It holds no video frames: there is no encoder here (no ffmpeg, a legal decision — CLAUDE.md), so
  * it does not play. The importer reads, sorts, names and copies it, which is all it is for.
  */
-export function mp4(tags: Tags, note: string): Buffer {
+export function mp4(tags: Tags, note: string, serial?: string): Buffer {
   const created = quickTimeSeconds(tags.MediaCreateDate);
   const duration = Number(tags.Duration ?? 0);
   const fps = Number(tags.VideoFrameRate ?? 25);
   const size = imageSize(tags) ?? { width: 0, height: 0 };
-  const movieScale = 1000;
-  // The frame rate is samples * mediaScale / total delta: one sample of delta 1000.
-  const mediaScale = Math.round(fps * 1000);
+  const movieScale = timescaleFor(duration);
+  // The frame rate is samples * mediaScale / total delta: one sample of delta `frameDelta`.
+  const frameDelta = Math.abs(fps * 1000 - Math.round(fps * 1000)) < 1e-6 ? 1000 : 1001;
+  const mediaScale = Math.round(fps * frameDelta);
 
   const mvhd = fullBox(
     'mvhd',
@@ -256,7 +335,7 @@ export function mp4(tags: Tags, note: string): Buffer {
   const stbl = box(
     'stbl',
     fullBox('stsd', 0, 0, u32be(0)),
-    fullBox('stts', 0, 0, u32be(1), u32be(1), u32be(1000)),
+    fullBox('stts', 0, 0, u32be(1), u32be(1), u32be(frameDelta)),
     fullBox('stsc', 0, 0, u32be(0)),
     fullBox('stsz', 0, 0, u32be(0), u32be(0)),
     fullBox('stco', 0, 0, u32be(0)),
@@ -267,26 +346,14 @@ export function mp4(tags: Tags, note: string): Buffer {
     box('dinf', fullBox('dref', 0, 0, u32be(1), fullBox('url ', 0, 1))),
     stbl,
   );
-  const exif = Buffer.concat([ascii('Exif\0\0'), exifFor(tags)]);
-  const panaHead = Buffer.concat([
-    Buffer.alloc(0x10),
-    Buffer.from([0xff, 0xd8, 0xff, 0xe1]),
-    u16be(exif.length + 2),
-    exif,
-  ]);
-  // The table also reads 0x600 bytes at 0x40 to look for a thumbnail, and warns on a shorter
-  // atom; the camera's is far longer, so pad to where that read ends.
-  const pana = Buffer.concat([panaHead, Buffer.alloc(Math.max(0, 0x640 - panaHead.length))]);
+  const dji = tags.Encoder !== undefined;
+  const gopro = !dji && /^HERO\d/i.test(String(tags.Model ?? ''));
+  const udta = dji ? djiItems(tags) : gopro ? goproGpmf(tags, serial) : pana(tags, serial);
   return Buffer.concat([
     box('ftyp', ascii('mp42'), u32be(0), ascii('mp42isom')),
-    box(
-      'moov',
-      mvhd,
-      box('trak', tkhd, box('mdia', mdhd, hdlr, minf)),
-      box('udta', box('PANA', pana)),
-    ),
+    box('moov', mvhd, box('trak', tkhd, box('mdia', mdhd, hdlr, minf)), box('udta', udta)),
     box('free', ascii(note)),
-    box('mdat'),
+    box('mdat', dji && serial !== undefined ? djiRecord(tags, serial) : Buffer.alloc(0)),
   ]);
 }
 

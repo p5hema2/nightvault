@@ -4,6 +4,7 @@ import {
   joinPath,
   planMoves,
   planRenames,
+  proxyStem,
   splitTake,
   type RenameSource,
   type PlanRenamesOptions,
@@ -794,5 +795,38 @@ describe('planMoves', () => {
   it('handles an empty source list', async () => {
     const plan = await planMoves([], DEST, moveOpts([]));
     expect(plan.entries).toEqual([]);
+  });
+});
+
+describe('a GoPro clip’s proxy', () => {
+  const clip = '/d/GX010187.MP4';
+  const thm = '/d/GX010187.THM';
+  const lrv = '/d/GL010187.LRV';
+
+  it('is known by its stem, for HEVC and H.264 clips, in the case it is written', () => {
+    expect(proxyStem('GX010187')).toBe('GL010187');
+    expect(proxyStem('GH020187')).toBe('GL020187');
+    expect(proxyStem('gx010187')).toBe('gl010187');
+    expect(proxyStem('GOPR0187')).toBeNull();
+    expect(proxyStem('GX0101870')).toBeNull();
+  });
+
+  it('travels with its clip under the clip’s new name, as the thumbnail does', async () => {
+    const plan = await planRenames(
+      [src(clip, DATE('2024:08:10 14:29:55'))],
+      opts([clip, thm, lrv]),
+    );
+    expect(plan.entries.map((e) => [e.srcName, e.targetName, e.companionOf])).toEqual([
+      ['GX010187.MP4', '2024-08-10 14-29-55-000.mp4', undefined],
+      ['GL010187.LRV', '2024-08-10 14-29-55-000.lrv', clip],
+      ['GX010187.THM', '2024-08-10 14-29-55-000.thm', clip],
+    ]);
+  });
+
+  it('stays behind on a move, which keeps every name', async () => {
+    const listing = listingOf([clip, thm, lrv]);
+    listing.set('/dest', new Map());
+    const plan = await planMoves([src(clip)], '/dest', { listing, contentKey: keyer() });
+    expect(plan.entries.map((e) => e.srcName)).toEqual(['GX010187.MP4', 'GX010187.THM']);
   });
 });

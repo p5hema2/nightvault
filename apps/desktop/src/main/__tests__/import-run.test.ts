@@ -49,6 +49,10 @@ const md5 = async (file: string): Promise<string> =>
     .digest('hex');
 
 /** A run into one event folder. */
+/** The Lumix mock's device folders in an event folder, with its mock serial. */
+const LUMIX_PHOTOS = path.join('Photo', 'Lumix S5D MOCKS5D0001');
+const LUMIX_CLIPS = path.join('Video', 'Lumix S5D MOCKS5D0001');
+
 const single = (
   source: string,
   eventFolder: string,
@@ -92,16 +96,18 @@ describe('an import run', () => {
         const [src, dest] = await Promise.all([stat(entry.src), stat(entry.targetPath)]);
         expect(Math.trunc(dest.mtimeMs / 1000)).toBe(Math.trunc(src.mtimeMs / 1000));
       }
-      const names = await readdir(path.join(event, 'DCIM'));
-      expect(names).toHaveLength(39);
-      expect(names.every((n) => /^2026-\d\d-\d\d \d\d-\d\d-\d\d-\d{3}\.(jpg|mp4)$/.test(n))).toBe(
-        true,
-      );
+      // The photos into the Lumix's folder in Photo, its clips into its folder in Video.
+      const photos = await readdir(path.join(event, LUMIX_PHOTOS));
+      const clips = await readdir(path.join(event, LUMIX_CLIPS));
+      expect(photos.length + clips.length).toBe(39);
+      expect(photos.every((n) => /^2026-\d\d-\d\d \d\d-\d\d-\d\d-\d{3}\.jpg$/.test(n))).toBe(true);
+      expect(clips.every((n) => /^2026-\d\d-\d\d \d\d-\d\d-\d\d-\d{3}\.mp4$/.test(n))).toBe(true);
+      expect((await readdir(event)).sort()).toEqual(['Photo', 'Video']);
 
       const second = await plan(event);
       expect(second.events[0]!.entries.every((e) => e.status === 'already-there')).toBe(true);
       expect(await run(second)).toMatchObject({ copied: 0, alreadyThere: 39, failed: 0 });
-      expect(await readdir(path.join(event, 'DCIM'))).toHaveLength(39);
+      expect(await readdir(path.join(event, LUMIX_PHOTOS))).toHaveLength(photos.length);
     },
     SLOW,
   );
@@ -148,7 +154,7 @@ describe('an import run', () => {
 
   it('stops after five failures in a row and reports what it did not reach', async () => {
     const event = path.join(root, 'gone', '2026-09-27 - Test');
-    const dcim = path.join(event, 'DCIM');
+    const dcim = path.join(event, 'Photo', 'Unbekannt');
     const entries: ImportPlanEntry[] = Array.from({ length: MAX_FAILS_IN_A_ROW + 2 }, (_, i) => ({
       src: path.join(card, 'pulled', `P${i}.JPG`),
       srcName: `P${i}.JPG`,
@@ -176,7 +182,7 @@ describe('a failed file', () => {
       // A folder opens for reading on POSIX and fails on the first read: the target exists by
       // then, and must not stay behind half written.
       const event = path.join(root, 'half', '2026-09-27 - Test');
-      const dcim = path.join(event, 'DCIM');
+      const dcim = path.join(event, 'Photo', 'Unbekannt');
       const result = await run(
         single(card, event, [
           {
@@ -225,21 +231,31 @@ describe('the check', () => {
   });
 
   it.skipIf(process.platform === 'win32')(
-    'refuses an event DCIM that is a link into the card',
+    'refuses an event Photo that is a link into the card',
     async () => {
       const event = path.join(root, 'linked', '2026-09-27 - Test');
       await mkdir(event, { recursive: true });
-      await symlink(path.join(card, 'DCIM'), path.join(event, 'DCIM'));
+      await symlink(path.join(card, 'DCIM'), path.join(event, 'Photo'));
       expect(await failing(await plan(event))).toContain('Ziel liegt nicht in der Quelle');
     },
   );
 
   it.skipIf(process.platform === 'win32')(
-    'refuses an event Audio that is a link into the card, its DCIM real',
+    'refuses an event Audio that is a link into the card, its Photo real',
     async () => {
       const event = path.join(root, 'linked-audio', '2026-09-27 - Test');
-      await mkdir(path.join(event, 'DCIM'), { recursive: true });
+      await mkdir(path.join(event, 'Photo'), { recursive: true });
       await symlink(path.join(card, 'DCIM'), path.join(event, 'Audio'));
+      expect(await failing(await plan(event))).toContain('Ziel liegt nicht in der Quelle');
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a device folder that is a link into the card, its destination real',
+    async () => {
+      const event = path.join(root, 'linked-device', '2026-09-27 - Test');
+      await mkdir(path.join(event, 'Photo'), { recursive: true });
+      await symlink(path.join(card, 'DCIM'), path.join(event, LUMIX_PHOTOS));
       expect(await failing(await plan(event))).toContain('Ziel liegt nicht in der Quelle');
     },
   );
@@ -261,7 +277,7 @@ describe('the check', () => {
     ]);
     expect((await run(withEntries(request, [noPath, ...rest]))).error).toBeDefined();
     await expect(stat(path.join(card, 'made'))).rejects.toThrow();
-    // A `..` that climbs back into the event's DCIM is that folder, and nothing is made on the way.
+    // A `..` that climbs back into the device folder is that folder, and nothing is made on the way.
     const detour = path.join(card, 'detour');
     const climbing = {
       ...entry!,
@@ -274,12 +290,24 @@ describe('the check', () => {
     expect(await failing(withEntries(request, [offTarget, ...rest]))).toEqual([
       'Ziele im Event-Ordner',
     ]);
+    // A file goes into a device folder, never into a destination itself or below a device folder.
+    const photo = path.join(request.events[0]!.eventFolder, 'Photo');
+    for (const folder of [photo, path.join(entry!.targetFolder, 'deeper')]) {
+      const misplaced = {
+        ...entry!,
+        targetFolder: folder,
+        targetPath: path.join(folder, entry!.targetName),
+      };
+      expect(await failing(withEntries(request, [misplaced, ...rest])), folder).toEqual([
+        'Ziele im Event-Ordner',
+      ]);
+    }
   });
 
   it('refuses a target holding counter-style names', async () => {
     const event = path.join(root, 'counters', '2026-09-27 - Test');
-    await mkdir(path.join(event, 'DCIM'), { recursive: true });
-    await writeFile(path.join(event, 'DCIM', '2026-09-27 10-00-00-000-2.jpg'), 'x');
+    await mkdir(path.join(event, LUMIX_PHOTOS), { recursive: true });
+    await writeFile(path.join(event, LUMIX_PHOTOS, '2026-09-27 10-00-00-000-2.jpg'), 'x');
     expect(await failing(await plan(event))).toEqual(['keine Zähler-Namen im Ziel']);
   });
 

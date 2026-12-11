@@ -5,7 +5,13 @@ import { readFile } from 'node:fs/promises';
  * Read only: this module never writes, so a test can ask it for sessions without a disk.
  */
 
-export const CARDS = ['lumix-s5d', 'tascam-x8'] as const;
+export const CARDS = [
+  'lumix-s5d',
+  'tascam-x8',
+  'dji-pocket3',
+  'dji-osmo360',
+  'gopro-hero11',
+] as const;
 export type CardName = (typeof CARDS)[number];
 
 export type TagValue = string | number;
@@ -19,6 +25,11 @@ export interface RecordedFile {
   mtime: string;
   /** The tags ExifTool read; an absent tag is not a key. */
   tags: Record<string, TagValue>;
+  /**
+   * The card's made-up serial number, on each media file: written where its device keeps one (the
+   * EXIF `SerialNumber`, a GoPro clip's GPMF, DJI's own record). Never a device's real one.
+   */
+  serial?: string;
 }
 
 export interface RecordedCard {
@@ -28,6 +39,8 @@ export interface RecordedCard {
 }
 
 interface RecordedJson {
+  /** Made up: the recording reads no serial numbers. */
+  serial?: string;
   dirs: string[];
   columns: string[];
   files: (TagValue | null)[][];
@@ -46,24 +59,33 @@ export async function loadCard(card: CardName): Promise<RecordedCard> {
     row.slice(3).forEach((value, i) => {
       if (value !== null) tags[tagColumns[i]!] = value;
     });
-    return { path: String(row[0]), size: Number(row[1]), mtime: String(row[2]), tags };
+    const file: RecordedFile = {
+      path: String(row[0]),
+      size: Number(row[1]),
+      mtime: String(row[2]),
+      tags,
+    };
+    if (json.serial !== undefined && tags.MIMEType !== undefined) file.serial = json.serial;
+    return file;
   });
   return { dirs: json.dirs, files };
 }
 
+/** The cards `--mixed` puts on one card. */
+export const MIXED: readonly CardName[] = ['lumix-s5d', 'tascam-x8'];
+
 /**
- * The `--mixed` card: the X8's `SOUND/` and the Lumix's `DCIM/` on one card, for the device-agnostic
- * import. Everything else of both cards (`PRIVATE/`, `.Trashes/`, `dr-1.sys`, the X8's empty
- * folders) stays off it.
+ * Several cards on one, for the device-agnostic import: the `DCIM/` and `SOUND/` of each — the
+ * Lumix's `DCIM/105_PANA`, the X8's `SOUND/`, the Pocket 3's `DCIM/DJI_001`, … Everything else of
+ * them (`PRIVATE/`, `.Trashes/`, `dr-1.sys`, the X8's empty folders) stays off it.
  */
-export async function loadMixedCard(): Promise<RecordedCard> {
-  const [lumix, x8] = await Promise.all([loadCard('lumix-s5d'), loadCard('tascam-x8')]);
+export async function loadMixedCard(cards: readonly CardName[] = MIXED): Promise<RecordedCard> {
+  const loaded = await Promise.all(cards.map(loadCard));
   const under = (prefix: string) => (p: string) => p === prefix || p.startsWith(`${prefix}/`);
-  const dcim = under('DCIM');
-  const sound = under('SOUND');
+  const media = (p: string) => under('DCIM')(p) || under('SOUND')(p);
   return {
-    dirs: ['', ...lumix.dirs.filter(dcim), ...x8.dirs.filter(sound)],
-    files: [...lumix.files.filter((f) => dcim(f.path)), ...x8.files.filter((f) => sound(f.path))],
+    dirs: ['', ...new Set(loaded.flatMap((c) => c.dirs.filter(media)))],
+    files: loaded.flatMap((c) => c.files.filter((f) => media(f.path))),
   };
 }
 

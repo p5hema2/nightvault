@@ -8,6 +8,8 @@ import {
   validateComponent,
   splitBasename,
   targetExtension,
+  videoClockIsUtc,
+  videoDatesToLocal,
 } from '../naming';
 import { PERL_GOLDEN } from './fixtures/naming-golden';
 
@@ -309,5 +311,53 @@ describe('targetExtension', () => {
 
   it('has nothing to do for a file with no extension', () => {
     expect(targetExtension('')).toBe('');
+  });
+});
+
+describe('videoDatesToLocal', () => {
+  /** Berlin: UTC+1 in winter, UTC+2 from the last Sunday of March to the last of October. */
+  const berlin = (utcMs: number): number => {
+    const d = new Date(utcMs);
+    return d.getUTCMonth() >= 3 && d.getUTCMonth() <= 8 ? 120 : 60;
+  };
+
+  it('knows the clips whose QuickTime clock is UTC: DJI and GoPro', () => {
+    expect(videoClockIsUtc({ Encoder: 'DJI OsmoPocket3' })).toBe(true);
+    expect(videoClockIsUtc({ Encoder: 'Osmo 360' })).toBe(true);
+    expect(videoClockIsUtc({ Model: 'HERO11 Black' })).toBe(true);
+    expect(videoClockIsUtc({ Make: 'GoPro', Model: 'HERO11 Black' })).toBe(true);
+    expect(videoClockIsUtc({ Make: 'Panasonic', Model: 'DC-S5D' })).toBe(false);
+    expect(videoClockIsUtc({})).toBe(false);
+  });
+
+  it('turns a DJI clip’s CreateDate and MediaCreateDate into local time, by the season', () => {
+    // An Osmo 360 clip the camera named CAM_20261031200512: 19:05:13 UTC is 20:05:13 in November.
+    const osmo = {
+      Encoder: 'Osmo 360',
+      CreateDate: '2026:10:31 19:05:13',
+      MediaCreateDate: '2026:10:31 19:05:13',
+    };
+    expect(videoDatesToLocal(osmo, berlin)).toEqual({
+      ...osmo,
+      CreateDate: '2026:10:31 20:05:13',
+      MediaCreateDate: '2026:10:31 20:05:13',
+    });
+    // A HERO11 clip of an August afternoon, two hours ahead; sub-seconds kept, a day crossed.
+    const gopro = { Model: 'HERO11 Black', CreateDate: '2024:08:10 22:29:55.5' };
+    expect(videoDatesToLocal(gopro, berlin).CreateDate).toBe('2024:08:11 00:29:55.5');
+    expect(nameFromTags(videoDatesToLocal(gopro, berlin))?.stamp.name).toBe(
+      '2024-08-11 00-29-55-500',
+    );
+  });
+
+  it('leaves any other clip, a value with its own zone, and the EXIF rungs alone', () => {
+    const lumix = { Make: 'Panasonic', Model: 'DC-S5D', MediaCreateDate: '2026:10:09 19:54:52' };
+    expect(videoDatesToLocal(lumix, berlin)).toBe(lumix);
+    const zoned = {
+      Encoder: 'Osmo 360',
+      CreateDate: '2026:10:31 20:05:13+01:00',
+      DateTimeOriginal: '2026:10:31 20:05:13',
+    };
+    expect(videoDatesToLocal(zoned, berlin)).toEqual(zoned);
   });
 });

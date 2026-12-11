@@ -1,6 +1,7 @@
 import { mkdir, readdir, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  MIXED,
   loadCard,
   loadMixedCard,
   selectFiles,
@@ -13,6 +14,8 @@ import { filler, jpeg, mp4, wav } from './formats.ts';
 export interface MockOptions extends SelectOptions {
   /** The X8's `SOUND/` and the Lumix's `DCIM/` on one card, whichever card is named. */
   mixed?: boolean;
+  /** These cards' `DCIM/` and `SOUND/` on one card, besides the one named (`loadMixedCard`). */
+  with?: readonly CardName[];
 }
 
 export interface MockResult {
@@ -31,9 +34,9 @@ function localTime(mtime: string): Date {
 function contentOf(file: RecordedFile, note: string): Buffer {
   switch (file.tags.MIMEType) {
     case 'image/jpeg':
-      return jpeg(file.tags, note);
+      return jpeg(file.tags, note, file.serial);
     case 'video/mp4':
-      return mp4(file.tags, note);
+      return mp4(file.tags, note, file.serial);
     case 'audio/x-wav':
       return wav(file.tags, note);
     default:
@@ -60,8 +63,13 @@ export async function writeMockCard(
   if (existing.length > 0)
     throw new Error(`${dir} is not empty; a mock card is written only into an empty folder`);
 
-  const recorded = options.mixed ? await loadMixedCard() : await loadCard(card);
-  const label = options.mixed ? 'mixed' : card;
+  const several = options.mixed
+    ? MIXED
+    : options.with?.length
+      ? [card, ...options.with.filter((c) => c !== card)]
+      : null;
+  const recorded = several ? await loadMixedCard(several) : await loadCard(card);
+  const label = options.mixed ? 'mixed' : several ? several.join('+') : card;
   const files = selectFiles(recorded.files, options);
 
   for (const d of recorded.dirs) await mkdir(join(dir, d), { recursive: true });

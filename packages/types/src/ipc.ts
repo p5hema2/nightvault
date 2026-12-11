@@ -480,7 +480,7 @@ export interface ElectronAPI {
    */
   listDrives: () => Promise<ImportDrive[]>;
   /**
-   * Walk a card, read each media file's tags and classify it into DCIM, Audio or Video.
+   * Walk a card, read each media file's tags and classify it into Photo, Video or Audio and a device.
    * Reads only. Videos and audio cost ~28 ms each in ExifTool, so progress arrives over
    * `onReadCardProgress`, tagged with `readId`.
    */
@@ -490,7 +490,7 @@ export interface ElectronAPI {
   removeReadCardProgressListener: () => void;
   /**
    * The `YYYY-MM-DD - Event` folders directly under `root`, each with the span of the capture-time
-   * names in its `DCIM/`, `Audio/` and `Video/`. `readdir` only; an unreadable root gives none.
+   * names in its `Photo/`, `Video/`, `Audio/` and their device folders. `readdir` only; an unreadable root gives none.
    */
   listEvents: (root: string) => Promise<ExistingEvent[]>;
   /** What importing files into an event folder would do. Reads only; nothing is written. */

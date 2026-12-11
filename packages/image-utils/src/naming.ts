@@ -229,6 +229,63 @@ export function nameFromTags(tags: TimestampTags & BwfTags): StampSource | null 
   return null;
 }
 
+/* ------------------------------------------------------ UTC video clocks -- */
+
+/**
+ * Whether a video's QuickTime dates (`CreateDate`, `MediaCreateDate`) are UTC — as the QuickTime
+ * spec says and DJI and GoPro write them — rather than the local time most cameras write there.
+ * Checked against the files (Task-10): a DJI Osmo 360 clip named `CAM_…200512…` by the camera
+ * carries `CreateDate` 19:05:13 in November (UTC+1), a Pocket 3 clip's `CreateDate` plus its
+ * duration lies an hour before its mtime (the clip's local end), and a HERO11 clip's `CreateDate` lies two hours before its own GoPro `CreationDate` and
+ * `TimeZone +02:00` in August. DJI names itself in `Encoder` only (`DJI OsmoPocket3`, `Osmo 360`);
+ * a GoPro clip carries `Model` (`HERO11 Black`) and no `Make`.
+ */
+export function videoClockIsUtc(tags: Readonly<Record<string, string | undefined>>): boolean {
+  return (
+    /^(DJI|Osmo)\b/i.test(tags.Encoder?.trim() ?? '') ||
+    /^GoPro$/i.test(tags.Make?.trim() ?? '') ||
+    /^HERO\d/i.test(tags.Model?.trim() ?? '')
+  );
+}
+
+/** The rungs a UTC video clock fills; the EXIF rungs above them are local wherever they exist. */
+const QUICKTIME_RUNGS = [
+  'SubSecCreateDate',
+  'CreateDate',
+  'SubSecMediaCreateDate',
+  'MediaCreateDate',
+] as const;
+
+/** The local zone's offset from UTC at a UTC instant, in minutes east (DST included). */
+const localOffsetMinutes = (utcMs: number): number => -new Date(utcMs).getTimezoneOffset();
+
+/**
+ * A video's tags with its QuickTime dates in local wall-clock time, where `videoClockIsUtc` says
+ * they are UTC; other tags, and the tags of any other file, come back as they are. Local time is
+ * what every other rung of the ladder gives and what the photographer remembers, so a DJI or GoPro
+ * clip is named by it like a Lumix clip (whose EXIF rung is local). The offset is the zone's at
+ * that instant (`offsetMinutes`, the machine's zone by default), so a clip of a summer night takes
+ * summer time. A value that carries its own zone is left alone: it is no bare UTC reading.
+ */
+export function videoDatesToLocal<T extends Record<string, string>>(
+  tags: T,
+  offsetMinutes: (utcMs: number) => number = localOffsetMinutes,
+): T {
+  if (!videoClockIsUtc(tags)) return tags;
+  const out: Record<string, string> = { ...tags };
+  for (const rung of QUICKTIME_RUNGS) {
+    const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)(\.\d+)?$/.exec(out[rung] ?? '');
+    if (!m) continue;
+    const utc = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!);
+    const t = new Date(utc + offsetMinutes(utc) * 60_000);
+    const p2 = (n: number): string => String(n).padStart(2, '0');
+    out[rung] =
+      `${t.getUTCFullYear()}:${p2(t.getUTCMonth() + 1)}:${p2(t.getUTCDate())} ` +
+      `${p2(t.getUTCHours())}:${p2(t.getUTCMinutes())}:${p2(t.getUTCSeconds())}${m[7] ?? ''}`;
+  }
+  return out as T;
+}
+
 /* -------------------------------------------------------------- name safety -- */
 
 const WIN_RESERVED = new Set([

@@ -3,7 +3,9 @@ import {
   buildSessions,
   classifyCard,
   clampGapMinutes,
+  deviceFolderName,
   destinationFolder,
+  djiSerial,
   entersDirectory,
   eventFolderPath,
   eventGroups,
@@ -15,6 +17,7 @@ import {
   proposeEvent,
   sameEventName,
   suggestEventNames,
+  targetFolder,
   type CardFile,
   type CardRecord,
   type CardSession,
@@ -91,42 +94,23 @@ describe('the walk', () => {
 /* ----------------------------------------------------------- classification -- */
 
 describe('classifyCard', () => {
-  it('sorts each file by itself: photo to DCIM, audio to Audio', () => {
+  it('sorts each file by its type alone: Photo, Video, Audio', () => {
     const { files } = classifyCard([
       record('/c/DCIM/P1.JPG', { ...LUMIX, ...at('2026:11:14 21:00:00') }),
+      record('/c/DCIM/P2.MP4', { ...LUMIX, MIMEType: 'video/mp4' }),
+      record('/c/DCIM/CLIP.MOV', {}),
       record('/c/SOUND/261114_0050_MIX.wav', {
         MIMEType: 'audio/x-wav',
         Originator: 'TASCAM Portacapture X8',
       }),
     ]);
-    expect(files.map((f) => [f.name, f.destination, f.device])).toEqual([
-      ['P1.JPG', 'DCIM', 'Panasonic DC-S5D'],
-      ['261114_0050_MIX.wav', 'Audio', 'TASCAM Portacapture X8'],
+    // Nothing asks whether a video's camera also took a photo: the Lumix clip goes to Video.
+    expect(files.map((f) => [f.name, f.destination])).toEqual([
+      ['P1.JPG', 'Photo'],
+      ['P2.MP4', 'Video'],
+      ['CLIP.MOV', 'Video'],
+      ['261114_0050_MIX.wav', 'Audio'],
     ]);
-  });
-
-  it('puts a video of a photo camera on the card into DCIM and every other video into Video', () => {
-    const { files } = classifyCard([
-      record('/c/DCIM/P1.JPG', LUMIX),
-      record('/c/DCIM/P2.MP4', { ...LUMIX, MIMEType: 'video/mp4' }),
-      record('/c/DCIM/DJI_0001.MP4', {
-        Make: 'DJI',
-        Model: 'Osmo Action 4',
-        MIMEType: 'video/mp4',
-      }),
-      record('/c/DCIM/CLIP.MOV', {}),
-    ]);
-    expect(files.map((f) => f.destination)).toEqual(['DCIM', 'DCIM', 'Video', 'Video']);
-  });
-
-  it('matches the camera case- and space-insensitively, and needs a photo of it on the card', () => {
-    const alone = classifyCard([record('/c/P2.MP4', LUMIX)]).files;
-    expect(alone[0]!.destination).toBe('Video');
-    const both = classifyCard([
-      record('/c/P1.JPG', { Make: 'Panasonic ', Model: 'DC-S5D' }),
-      record('/c/P2.MP4', { Make: 'PANASONIC', Model: 'dc-s5d' }),
-    ]).files;
-    expect(both[1]!.destination).toBe('DCIM');
   });
 
   it('lets the MIME type ExifTool read override the extension', () => {
@@ -134,16 +118,32 @@ describe('classifyCard', () => {
     expect(files[0]!.destination).toBe('Audio');
   });
 
-  it('takes RAW and HEIC for photos, and a RAW camera’s videos into DCIM', () => {
+  it('takes RAW and HEIC for photos, and an Osmo 360 .OSV for a video', () => {
     const { files } = classifyCard([
       record('/c/DCIM/P1.RW2', LUMIX),
-      record('/c/DCIM/P2.MP4', { ...LUMIX, MIMEType: 'video/mp4' }),
       record('/c/DCIM/IMG_1.HEIC'),
+      record('/c/DCIM/CAM_20261031200512_0001_D.OSV'),
     ]);
     expect(files.map((f) => [f.name, f.destination])).toEqual([
-      ['P1.RW2', 'DCIM'],
-      ['P2.MP4', 'DCIM'],
-      ['IMG_1.HEIC', 'DCIM'],
+      ['P1.RW2', 'Photo'],
+      ['IMG_1.HEIC', 'Photo'],
+      ['CAM_20261031200512_0001_D.OSV', 'Video'],
+    ]);
+  });
+
+  it('names a companion of a clip, a DJI .LRF and a GoPro proxy under another stem', () => {
+    const { files, skipped } = classifyCard([
+      record('/c/DCIM/CAM_1.OSV'),
+      record('/c/DCIM/CAM_1.LRF'),
+      record('/c/DCIM/GX010187.MP4'),
+      record('/c/DCIM/GX010187.THM'),
+      record('/c/DCIM/GL010187.LRV'),
+    ]);
+    expect(files.map((f) => f.name)).toEqual(['CAM_1.OSV', 'GX010187.MP4']);
+    expect(skipped.map((s) => s.reason)).toEqual([
+      'Begleitdatei von CAM_1.OSV',
+      'Begleitdatei von GX010187.MP4',
+      'Begleitdatei von GX010187.MP4',
     ]);
   });
 
@@ -263,10 +263,107 @@ describe('the event folder', () => {
   it('builds YYYY-MM-DD - Event below the root with the root’s separator', () => {
     const event = eventFolderPath('D:\\Aufnahmen\\Zu Bearbeiten', '2026-10-31', 'Überschall');
     expect(event).toBe('D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall');
-    expect(destinationFolder(event, 'DCIM')).toBe(
-      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall\\DCIM',
+    expect(destinationFolder(event, 'Photo')).toBe(
+      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall\\Photo',
+    );
+    expect(targetFolder(event, { destination: 'Video', device: 'DJI Osmo 360 ABC123' })).toBe(
+      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall\\Video\\DJI Osmo 360 ABC123',
     );
     expect(eventFolderPath('/media/d/', '2026-10-31', 'X')).toBe('/media/d/2026-10-31 - X');
+  });
+});
+
+/* ------------------------------------------------------------------ devices -- */
+
+describe('deviceFolderName', () => {
+  it('names Martin’s devices readably, each with its serial where the file carries one', () => {
+    const cases: [Record<string, string>, string][] = [
+      [{ ...LUMIX, SerialNumber: 'MOCKLUMIX01' }, 'Lumix S5D MOCKLUMIX01'],
+      [
+        { Make: 'GoPro', Model: 'HERO11 Black', SerialNumber: 'MOCKGOPRO1' },
+        'GoPro Hero 11 MOCKGOPRO1',
+      ],
+      // A GoPro clip: no Make, the serial in its GPMF.
+      [{ Model: 'HERO11 Black', CameraSerialNumber: 'MOCKGOPRO1' }, 'GoPro Hero 11 MOCKGOPRO1'],
+      [
+        { Encoder: 'DJI OsmoPocket3', SerialNumber: 'MOCKPOCKET3001' },
+        'DJI Osmo Pocket 3 MOCKPOCKET3001',
+      ],
+      [{ Encoder: 'Osmo 360', SerialNumber: 'MOCKOSMO360001' }, 'DJI Osmo 360 MOCKOSMO360001'],
+      [{ Originator: 'TASCAM Portacapture X8' }, 'Portacapture X8'],
+      [{ Originator: 'ZOOM Handy Recorder H6' }, 'Zoom H6'],
+    ];
+    for (const [tags, folder] of cases) expect(deviceFolderName(tags), folder).toBe(folder);
+  });
+
+  it('names any other device by what its file says', () => {
+    expect(deviceFolderName({ Make: 'Canon', Model: 'Canon EOS R6', SerialNumber: '0123' })).toBe(
+      'Canon EOS R6 0123',
+    );
+    expect(deviceFolderName({ Make: 'SONY', Model: 'ILCE-7M4' })).toBe('SONY ILCE-7M4');
+    expect(deviceFolderName({ Encoder: 'Lavf58.29.100' })).toBe('Lavf58.29.100');
+    expect(deviceFolderName({ Originator: 'Some Recorder' })).toBe('Some Recorder');
+  });
+
+  it('sends a file naming no device to Unbekannt, and makes any name a folder name', () => {
+    expect(deviceFolderName({})).toBe('Unbekannt');
+    expect(deviceFolderName({ SerialNumber: '0123', MIMEType: 'video/mp4' })).toBe('Unbekannt');
+    expect(deviceFolderName({ Make: 'A/B', Model: 'C:D?  ' })).toBe('A B C D');
+    expect(deviceFolderName({ Encoder: 'CON' })).toBe('Unbekannt');
+  });
+
+  it('gives every classified file its device folder', () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.JPG', { ...LUMIX, SerialNumber: 'MOCKLUMIX01' }),
+      record('/c/DCIM/CLIP.MOV', {}),
+    ]);
+    expect(files.map((f) => f.device)).toEqual(['Lumix S5D MOCKLUMIX01', 'Unbekannt']);
+  });
+});
+
+describe('djiSerial', () => {
+  /** A protobuf string field. */
+  const field = (n: number, text: string): number[] => [
+    (n << 3) | 2,
+    text.length,
+    ...[...text].map((c) => c.charCodeAt(0)),
+  ];
+  /** DJI's record as it sits at the start of `mdat`, behind some bytes of other boxes. */
+  const record = (schema: string, serial: string, before = 32): Uint8Array => {
+    const message = [
+      ...field(1, schema),
+      ...field(2, '02.01.00'),
+      ...field(3, '2.0.0'),
+      ...field(5, serial),
+      ...field(6, '10.00.55.15'),
+      0x48,
+      0x90,
+      0x96,
+      0x9c,
+      0xde,
+      0x18,
+      ...field(10, 'DJI OsmoPocket3'),
+    ];
+    return Uint8Array.from([
+      ...new Array<number>(before).fill(0),
+      0x0a,
+      message.length + 2,
+      0x0a,
+      message.length,
+      ...message,
+    ]);
+  };
+
+  it('reads the serial from the record of a Pocket 3 and of an Osmo 360', () => {
+    expect(djiSerial(record('dvtm_PP-101.proto', 'MOCKPOCKET3001'))).toBe('MOCKPOCKET3001');
+    expect(djiSerial(record('dvtm_oq101.proto', 'MOCKOSMO360001', 4103))).toBe('MOCKOSMO360001');
+  });
+
+  it('gives null without a record, or with a serial that is no serial', () => {
+    expect(djiSerial(new Uint8Array(1024))).toBeNull();
+    expect(djiSerial(record('dvtm_PP-101.proto', 'not a serial!'))).toBeNull();
+    // Cut off inside the record.
+    expect(djiSerial(record('dvtm_PP-101.proto', 'MOCKPOCKET3001').subarray(0, 60))).toBeNull();
   });
 });
 
@@ -505,15 +602,19 @@ describe('eventGroups', () => {
 
 describe('planImport', () => {
   const event = '/d/2026-10-31 - Gig';
-  const dcim = `${event}/DCIM`;
+  /** Where a photo naming no device goes. */
+  const photo = `${event}/Photo/Unbekannt`;
 
-  it('names each file into DCIM: new, already there, or with a hash suffix', async () => {
+  it('names each file into its device folder: new, already there, or with a hash suffix', async () => {
     const { files } = classifyCard([
       record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
       record('/c/DCIM/P2.JPG', at('2026:10:31 21:00:01')),
       record('/c/DCIM/P3.JPG', at('2026:10:31 21:00:02')),
     ]);
-    const existing = [`${dcim}/2026-10-31 21-00-01-000.jpg`, `${dcim}/2026-10-31 21-00-02-000.jpg`];
+    const existing = [
+      `${photo}/2026-10-31 21-00-01-000.jpg`,
+      `${photo}/2026-10-31 21-00-02-000.jpg`,
+    ];
     const keys: Record<string, string> = {
       '/c/DCIM/P2.JPG': 'aaaa1111',
       [existing[0]!]: 'aaaa1111',
@@ -525,9 +626,9 @@ describe('planImport', () => {
       contentKey: async (p) => keys[p] ?? 'ffff0000',
     });
     expect(entries.map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
-      ['P1.JPG', 'new', `${dcim}/2026-10-31 21-00-00-000.jpg`],
+      ['P1.JPG', 'new', `${photo}/2026-10-31 21-00-00-000.jpg`],
       ['P2.JPG', 'already-there', existing[0]],
-      ['P3.JPG', 'hash-suffix', `${dcim}/2026-10-31 21-00-02-000~bbbb.jpg`],
+      ['P3.JPG', 'hash-suffix', `${photo}/2026-10-31 21-00-02-000~bbbb.jpg`],
     ]);
   });
 
@@ -553,8 +654,8 @@ describe('planImport', () => {
       record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
       record('/c/DCIM/P1.RW2', at('2026:10:31 21:00:00')),
     ]).files;
-    const jpg = `${dcim}/2026-10-31 21-00-00-000.jpg`;
-    const rw2 = `${dcim}/2026-10-31 21-00-00-000.rw2`;
+    const jpg = `${photo}/2026-10-31 21-00-00-000.jpg`;
+    const rw2 = `${photo}/2026-10-31 21-00-00-000.rw2`;
     const keys: Record<string, string> = {
       '/c/DCIM/P1.JPG': 'aaaa1111',
       [jpg]: 'aaaa1111',
@@ -585,9 +686,9 @@ describe('planImport', () => {
       record('/c/DCIM/P3.JPG', at('2026:10:31 21:00:02')),
       record('/c/DCIM/P3.RW2', at('2026:10:31 21:00:02')),
     ]);
-    const other = `${dcim}/2026-10-31 21-00-02-000.jpg`;
-    const jpg = `${dcim}/2026-10-31 21-00-02-000~bbbb.jpg`;
-    const rw2 = `${dcim}/2026-10-31 21-00-02-000~bbbb.rw2`;
+    const other = `${photo}/2026-10-31 21-00-02-000.jpg`;
+    const jpg = `${photo}/2026-10-31 21-00-02-000~bbbb.jpg`;
+    const rw2 = `${photo}/2026-10-31 21-00-02-000~bbbb.rw2`;
     const keys: Record<string, string> = {
       [other]: 'cccc3333',
       '/c/DCIM/P3.JPG': 'bbbb2222',
@@ -619,8 +720,8 @@ describe('planImport', () => {
       record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
       record('/c/DCIM/P1.RW2', at('2026:10:31 21:00:00')),
     ]);
-    const jpg = `${dcim}/2026-10-31 21-00-00-000.jpg`;
-    const other = `${dcim}/2026-10-31 21-00-00-000.rw2`;
+    const jpg = `${photo}/2026-10-31 21-00-00-000.jpg`;
+    const other = `${photo}/2026-10-31 21-00-00-000.rw2`;
     const keys: Record<string, string> = {
       '/c/DCIM/P1.JPG': 'aaaa1111',
       [jpg]: 'aaaa1111',
@@ -633,48 +734,91 @@ describe('planImport', () => {
     });
     expect(entries.map((e) => [e.srcName, e.status, e.targetPath])).toEqual([
       ['P1.JPG', 'already-there', jpg],
-      ['P1.RW2', 'hash-suffix', `${dcim}/2026-10-31 21-00-00-000~bbbb.rw2`],
+      ['P1.RW2', 'hash-suffix', `${photo}/2026-10-31 21-00-00-000~bbbb.rw2`],
     ]);
   });
 
-  it('plans DCIM and Audio: video-camera files are listed, not planned', async () => {
+  it('plans every type, each file into the folder of its device', async () => {
     const { files } = classifyCard([
-      record('/c/DCIM/P1.JPG', at('2026:10:31 21:00:00')),
+      record('/c/DCIM/P1.JPG', {
+        ...LUMIX,
+        SerialNumber: 'MOCKLUMIX01',
+        ...at('2026:10:31 21:00:00'),
+      }),
+      record('/c/DCIM/P2.MP4', {
+        ...LUMIX,
+        SerialNumber: 'MOCKLUMIX01',
+        ...at('2026:10:31 21:00:01'),
+      }),
       record('/c/SOUND/A_MIX.wav', at('2026:10:31 21:00:00')),
-      record('/c/DCIM/DJI_1.MP4', { Make: 'DJI', ...at('2026:10:31 21:00:00') }),
+      record('/c/DCIM/DJI_1.MP4', {
+        Encoder: 'DJI OsmoPocket3',
+        SerialNumber: 'MOCKPOCKET3001',
+        ...at('2026:10:31 21:00:00'),
+      }),
     ]);
     const entries = await planImport(files, event, {
       listing: new Map(),
       contentKey: async () => 'ffff0000',
     });
     expect(entries.map((e) => [e.srcName, e.targetFolder])).toEqual([
-      ['P1.JPG', dcim],
-      ['A_MIX.wav', `${event}/Audio`],
+      ['P1.JPG', `${event}/Photo/Lumix S5D MOCKLUMIX01`],
+      ['P2.MP4', `${event}/Video/Lumix S5D MOCKLUMIX01`],
+      ['A_MIX.wav', `${event}/Audio/Unbekannt`],
+      ['DJI_1.MP4', `${event}/Video/DJI Osmo Pocket 3 MOCKPOCKET3001`],
     ]);
   });
 
-  it('carries no clip the import only lists, whatever stem it shares', async () => {
-    // A recorder's MOV beside its WAV, a photo's MOV from another camera: both go to Video, which
-    // is listed only. Neither may travel as a companion into Audio or DCIM.
+  it('carries a clip’s proxy and thumbnail into its device folder under its name', async () => {
+    const osmo = { Encoder: 'Osmo 360', SerialNumber: 'MOCKOSMO360001' };
+    const gopro = { Model: 'HERO11 Black', CameraSerialNumber: 'MOCKGOPRO1' };
+    const card = [
+      '/c/DCIM/CAM_001/CAM_20261031200512_0001_D.OSV',
+      '/c/DCIM/CAM_001/CAM_20261031200512_0001_D.LRF',
+      '/c/DCIM/100GOPRO/GX010187.MP4',
+      '/c/DCIM/100GOPRO/GX010187.THM',
+      '/c/DCIM/100GOPRO/GL010187.LRV',
+    ];
+    const { files } = classifyCard([
+      record(card[0]!, { ...osmo, ...at('2026:10:31 20:05:13') }),
+      record(card[1]!),
+      record(card[2]!, { ...gopro, ...at('2024:08:10 14:29:55') }),
+      record(card[3]!),
+      record(card[4]!),
+    ]);
+    const entries = await planImport(files, event, {
+      listing: listingOf(card),
+      contentKey: async () => 'ffff0000',
+    });
+    const osmoFolder = `${event}/Video/DJI Osmo 360 MOCKOSMO360001`;
+    const goproFolder = `${event}/Video/GoPro Hero 11 MOCKGOPRO1`;
+    expect(entries.map((e) => [e.srcName, e.targetPath, e.companionOf])).toEqual([
+      ['CAM_20261031200512_0001_D.OSV', `${osmoFolder}/2026-10-31 20-05-13-000.osv`, undefined],
+      ['CAM_20261031200512_0001_D.LRF', `${osmoFolder}/2026-10-31 20-05-13-000.lrf`, card[0]],
+      ['GX010187.MP4', `${goproFolder}/2024-08-10 14-29-55-000.mp4`, undefined],
+      ['GL010187.LRV', `${goproFolder}/2024-08-10 14-29-55-000.lrv`, card[2]],
+      ['GX010187.THM', `${goproFolder}/2024-08-10 14-29-55-000.thm`, card[2]],
+    ]);
+  });
+
+  it('plans a clip beside a take or a photo of its stem as a medium of its own', async () => {
+    // A recorder's MOV beside its WAV, a photo's MOV from another camera: each goes to Video on
+    // its own entry, never as a companion into Audio or Photo.
     const { files } = classifyCard([
       record('/c/ZOOM/ZOOM0001_LR.WAV', { MIMEType: 'audio/x-wav', ...at('2026:11:14 21:45:03') }),
-      record('/c/ZOOM/ZOOM0001.MOV', { MIMEType: 'video/quicktime' }),
+      record('/c/ZOOM/ZOOM0001.MOV', { MIMEType: 'video/quicktime', ...at('2026:11:14 21:45:04') }),
       record('/c/DCIM/IMG_1.JPG', at('2026:10:31 21:00:00')),
-      record('/c/DCIM/IMG_1.MOV', { Make: 'DJI', MIMEType: 'video/quicktime' }),
-    ]);
-    expect(files.map((f) => [f.name, f.destination])).toEqual([
-      ['ZOOM0001_LR.WAV', 'Audio'],
-      ['ZOOM0001.MOV', 'Video'],
-      ['IMG_1.JPG', 'DCIM'],
-      ['IMG_1.MOV', 'Video'],
+      record('/c/DCIM/IMG_1.MOV', { MIMEType: 'video/quicktime', ...at('2026:10:31 21:00:01') }),
     ]);
     const entries = await planImport(files, event, {
       listing: listingOf(files.map((f) => f.path)),
       contentKey: async () => 'ffff0000',
     });
-    expect(entries.map((e) => [e.srcName, e.targetName])).toEqual([
-      ['ZOOM0001_LR.WAV', '2026-11-14 21-45-03-000.wav'],
-      ['IMG_1.JPG', '2026-10-31 21-00-00-000.jpg'],
+    expect(entries.map((e) => [e.srcName, e.targetPath, e.companionOf])).toEqual([
+      ['ZOOM0001_LR.WAV', `${event}/Audio/Unbekannt/2026-11-14 21-45-03-000.wav`, undefined],
+      ['ZOOM0001.MOV', `${event}/Video/Unbekannt/2026-11-14 21-45-04-000.mov`, undefined],
+      ['IMG_1.JPG', `${photo}/2026-10-31 21-00-00-000.jpg`, undefined],
+      ['IMG_1.MOV', `${event}/Video/Unbekannt/2026-10-31 21-00-01-000.mov`, undefined],
     ]);
   });
 
@@ -688,8 +832,8 @@ describe('planImport', () => {
       contentKey: async () => 'ffff0000',
     });
     expect(entries.map((e) => [e.srcName, e.targetPath])).toEqual([
-      ['IMG_0001.WAV', `${event}/Audio/2026-11-14 09-00-05-000.wav`],
-      ['IMG_0001.JPG', `${dcim}/2026-11-14 09-00-00-000.jpg`],
+      ['IMG_0001.WAV', `${event}/Audio/Unbekannt/2026-11-14 09-00-05-000.wav`],
+      ['IMG_0001.JPG', `${photo}/2026-11-14 09-00-00-000.jpg`],
     ]);
   });
 
@@ -710,10 +854,10 @@ describe('planImport', () => {
       contentKey: async () => 'ffff0000',
     });
     expect(entries.map((e) => e.targetPath).sort()).toEqual([
-      `${event}/Audio/2026-11-14 09-00-05-000.wav`,
-      `${dcim}/2026-11-14 09-00-00-000.jpg`,
-      `${dcim}/2026-11-14 09-00-00-000.jpg.xmp`,
-      `${dcim}/2026-11-14 09-00-00-000.thm`,
+      `${event}/Audio/Unbekannt/2026-11-14 09-00-05-000.wav`,
+      `${photo}/2026-11-14 09-00-00-000.jpg`,
+      `${photo}/2026-11-14 09-00-00-000.jpg.xmp`,
+      `${photo}/2026-11-14 09-00-00-000.thm`,
     ]);
   });
 
@@ -750,7 +894,7 @@ describe('planImport', () => {
       '/c/SOUND/261114_0050_MIX.wav',
     ];
     const read = () => classifyCard(card.map((p) => record(p, p.endsWith('.wav') ? BWF : {})));
-    const audio = `${event}/Audio`;
+    const audio = `${event}/Audio/Portacapture X8`;
     const named = [
       `${audio}/2026-11-14 20-45-02-952 3-4.wav`,
       `${audio}/2026-11-14 20-45-02-952.bin`,
@@ -767,7 +911,7 @@ describe('planImport', () => {
       expect(skipped[0]!.reason).toMatch(/^Begleitdatei von 261114_0050_(MIX|3-4)\.wav$/);
     });
 
-    it('copies its three files into Audio under one base name', async () => {
+    it('copies its three files into the X8’s folder in Audio under one base name', async () => {
       const entries = await planImport(read().files, event, {
         listing: listingOf(card),
         contentKey: async () => 'ffff0000',

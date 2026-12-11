@@ -32,8 +32,10 @@ export const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
  *
  * This is `@EXT`'s video half from legacy/rename-by-date/lib/rename-by-date.pl:14,
  * so the two tools agree on what a video is and a folder cannot come out
- * half-renamed. `webm` is the one addition — Chromium plays it natively and it
- * would be odd to show a file the app refuses to rename.
+ * half-renamed. Two additions: `webm` — Chromium plays it natively and it
+ * would be odd to show a file the app refuses to rename — and `osv`, the DJI
+ * Osmo 360's own footage: an MP4 container under its own extension, which the
+ * import copies into `Video/` (its `.LRF` proxy is a companion, not a video).
  *
  * Being in this set says nothing about whether Chromium can PLAY the file; see
  * PLAYABLE_VIDEO_EXTENSIONS. The poster frame comes from ffmpeg either way.
@@ -48,6 +50,7 @@ export const VIDEO_EXTENSIONS: ReadonlySet<string> = new Set([
   'm2ts',
   '3gp',
   'webm',
+  'osv',
 ]);
 
 /**

@@ -19,10 +19,9 @@ import {
   DEFAULT_SESSION_GAP_MINUTES,
   MAX_SESSION_GAP_MINUTES,
   MIN_SESSION_GAP_MINUTES,
-  PLANNED_DESTINATIONS,
+  DESTINATIONS,
   buildSessions,
   clampGapMinutes,
-  destinationFolder,
   eventGroups,
   eventNameProblem,
   proposeEvent,
@@ -48,15 +47,6 @@ interface ImportViewProps {
   /** Open a folder in the culling view; the import view is closed by it. */
   onOpenFolder: (folder: string) => void;
 }
-
-const DESTINATIONS: readonly ImportDestination[] = ['DCIM', 'Audio', 'Video'];
-
-/** Why a destination is only listed, while `PLANNED_DESTINATIONS` does not cover it. */
-const LISTED_ONLY: Record<ImportDestination, string> = {
-  DCIM: '',
-  Audio: '',
-  Video: 'nur gelistet: der Videokamera-Import folgt',
-};
 
 const STATUS_LABEL: Record<ImportStatus, string> = {
   new: 'neu',
@@ -130,9 +120,41 @@ function spanEnd(start: string, end: string): string {
 }
 
 function countBy(files: readonly CardFile[]): Record<ImportDestination, number> {
-  const counts: Record<ImportDestination, number> = { DCIM: 0, Audio: 0, Video: 0 };
+  const counts: Record<ImportDestination, number> = { Photo: 0, Video: 0, Audio: 0 };
   for (const f of files) counts[f.destination] += 1;
   return counts;
+}
+
+/**
+ * The device folders `files` go to, `Video/DJI Osmo Pocket 3 <serial>`, each with its number of
+ * files, in the order of `DESTINATIONS` and then by name.
+ */
+function deviceFolders(files: readonly CardFile[]): { folder: string; n: number }[] {
+  const counts = new Map<string, number>();
+  for (const f of files) {
+    const folder = `${f.destination}/${f.device}`;
+    counts.set(folder, (counts.get(folder) ?? 0) + 1);
+  }
+  const rank = (folder: string): number =>
+    DESTINATIONS.indexOf(folder.slice(0, folder.indexOf('/')) as ImportDestination);
+  return [...counts]
+    .map(([folder, n]) => ({ folder, n }))
+    .sort((a, b) => rank(a.folder) - rank(b.folder) || a.folder.localeCompare(b.folder, 'de'));
+}
+
+/** Each device of `files` with its number of files, `Lumix S5D <serial> 120 · Zoom H6 3`. */
+function devicesLabel(files: readonly CardFile[]): string {
+  const counts = new Map<string, number>();
+  for (const f of files) counts.set(f.device, (counts.get(f.device) ?? 0) + 1);
+  return [...counts]
+    .sort(([a], [b]) => a.localeCompare(b, 'de'))
+    .map(([device, n]) => `${device} ${n}`)
+    .join(' · ');
+}
+
+/** A target folder below its event folder, `Video/DJI Osmo Pocket 3 <serial>`, with `/`. */
+function belowEvent(folder: string, eventFolder: string): string {
+  return folder.slice(eventFolder.length + 1).replaceAll('\\', '/');
 }
 
 function countsLabel(counts: Record<ImportDestination, number>): string {
@@ -505,10 +527,6 @@ export function ImportView({
     setDeleteResult(result);
   }, []);
 
-  const listedOnly = useMemo(
-    () => groups.flatMap((g) => g.files).filter((f) => !PLANNED_DESTINATIONS.has(f.destination)),
-    [groups],
-  );
   const statusCounts = useMemo(() => {
     const counts = new Map<ImportStatus, number>();
     for (const e of (plan ?? []).flatMap((p) => p.entries)) {
@@ -774,19 +792,13 @@ export function ImportView({
                         bestehender Ordner: es kommt nur dazu, nichts dort wird überschrieben
                       </p>
                     )}
-                    <ul className="font-mono space-y-0.5">
-                      {DESTINATIONS.map((d) => {
-                        const n = countBy(g.files)[d];
-                        return (
-                          <li key={d} className={n > 0 ? '' : 'text-gray-600'}>
-                            {destinationFolder(g.folder, d)}
-                            <span className="ml-2 font-sans text-gray-400">
-                              {n} Dateien
-                              {n > 0 && LISTED_ONLY[d] && ` · ${LISTED_ONLY[d]}`}
-                            </span>
-                          </li>
-                        );
-                      })}
+                    <p className="font-mono">{g.folder}</p>
+                    <ul className="font-mono space-y-0.5 pl-3" data-testid="import-target-devices">
+                      {deviceFolders(g.files).map(({ folder, n }) => (
+                        <li key={folder}>
+                          {folder}/<span className="ml-2 font-sans text-gray-400">{n} Dateien</span>
+                        </li>
+                      ))}
                     </ul>
                   </div>
                 ))
@@ -802,9 +814,6 @@ export function ImportView({
                 {n} {STATUS_LABEL[status]}
               </span>
             ))}
-            {listedOnly.length > 0 && (
-              <span className="text-gray-500">{listedOnly.length} gelistet</span>
-            )}
             {unnamed > 0 && (
               <span className="text-amber-400" data-testid="import-unnamed">
                 {unnamed} angekreuzt ohne Eventnamen: nicht dabei
@@ -869,7 +878,7 @@ export function ImportView({
                 <tbody key={p.eventFolder} data-testid="import-plan-event">
                   {plan!.length > 1 && (
                     <tr>
-                      <td colSpan={4} className="pt-2 pb-0.5 font-mono text-gray-300">
+                      <td colSpan={5} className="pt-2 pb-0.5 font-mono text-gray-300">
                         {baseName(p.eventFolder)}
                       </td>
                     </tr>
@@ -881,6 +890,9 @@ export function ImportView({
                         {e.srcName}
                       </td>
                       <td className="text-gray-600 pr-2">→</td>
+                      <td className="font-mono text-gray-400 pr-2 whitespace-nowrap">
+                        {belowEvent(e.targetFolder, p.eventFolder)}/
+                      </td>
                       <td className="font-mono pr-2 break-all">
                         {e.targetName}
                         {e.reason && <span className="block text-gray-500">{e.reason}</span>}
@@ -890,17 +902,6 @@ export function ImportView({
                       </td>
                     </tr>
                   ))}
-                  {groups
-                    .find((g) => g.folder === p.eventFolder)
-                    ?.files.filter((f) => !PLANNED_DESTINATIONS.has(f.destination))
-                    .map((f) => (
-                      <tr key={f.path} className="[content-visibility:auto] text-gray-500">
-                        <td className="font-mono pr-2 whitespace-nowrap">{f.name}</td>
-                        <td className="pr-2">→</td>
-                        <td className="font-mono pr-2 break-all">{f.destination}/</td>
-                        <td className="whitespace-nowrap">{LISTED_ONLY[f.destination]}</td>
-                      </tr>
-                    ))}
                 </tbody>
               ))}
             </table>
@@ -1088,6 +1089,9 @@ function SessionRow({
           {s.small && <Chip>klein</Chip>}
           {s.isolated && <Chip>isoliert</Chip>}
           <span className="block text-gray-500">{countsLabel(counts)}</span>
+          <span className="block text-gray-500" data-testid={`import-session-devices-${s.index}`}>
+            {devicesLabel(s.files)}
+          </span>
         </span>
       </label>
       <div className="pl-5 space-y-1">

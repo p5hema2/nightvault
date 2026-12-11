@@ -31,7 +31,7 @@ function file(
     name,
     size: 1,
     destination,
-    device: null,
+    device: destination === 'Audio' ? 'Portacapture X8' : 'Lumix S5D MOCKS5D0001',
     tags: {},
     stamp,
     tag: 'SubSecDateTimeOriginal',
@@ -47,10 +47,10 @@ const EVENT = `${ROOT}\\2026-10-31 - Gig`;
 const card: CardReadResult = {
   root: '/card',
   files: [
-    file('P1.JPG', '2026-10-31 21-30-00-000', 'DCIM', 100 * H),
-    file('P2.MP4', '2026-11-01 00-09-00-000', 'DCIM', 100 * H + 2340),
+    file('P1.JPG', '2026-10-31 21-30-00-000', 'Photo', 100 * H),
+    file('P2.MP4', '2026-11-01 00-09-00-000', 'Video', 100 * H + 2340),
     file('A_MIX.wav', '2026-11-14 20-45-02-952', 'Audio', 400 * H),
-    file('P3.JPG', '2026-11-20 22-00-00-000', 'DCIM', 550 * H),
+    file('P3.JPG', '2026-11-20 22-00-00-000', 'Photo', 550 * H),
   ],
   skipped: [{ path: '/card/SOUND/A.bin', reason: 'kein Foto, Video oder Audio' }],
 };
@@ -92,13 +92,13 @@ function ran(copied: number, alreadyThere: number, folders = [EVENT]): ImportRun
   const results = folders.flatMap((eventFolder, i) => [
     ...Array.from({ length: i === 0 ? copied : 0 }, (_, n) => ({
       src: `/card/DCIM/C${n}.JPG`,
-      targetPath: `${eventFolder}\\DCIM\\C${n}.jpg`,
+      targetPath: `${eventFolder}\\Photo\\Lumix S5D MOCKS5D0001\\C${n}.jpg`,
       eventFolder,
       status: 'copied' as const,
     })),
     ...Array.from({ length: alreadyThere }, (_, n) => ({
       src: `/card/DCIM/T${i}-${n}.JPG`,
-      targetPath: `${eventFolder}\\DCIM\\T${n}.jpg`,
+      targetPath: `${eventFolder}\\Photo\\Lumix S5D MOCKS5D0001\\T${n}.jpg`,
       eventFolder,
       status: 'already-there' as const,
     })),
@@ -126,19 +126,19 @@ beforeEach(() => {
   deleteImported = vi.fn(async () => deletedTwo);
   onOpenFolder = vi.fn<(folder: string) => void>();
   planImport = vi.fn(async (request: ImportPlanRequest) => ({
-    entries: request.files
-      .filter((f) => f.destination !== 'Video')
-      .map((f) => {
-        const name = f.destination === 'Audio' ? `${f.stamp} MIX.wav` : `${f.stamp}.jpg`;
-        return {
-          src: f.path,
-          srcName: f.name,
-          targetFolder: `${request.eventFolder}\\${f.destination}`,
-          targetName: name,
-          targetPath: `${request.eventFolder}\\${f.destination}\\${name}`,
-          status: 'new' as const,
-        };
-      }),
+    entries: request.files.map((f) => {
+      const ext = { Photo: '.jpg', Video: '.mp4', Audio: ' MIX.wav' }[f.destination];
+      const name = `${f.stamp}${ext}`;
+      const folder = `${request.eventFolder}\\${f.destination}\\${f.device}`;
+      return {
+        src: f.path,
+        srcName: f.name,
+        targetFolder: folder,
+        targetName: name,
+        targetPath: `${folder}\\${name}`,
+        status: 'new' as const,
+      };
+    }),
   }));
   Object.assign(window, {
     api: {
@@ -205,7 +205,14 @@ describe('ImportView', () => {
     fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'Überschall' } });
 
     expect(view.getByTestId('import-target').textContent).toContain(
-      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall\\DCIM',
+      'D:\\Aufnahmen\\Zu Bearbeiten\\2026-10-31 - Überschall',
+    );
+    // Below the event folder, each device folder its files go to, Photo before Video.
+    expect(
+      [...view.getByTestId('import-target-devices').children].map((li) => li.textContent),
+    ).toEqual(['Photo/Lumix S5D MOCKS5D0001/1 Dateien', 'Video/Lumix S5D MOCKS5D0001/1 Dateien']);
+    expect(view.getByTestId('import-session-devices-1').textContent).toBe(
+      'Lumix S5D MOCKS5D0001 2',
     );
     await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
     expect(planImport.mock.calls[0]![0].eventFolder).toBe(
@@ -213,6 +220,10 @@ describe('ImportView', () => {
     );
     await waitFor(() =>
       expect(view.getByTestId('import-plan').textContent).toContain('2026-10-31 21-30-00-000.jpg'),
+    );
+    // Each planned file with the device folder it goes to.
+    expect(view.getByTestId('import-plan').textContent).toContain(
+      'Video/Lumix S5D MOCKS5D0001/2026-11-01 00-09-00-000.mp4',
     );
   });
 
@@ -226,7 +237,9 @@ describe('ImportView', () => {
       ),
     );
     expect(view.getByTestId('import-plan').textContent).not.toContain('folgt');
-    expect(view.getByTestId('import-target').textContent).toContain('2026-11-14 - Gig\\Audio');
+    expect(view.getByTestId('import-target').textContent).toContain(
+      '2026-11-14 - GigAudio/Portacapture X8/',
+    );
   });
 
   it('proposes the event the same night already has, and takes its folder’s date', async () => {
@@ -247,7 +260,9 @@ describe('ImportView', () => {
     fireEvent.click(view.getByTestId('import-event-accept-2'));
     expect(view.getByTestId('import-event-name-2')).toHaveProperty('value', 'Test');
     expect(view.queryByTestId('import-event-proposal-2')).toBeNull();
-    expect(view.getByTestId('import-target').textContent).toContain('2026-11-13 - Test\\Audio');
+    expect(view.getByTestId('import-target').textContent).toContain(
+      '2026-11-13 - TestAudio/Portacapture X8/',
+    );
     expect(view.getByTestId('import-target-existing')).toBeTruthy();
     await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
     expect(planImport.mock.calls[0]![0].eventFolder).toBe(
@@ -256,7 +271,9 @@ describe('ImportView', () => {
 
     // Another name is a folder of its own, dated by the session.
     fireEvent.change(view.getByTestId('import-event-name-2'), { target: { value: 'Neu' } });
-    expect(view.getByTestId('import-target').textContent).toContain('2026-11-14 - Neu\\Audio');
+    expect(view.getByTestId('import-target').textContent).toContain(
+      '2026-11-14 - NeuAudio/Portacapture X8/',
+    );
     expect(view.queryByTestId('import-target-existing')).toBeNull();
     expect(view.getByTestId('import-event-proposal-2')).toBeTruthy();
   });
@@ -271,7 +288,9 @@ describe('ImportView', () => {
     await waitFor(() => view.getByTestId('import-event-proposal-2'));
     // Typed in another case: still that folder, under its own spelling and date.
     fireEvent.change(view.getByTestId('import-event-name-2'), { target: { value: 'test' } });
-    expect(view.getByTestId('import-target').textContent).toContain('2026-11-13 - Test\\Audio');
+    expect(view.getByTestId('import-target').textContent).toContain(
+      '2026-11-13 - TestAudio/Portacapture X8/',
+    );
 
     // Session 1 lies on the Gig folder's night. Named alike, it does not move session 2: each
     // session joins by its own time, and session 1 joins nothing of that name.
@@ -281,7 +300,7 @@ describe('ImportView', () => {
       '…/2026-11-13 - Test/Audio',
     );
     expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-10-31 - test/DCIM',
+      '…/2026-10-31 - test/Photo · …/2026-10-31 - test/Video',
     );
     expect(view.getByTestId('import-event-proposal-1').textContent).toContain('2026-10-31 - Gig');
     expect(view.queryByTestId('import-event-proposal-2')).toBeNull();
@@ -299,7 +318,7 @@ describe('ImportView', () => {
     fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'test' } });
     // The folder of that date and name is that folder by its path; the hint names the night's.
     expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-10-31 - Test/DCIM',
+      '…/2026-10-31 - Test/Photo · …/2026-10-31 - Test/Video',
     );
     expect(view.getByTestId('import-event-proposal-1').textContent).toContain('2026-10-31 - Gig');
   });
@@ -457,10 +476,10 @@ describe('ImportView', () => {
     const eins = `${ROOT}\\2026-10-31 - Eins`;
     const zwei = `${ROOT}\\2026-11-14 - Zwei`;
     expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-10-31 - Eins/DCIM',
+      '…/2026-10-31 - Eins/Photo · …/2026-10-31 - Eins/Video',
     );
     expect(view.getByTestId('import-session-target-3').textContent).toBe(
-      '…/2026-10-31 - Eins/DCIM',
+      '…/2026-10-31 - Eins/Photo',
     );
     expect(view.getByTestId('import-session-target-2').textContent).toBe(
       '…/2026-11-14 - Zwei/Audio',
@@ -506,7 +525,7 @@ describe('ImportView', () => {
     }
     const eins = `${ROOT}\\2026-10-31 - Eins`;
     expect(view.getByTestId('import-session-target-3').textContent).toBe(
-      '…/2026-10-31 - Eins/DCIM',
+      '…/2026-10-31 - Eins/Photo',
     );
     await waitFor(() => expect(view.getByTestId('import-check')).toHaveProperty('disabled', false));
     // The card is pulled after the first session: the folder spans only its night.
@@ -520,11 +539,11 @@ describe('ImportView', () => {
     // Session 3 lies outside that folder's gap now, so it goes to a folder of its own date.
     await waitFor(() =>
       expect(view.getByTestId('import-session-target-3').textContent).toBe(
-        '…/2026-11-20 - Eins/DCIM',
+        '…/2026-11-20 - Eins/Photo',
       ),
     );
     expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-10-31 - Eins/DCIM',
+      '…/2026-10-31 - Eins/Photo · …/2026-10-31 - Eins/Video',
     );
     await waitFor(() => expect(view.getAllByTestId('import-plan-event')).toHaveLength(2));
     expect(view.getByTestId('import-report').textContent).toContain('abgebrochen');

@@ -14,7 +14,7 @@ depends: [Task-6, Task-9]
 touches: [packages/image-utils/src/import.ts, packages/image-utils/src/media.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/mock-card]
 created: '2026-12-11T11:54+01:00'
 statusdate: '2026-12-11T23:03+01:00'
-touched: '2026-12-11T23:03+01:00'
+touched: '2026-12-11T23:29+01:00'
 ---
 
 # Task-10 · Import sorted by type and device: Photo, Video and Audio, each with a folder per device named by model and serial number
@@ -111,8 +111,47 @@ another folder than its video, or a real serial number in the repository.
 
 ## Work log
 
+### 2026-12-11 — analysed: Task-6 and Task-9 are at `uat` on origin/main; Task-7 dropped into this ticket
+
+No question open. The project has no code agent (`agents.mjs`: "no agent for: code"), so the session builds every
+part itself. The headers of the files on D: and G: were read with ExifTool and by hand:
+
+- DJI's record is a protobuf message (`dvtm_*.proto`, field 5 the serial, field 10 the model) near the start of
+  `mdat`; the Osmo 360 writes it into the `.OSV` too, at the same offset as in the `.LRF`, so the serial is read from
+  the video itself and the import never opens a proxy.
+- DJI and GoPro clips write `CreateDate`/`MediaCreateDate` in UTC (checked against GoPro's own `CreationDate` with its
+  zone, and against the Osmo 360's file names and mtimes). The Pocket 3's file names are an hour AHEAD of the local
+  time, its clock stuck at summer time; the name follows the UTC tag in the machine's zone, not the camera's file name.
+- A GoPro clip's proxy has another stem: `GL010187.LRV` beside `GX010187.MP4`.
+
+Technical calls, by the architecture goal: the UTC to local conversion runs in the rename's shared `readCaptureTags`,
+so an imported clip and one renamed in place are named alike; the GoPro proxy joins a clip only in a capture-time plan
+(rename, import), a move keeps each name and finds it by stem as before; the mock builder gets `--with card,…` to put
+every device on one card for the UAT.
+
+### 2026-12-11 — built: Photo, Video, Audio, each with a folder per device; all checks green
+
+- `types`: `ImportDestination` is `Photo | Video | Audio`; `CardFile.device` the device folder's name.
+- `image-utils`: `classifyCard` by type alone (`photoCameras` gone); `deviceFolderName` with `KNOWN_DEVICES`, the
+  serial and `Unbekannt`; `djiSerial`; `targetFolder`; `.osv` a video; `proxyStem` in the planner;
+  `videoDatesToLocal`. Tests for each.
+- `main`: `readCard` reads the DJI record of a DJI clip (first 64 kB); `listEvents` reads the device folders;
+  `planImport` plans into them; the preflight accepts a target only in a device folder of a destination and checks
+  containment at every destination and device folder; `fromTheRead` takes the GoPro proxy; `readCaptureTags` turns
+  UTC video clocks local.
+- `renderer`: the target lists each event's device folders with their counts, a session row its devices, the plan
+  each file's device folder; the "nur gelistet" rows are gone, since every medium is copied.
+- `mock-card`: cards `dji-pocket3`, `dji-osmo360`, `gopro-hero11` (made-up serials, `DCIM/<camera folder>/`), a
+  made-up serial on the Lumix card, each device's own `udta` and DJI's record, `--with`.
+- `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build`: green (image-utils 573, desktop
+  489, mock-card 18). No real serial anywhere in the repository (checked by grep against the ones read).
+- Docs: CLAUDE.md's Import paragraph and the import trap, `fixtures/cards/README.md`, `docs/nightvault-plan.md`.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 119 | 238 | 0 | 498,791 | 26,747,359 | 120,138 | 0 | 0 | 0:23:54.128 | 0:27:37.604 | 2026-12-11 22:04:16 | 2026-12-11 22:28:51 |
+| **Total** |  |  |  |  |  |  |  | 119 | 238 | 0 | 498,791 | 26,747,359 | 120,138 | 0 | 0 | 0:23:54.128 | 0:27:37.604 | 2026-12-11 22:04:16 | 2026-12-11 22:28:51 |

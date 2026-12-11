@@ -23,7 +23,7 @@ a section header and the whole shoot can be renamed to its capture time, in the 
 `legacy/rename-by-date` produces.
 
 **Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions, each with
-an event name of its own and the event folder it would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`.
+an event name of its own and the event folder it would go to, `<root>/YYYY-MM-DD - Event/{Photo,Video,Audio}/<device>`.
 A session whose name equals an existing event within its OWN gap joins that folder; the sessions of a name that
 join nothing share one folder dated by the earliest of them (`eventGroups`) — new, unless the root already holds
 that date and name, which is then that folder by its path. Per session, not per name: two
@@ -31,16 +31,16 @@ nights of a recurring `Überschall` on one card each find their own folder, what
 chosen by Martin (2026-12-11, Task-9, over sending such a session to the nearest folder of its name, which files a
 new night silently into an old one): a copy stopped before a name's later session plans that session into a folder
 of its own date next, so the run's report goes with an edit of the ticks or names, not with that re-cut — it is
-what says why. So a card holding several events is sorted in one pass. *Check* runs the preflight and *Copy* copies the photos and the photo camera's videos
-into `DCIM` and a recorder's takes into `Audio`, every file verified by a full MD5 — ONE run over every event folder
+what says why. So a card holding several events is sorted in one pass. *Check* runs the preflight and *Copy* copies every photo into `Photo`, every video
+into `Video` and every take into `Audio`, each into the folder of its device, every file verified by a full MD5 — ONE run over every event folder
 (`ImportRunRequest.events`), so one check, one report with a line per folder, from which each opens in the culler,
 and one delete for all of it. The view plans again only when a folder or its files change, not on every keystroke
 in a name: the groups are kept by that value, as the context menu's `visibleOrderKey` is, and each folder's plan is
 cached by it until a copy or a read — a plan hashes 64 kB of both sides of every file already there. *Delete originals* in
 that report, two clicks within 6 s, is the only thing that changes the card: it removes the originals this run copied
-and verified, nothing else. The video-camera import is a later ticket. Its state lives in `ImportView`, never in `usePhotoStore`.
+and verified, nothing else. Its state lives in `ImportView`, never in `usePhotoStore`.
 A second card of the same night is offered the event folder the first one made: `listEvents` reads the root's
-`YYYY-MM-DD - Event` folders and their `DCIM`/`Audio`/`Video` by `readdir` alone, a folder's time span comes from its
+`YYYY-MM-DD - Event` folders, their `Photo`/`Video`/`Audio` and the device folders in those by `readdir` alone, a folder's time span comes from its
 files' capture-time NAMES, and `proposeEvent` offers the folder that lies within the session gap of a ticked session.
 A typed name that equals (case and NFC aside) an event within the gap of THAT session JOINS it — that folder,
 its own date and spelling — asked of every event of the name, not just the one proposed, so ticking another session
@@ -330,10 +330,24 @@ does not change, and `groupByTimestamp` only re-cuts group boundaries inside an 
 second for the whole scan. `visibleOrderKey` is the value-identity that fixed it.
 
 **The import judges every FILE, never the card.** Cards are swapped between devices, so nothing in
-`packages/image-utils/src/import.ts` asks what a card is: a photo goes to `DCIM`, a video to `DCIM` only when its
-`Make`/`Model` equals a photo's on the same card (the Lumix's own clips), every other video to `Video`, audio to
-`Audio`. A photo is any of the Perl's `@EXT` stills, RAW and HEIC included, so a RAW-only card is a card of
-photos. The MIME type ExifTool reads from the content outranks the extension. The tags come through the
+`packages/image-utils/src/import.ts` asks what a card is: a photo goes to `Photo`, a video to `Video`, audio to
+`Audio`, by its type alone (Task-10, 2026-12-11; the Lumix's clips no longer go beside its photos), and below each into
+the folder of its DEVICE, `deviceFolderName`: a readable name for the devices Martin owns (`KNOWN_DEVICES`), else
+`Make Model`, `Encoder` or `Originator`, then the serial (`SerialNumber`, else GoPro's `CameraSerialNumber`), and
+`Unbekannt` for a file naming no device. A photo is any of the Perl's `@EXT` stills, RAW and HEIC included, `.osv`
+(the Osmo 360's MP4) a video. The MIME type ExifTool reads from the content outranks the extension. Three things
+a device folder needed that the ladder does not give:
+
+- **A DJI camera's serial is in no tag ExifTool reads.** It sits in DJI's own protobuf record near the start of the
+  file (`dvtm_*.proto`, field 5); `readCard` reads the first 64 kB of a DJI clip and `djiSerial` decodes it. The
+  mocks carry the same record with a made-up serial — **a real serial never goes into `fixtures/` or a test**.
+- **DJI and GoPro clips write their QuickTime dates in UTC** and say so nowhere. `videoDatesToLocal` in `naming.ts`
+  turns them into the machine's local wall clock, and it runs inside the rename's `readCaptureTags`, not in the
+  import, so an imported clip and a clip renamed in place are named alike. A Lumix clip is untouched: its EXIF rung
+  above the QuickTime ones is already local.
+- **A GoPro clip's proxy has another stem**: `GL010187.LRV` beside `GX010187.MP4`. `proxyStem` adds it to a video's
+  stems in a capture-time plan (rename and import, not a move, which keeps each name), and `fromTheRead` accepts it,
+  so it travels and is deleted with its clip. DJI's `.LRF` and GoPro's `.THM` share the stem and need nothing. The tags come through the
 rename's own `readCaptureTags` (exifr for the stills it knows, ExifTool for RAW, HEIC, video and audio), and
 a file ExifTool gave nothing for is reported as a warning, not sorted silently by its name. The plan is the rename planner's
 own allocation (`planCaptureNames`), so an imported file is named exactly as an in-place rename names it, and its
@@ -370,7 +384,7 @@ database. A `Private` folder anywhere else is an ordinary folder.
   there only the take's own file proves a take; it keeps each name as it is and carries the `.bin`
   along (on a collision the whole take shares one suffix, after the take stem).
 - **A group's TARGET folder is part of its key**, so a photo and a voice memo of one stem
-  (`IMG_1.JPG`, `IMG_1.WAV`) go to `DCIM` and `Audio` each. Two groups can then own one stem, so
+  (`IMG_1.JPG`, `IMG_1.WAV`) go to `Photo` and `Audio` each. Two groups can then own one stem, so
   a companion of a stem with rivals goes with ONE (`companionOwner`): the group of the member whose
   whole name it carries (`IMG_1.JPG.xmp`), else one that is not all audio, else the first. Without
   that a companion was planned twice — `assertNoOverlap` checks targets, not sources, and passes
@@ -402,7 +416,8 @@ for the same content, which closed the first of rename-by-date's two gaps (renam
 *already there* rests on: `contentKey`, size plus the first 64 kB, as the Perl's `skip-identical` — not a full hash.
 Good enough to skip a copy; **not** good enough to delete an original. Anything that deletes from the card because
 its file is "already there" must compare full MD5s first. The containment check runs from the deepest EXISTING
-folder on the way to `DCIM`, by its real path: an event `DCIM` that is a link into the card is otherwise invisible,
+folder on the way to each destination and each device folder, by its real path: a `Photo` or a device folder that is
+a link into the card is otherwise invisible,
 every file reads as already there, and nothing is copied. The write probe runs only once both containment checks
 pass, so not even a probe is written onto a card. And an `already-there` entry is re-checked at the copy: a holder
 culled since the plan is reported, not counted.
@@ -412,9 +427,9 @@ culled since the plan is reported, not counted.
 LAST run — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
 call, gone on restart. The renderer only passes the id it was given; `runId` on `ImportRunResult` is what ties the
 two. The run's entries do come from the renderer, so a copy counts towards the delete only when its `src` is one of the
-media the LAST `readCard` of that same root found for a destination the import copies (`lastRead`), or a companion the
-planner carries with one by its rule — same folder, the photo's stem plus a dot (`fromTheRead`): a crafted entry for a
-`PRIVATE/` file, an audio take or a file off the card is copied, never deleted. An `already-there` entry is never deleted, because `contentKey` matched it on size plus
+media the LAST `readCard` of that same root found (`lastRead`), or a companion the planner carries with one by its
+rule — same folder, the medium's stem plus a dot, or a GoPro clip's proxy stem (`fromTheRead`): a crafted entry for a
+`PRIVATE/` file or a file off the card is copied, never deleted. An `already-there` entry is never deleted, because `contentKey` matched it on size plus
 64 kB only (see the copy trap above). Right before each `unlink` the copy must exist, the original and the copy must
 both still have the size the copy was verified at — as rename-by-date's delete step (rename-by-date.pl:2284-2343) —
 and the original its mtime then, exactly, as its own file system reports it: that is what catches ANOTHER card at the
