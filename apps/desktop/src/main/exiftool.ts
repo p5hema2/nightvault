@@ -435,14 +435,18 @@ export async function rotateImage(
 /**
  * The tag ladder, as ExifTool arguments.
  *
- * `-fast2` stops before the image data, which is where none of these live, and
- * on a 2 GB video that is the difference between milliseconds and seconds.
+ * `-fast`, NOT the Perl's `-fast2` (rename-by-date.pl:196), and here the two tools part on
+ * purpose (Task-10). `-fast2` stops a QuickTime file at its first `mdat`, and a DJI or GoPro
+ * camera writes `mdat` BEFORE `moov`: their clips came back with no date, no `Encoder`, no
+ * `Model`, and were named by their mtime and sorted to `Unbekannt`. `-fast` still skips a JPEG's
+ * trailer and seeks past `mdat` by its size rather than reading it — measured, 0.75 s against
+ * 0.09 s on a 17 GB clip on a cloud drive, and the same on a Lumix folder, whose output is
+ * byte-identical under both.
  *
- * NOT `-api QuickTimeUTC`. QuickTime stores its dates in UTC per the spec, and
- * that option would convert them to local time on the way out — but
- * legacy/rename-by-date does not pass it either, and the whole point of this read
- * is that both tools name a file identically. Cameras write local time into
- * that field in practice, so the default is also the right answer.
+ * NOT `-api QuickTimeUTC`. QuickTime stores its dates in UTC per the spec, and that option would
+ * convert them on the way out — but a Lumix writes local time there, as the Perl assumes. The
+ * cameras that do write UTC are converted by name instead, `videoDatesToLocal` in
+ * `readCaptureTags`.
  *
  * NOT `-m` either, for the reason the Perl records at rename-by-date.pl:194:
  * `-m` demotes "Tag not defined" to ignorable, and an undefined tag then
@@ -452,10 +456,10 @@ export async function rotateImage(
  * `SampleRate` from its `bext` and `fmt ` chunks, `Duration` from the declared data length. As
  * numbers, because ExifTool prints `Duration` as `0:59:59` otherwise and drops the milliseconds the
  * start is computed from. Only a BWF file carries `TimeReference`, so a photo or a video reads the
- * ladder alone exactly as before; `-fast2` still reaches them, since `bext` precedes `data`.
+ * ladder alone exactly as before; `-fast` still reaches them, since `bext` precedes `data`.
  */
 const TIMESTAMP_READ_ARGS = [
-  '-fast2',
+  '-fast',
   '-SubSecDateTimeOriginal',
   '-DateTimeOriginal',
   '-SubSecCreateDate',

@@ -36,7 +36,7 @@ describe('mediaKindOf', () => {
     expect(mediaKindOf(`x.${ext}`)).toBe('image');
   });
 
-  it.each(['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mts', 'm2ts', '3gp', 'webm'])(
+  it.each(['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mts', 'm2ts', '3gp', 'webm', 'osv'])(
     'calls %s a video',
     (ext) => {
       expect(mediaKindOf(`x.${ext}`)).toBe('video');
@@ -87,7 +87,8 @@ describe('the three sets', () => {
 
   it('carry the video half of rename-by-date\u2019s @EXT list, so both tools agree', () => {
     // legacy/rename-by-date/lib/rename-by-date.pl:14 — mp4 mov m4v avi mkv mts
-    // m2ts 3gp. webm is this app's one addition and is documented as such.
+    // m2ts 3gp. webm and osv (the DJI Osmo 360's footage) are this app's additions and are
+    // documented as such.
     for (const ext of ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mts', 'm2ts', '3gp']) {
       expect(VIDEO_EXTENSIONS.has(ext)).toBe(true);
     }

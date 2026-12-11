@@ -45,7 +45,8 @@ import type {
   ResultsFile,
 } from '@photo-culler/types';
 import { planMoves, planRenames, type RenameSource } from '@photo-culler/image-utils/rename';
-import { isImageFile, isMediaFile } from '@photo-culler/image-utils/media';
+import { isImageFile, isMediaFile, isVideoFile } from '@photo-culler/image-utils/media';
+import { videoDatesToLocal } from '@photo-culler/image-utils/naming';
 import {
   readImageMetadata,
   readCaptureLadder,
@@ -233,6 +234,9 @@ export async function listDirectories(
  */
 const LADDER_CONCURRENCY = 16;
 
+/** What tells a video whose QuickTime clock is UTC (`videoClockIsUtc`). */
+const VIDEO_CLOCK_TAGS = ['Encoder', 'Make', 'Model'];
+
 /**
  * The capture-time ladder for every file, from the cheapest reader that can
  * answer for it.
@@ -257,6 +261,11 @@ const LADDER_CONCURRENCY = 16;
  * classifies by, and progress. `unread` names the files exiftool gave nothing
  * for — all of them when it could not start — so a caller can say so instead of
  * classifying by the file name alone without a word.
+ *
+ * A DJI or GoPro clip's QuickTime dates are UTC, and come back in local time
+ * (`videoDatesToLocal`), so an import and a later rename name it alike: the
+ * tags that tell such a clip, `Encoder`, `Make` and `Model`, are read with
+ * every video.
  */
 export async function readCaptureTags(
   paths: readonly string[],
@@ -287,18 +296,17 @@ export async function readCaptureTags(
   const unread: string[] = [];
   if (others.length > 0) {
     const base = done;
-    const read = await readTimestampTags(
-      others,
-      (n) => onProgress?.(base + n, paths.length),
-      extraTags,
-    );
+    const read = await readTimestampTags(others, (n) => onProgress?.(base + n, paths.length), [
+      ...new Set([...extraTags, ...VIDEO_CLOCK_TAGS]),
+    ]);
     for (const filePath of others) {
       // Empty is a failed read too: a read that succeeds always carries FileModifyDate, and
       // `readTimestampTags` stores {} for a file whose read threw — which is how an exiftool
       // broken by a too-long portable path fails, file by file, without ever latching.
       const tags = read.get(filePath);
-      if (tags && Object.keys(tags).length > 0) out.set(filePath, { ...tags });
-      else unread.push(filePath);
+      if (tags && Object.keys(tags).length > 0) {
+        out.set(filePath, isVideoFile(filePath) ? videoDatesToLocal({ ...tags }) : { ...tags });
+      } else unread.push(filePath);
     }
   }
 

@@ -27,7 +27,7 @@ import {
   type StampTag,
   type TimestampTags,
 } from './naming';
-import { isAudioFile, isMediaFile } from './media';
+import { isAudioFile, isMediaFile, isVideoFile } from './media';
 
 export type { RenameAction, RenameCompanionKind, RenamePlan, RenamePlanEntry };
 
@@ -165,6 +165,18 @@ export function splitTake(stem: string): { take: string; sep: string; track: str
   if (named) return { take: named[1]!, sep: ' ', track: named[2]! };
   const card = CARD_TRACK.exec(stem);
   return card ? { take: card[1]!, sep: '_', track: card[2]! } : null;
+}
+
+/**
+ * A GoPro clip's proxy stem: HERO6 and later name a clip `GX010187.MP4` (`GH…` for H.264), its
+ * thumbnail `GX010187.THM` — a companion by stem like any — and its low-resolution proxy
+ * `GL010187.LRV`, under ANOTHER stem. Null for any other stem. The proxy travels with its clip and
+ * takes its name, as a DJI clip's `.LRF` does by its own stem.
+ */
+export function proxyStem(stem: string): string | null {
+  const m = /^(g)([hx])(\d{6})$/i.exec(stem);
+  if (!m) return null;
+  return `${m[1]}${m[2] === m[2]!.toLowerCase() ? 'l' : 'L'}${m[3]}`;
 }
 
 interface TakeTrack {
@@ -405,6 +417,12 @@ async function planWith(
         stems: [{ stem, label: '' }],
       } as Group);
     if (inTake) group.stems.push({ stem: split.stem, label });
+    // A move keeps every name, and a proxy cannot keep its own beside the clip's: it stays behind.
+    const proxy =
+      strategy.takes === 'named' && isVideoFile(source.name) ? proxyStem(split.stem) : null;
+    if (proxy && !group.stems.some((s) => s.stem === proxy)) {
+      group.stems.push({ stem: proxy, label: '' });
+    }
     group.members.push({
       source,
       label,

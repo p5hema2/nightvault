@@ -42,20 +42,23 @@ import type {
   ImportRunResult,
 } from '@photo-culler/types';
 import {
-  PLANNED_DESTINATIONS,
+  DESTINATIONS,
+  DJI_RECORD_BYTES,
   captureSpan,
   classifyCard,
   destinationFolder,
+  djiSerial,
   entersDirectory,
   eventNameProblem,
   isCardMedia,
   isSkippedFile,
   parseEventFolderName,
   planImport as planImportEntries,
+  targetFolder,
   type CardRecord,
 } from '@photo-culler/image-utils/import';
-import { isAudioFile, isImageFile } from '@photo-culler/image-utils/media';
-import { splitTake } from '@photo-culler/image-utils/rename';
+import { isAudioFile, isImageFile, isVideoFile } from '@photo-culler/image-utils/media';
+import { proxyStem, splitTake } from '@photo-culler/image-utils/rename';
 import {
   WINDOWS_MAX_TARGET_PATH,
   clearContentKeys,
@@ -127,11 +130,39 @@ export async function listDrives(): Promise<ImportDrive[]> {
 const MAX_DIRECTORIES = 2000;
 
 /**
- * What the reader takes besides the ladder: the camera of a photo or a video (its photo camera's
- * clips go to DCIM), a recorder's BWF `Originator`, and the MIME type ExifTool takes from the
- * content rather than the name. exifr finds the first two in a still; ExifTool all four.
+ * What the reader takes besides the ladder: the MIME type ExifTool takes from the content rather
+ * than the name, and what names the device folder (`deviceFolderName`) — a camera's `Make`,
+ * `Model` and EXIF `SerialNumber`, a DJI clip's `Encoder`, a GoPro clip's `CameraSerialNumber`, a
+ * recorder's BWF `Originator`. exifr finds a still's `Make`, `Model` and `SerialNumber`.
  */
-const IMPORT_TAGS = ['Make', 'Model', 'MIMEType', 'Originator'];
+const IMPORT_TAGS = [
+  'Make',
+  'Model',
+  'MIMEType',
+  'Originator',
+  'Encoder',
+  'SerialNumber',
+  'CameraSerialNumber',
+];
+
+/**
+ * A DJI clip's serial number, from DJI's own record at the start of the file (`djiSerial`), which
+ * ExifTool does not decode: the first `DJI_RECORD_BYTES` are read, never more. Null when the file
+ * cannot be read or holds no record.
+ */
+async function readDjiSerial(file: string): Promise<string | null> {
+  let handle: FileHandle | null = null;
+  try {
+    handle = await open(file, 'r');
+    const head = Buffer.alloc(DJI_RECORD_BYTES);
+    const { bytesRead } = await handle.read(head, 0, head.length, 0);
+    return djiSerial(head.subarray(0, bytesRead));
+  } catch {
+    return null;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+}
 
 interface Walked {
   path: string;
@@ -186,19 +217,19 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
 }
 
 /**
- * The media the last card read found for a destination the import copies, by path. A run's copy
- * counts towards the delete only for these and their companions (`fromTheRead`): the entries come
- * from the renderer, and nothing else ties a `src` to the card — a `PRIVATE/` file, a video-camera
- * clip (not copied yet) or a file off the card must never be offered for deletion by a crafted
- * request.
+ * The media the last card read found, by path. A run's copy counts towards the delete only for
+ * these and their companions (`fromTheRead`): the entries come from the renderer, and nothing else
+ * ties a `src` to the card — a `PRIVATE/` file or a file off the card must never be offered for
+ * deletion by a crafted request.
  */
 let lastRead: { root: string; media: ReadonlySet<string> } | null = null;
 
 /**
  * Whether a copied entry came from the read: one of its media, or a file the planner carries with
- * one — a RAW's XMP, a THM, an X8 take's `.bin` — which the read lists as skipped. Such a companion
- * is held to the planner's own rule: in its file's folder, named that file's stem plus a literal
- * dot, or for a track of an audio take (`261114_0050_MIX.wav`) the take's stem (`261114_0050.`).
+ * one — a RAW's XMP, a THM, a DJI `.LRF`, an X8 take's `.bin` — which the read lists as skipped.
+ * Such a companion is held to the planner's own rule: in its file's folder, named that file's stem
+ * plus a literal dot, for a track of an audio take (`261114_0050_MIX.wav`) the take's stem
+ * (`261114_0050.`), for a GoPro clip (`GX010187.MP4`) its proxy's (`GL010187.`).
  */
 function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolean {
   if (media.has(entry.src)) return true;
@@ -210,8 +241,9 @@ function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolea
   if (isCardMedia(path.basename(entry.src))) return false;
   const stem = path.parse(owner).name;
   const take = isAudioFile(owner) ? splitTake(stem)?.take : undefined;
+  const proxy = isVideoFile(owner) ? proxyStem(stem) : null;
   const name = path.basename(entry.src);
-  return name.startsWith(`${stem}.`) || (take !== undefined && name.startsWith(`${take}.`));
+  return [stem, take, proxy].some((s) => s && name.startsWith(`${s}.`));
 }
 
 /**
@@ -235,25 +267,30 @@ export async function readCard(
       onProgress: (done, total) => onProgress({ phase: 'tags', done, total }),
     });
 
-    const records: CardRecord[] = walked.map((f) => ({
-      path: f.path,
-      folder: f.folder,
-      name: f.name,
-      size: f.size,
-      tags: tags.get(f.path) ?? {},
-    }));
+    const records: CardRecord[] = [];
+    for (const f of walked) {
+      const own = tags.get(f.path) ?? {};
+      // A DJI clip carries its serial in DJI's record alone; the Osmo 360's `.OSV` too, not only
+      // its `.LRF`. One clip at a time: 64 kB each, and no card's worth of open files at once.
+      const dji =
+        isVideoFile(f.name) && !own.SerialNumber && /^(DJI|Osmo)\b/i.test(own.Encoder ?? '')
+          ? await readDjiSerial(f.path)
+          : null;
+      records.push({
+        path: f.path,
+        folder: f.folder,
+        name: f.name,
+        size: f.size,
+        tags: dji ? { ...own, SerialNumber: dji } : own,
+      });
+    }
     const warning =
       unread.length > 0
         ? `ExifTool hat ${unread.length} Dateien nicht gelesen: sie sind nur nach ihrer ` +
           'Endung einsortiert und nach ihrer Änderungszeit benannt'
         : undefined;
     const result: CardReadResult = { root, ...classifyCard(records), warning };
-    lastRead = {
-      root,
-      media: new Set(
-        result.files.filter((f) => PLANNED_DESTINATIONS.has(f.destination)).map((f) => f.path),
-      ),
-    };
+    lastRead = { root, media: new Set(result.files.map((f) => f.path)) };
     return result;
   } catch (err) {
     lastRead = null;
@@ -268,24 +305,35 @@ export async function readCard(
 
 /* ----------------------------------------------------------- existing events -- */
 
-const EVENT_SUBFOLDERS: readonly string[] = ['DCIM', 'Audio', 'Video'];
-
-/** A folder's file names, or none when it is missing or unreadable. */
+/**
+ * A destination's file names: those in its device folders, and those lying in it directly. None
+ * when it is missing or unreadable.
+ */
 async function namesIn(dir: string): Promise<string[]> {
+  let entries;
   try {
-    return (await readdir(dir, { withFileTypes: true }))
-      .filter((d) => d.isFile())
-      .map((d) => d.name);
+    entries = await readdir(dir, { withFileTypes: true });
   } catch {
     return [];
   }
+  const below = await Promise.all(
+    entries
+      .filter((d) => d.isDirectory())
+      .map((d) =>
+        readdir(path.join(dir, d.name), { withFileTypes: true }).then(
+          (files) => files.filter((f) => f.isFile()).map((f) => f.name),
+          () => [] as string[],
+        ),
+      ),
+  );
+  return [...entries.filter((d) => d.isFile()).map((d) => d.name), ...below.flat()];
 }
 
 /**
  * The event folders directly under the import root, each with the span of the capture-time names
- * in its `DCIM/`, `Audio/` and `Video/`. Names only: `readdir`, never a stat or a tag read per
- * file, so a root of a few hundred events is listed in moments. An unreadable root gives none —
- * the root may be typed half-way.
+ * in its `Photo/`, `Video/` and `Audio/` and their device folders. Names only: `readdir`, never a
+ * stat or a tag read per file, so a root of a few hundred events is listed in moments. An
+ * unreadable root gives none — the root may be typed half-way.
  */
 export async function listEvents(root: string): Promise<ExistingEvent[]> {
   let entries;
@@ -299,7 +347,7 @@ export async function listEvents(root: string): Promise<ExistingEvent[]> {
       const parsed = entry.isDirectory() ? parseEventFolderName(entry.name) : null;
       if (!parsed) return null;
       const folder = path.join(root, entry.name);
-      const names = await Promise.all(EVENT_SUBFOLDERS.map((d) => namesIn(path.join(folder, d))));
+      const names = await Promise.all(DESTINATIONS.map((d) => namesIn(path.join(folder, d))));
       const span = captureSpan(names.flat());
       return {
         path: folder,
@@ -324,10 +372,8 @@ export async function listEvents(root: string): Promise<ExistingEvent[]> {
 export async function planImport(request: ImportPlanRequest): Promise<ImportPlanResult> {
   try {
     clearContentKeys();
-    const targets = [...PLANNED_DESTINATIONS].map((d) => destinationFolder(request.eventFolder, d));
-    const sources = new Set(
-      request.files.filter((f) => PLANNED_DESTINATIONS.has(f.destination)).map((f) => f.folder),
-    );
+    const targets = [...new Set(request.files.map((f) => targetFolder(request.eventFolder, f)))];
+    const sources = new Set(request.files.map((f) => f.folder));
     const listing = await listDirectories([...targets, ...sources]);
 
     // A source folder's listing feeds the companion pass: what the walk skips (AppleDouble twins,
@@ -526,20 +572,23 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
   );
 
   // Main decides what it writes, whatever the renderer sent: only from the card that was read,
-  // only into each event's own folders, and only the folders it names.
+  // only into a device folder of each event's own destinations, and only the folders it names.
   const strayIn = (event: ImportRunEvent): ImportPlanEntry | undefined => {
     const folders = new Set(
-      [...PLANNED_DESTINATIONS].map((d) => path.resolve(destinationFolder(event.eventFolder, d))),
+      DESTINATIONS.map((d) => path.resolve(destinationFolder(event.eventFolder, d))),
     );
-    return event.entries
-      .filter(writes)
-      .find(
-        (e) =>
-          !folders.has(path.resolve(path.dirname(e.targetPath))) ||
-          path.resolve(e.targetFolder) !== path.resolve(path.dirname(e.targetPath)) ||
-          path.basename(e.targetPath) !== e.targetName ||
-          eventNameProblem(e.targetName) !== null,
+    return event.entries.filter(writes).find((e) => {
+      const device = path.resolve(path.dirname(e.targetPath));
+      return (
+        !folders.has(path.dirname(device)) ||
+        eventNameProblem(path.basename(device)) !== null ||
+        // Hidden is the culler's own (`.photo-culler-thumbs`) and never shown: no device folder.
+        path.basename(device).startsWith('.') ||
+        path.resolve(e.targetFolder) !== device ||
+        path.basename(e.targetPath) !== e.targetName ||
+        eventNameProblem(e.targetName) !== null
       );
+    });
   };
   const copies = events.flatMap((e) => e.entries.filter(writes));
   // The entry, not its path: an empty `targetPath` is falsy and would pass for none.
@@ -549,20 +598,24 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
   add('Quellen auf der Karte', foreign ? `${foreign.src} liegt nicht in ${source}` : null);
 
   // Probed, measured and tested for containment at the deepest folder that exists on the way to
-  // each destination — that is the event's DCIM or Audio itself on a second import, and one that
-  // is a link into the card is caught there by its real path, which the event folder above it
-  // would not show. Every destination of every event folder, not DCIM alone: an `Audio` linked
-  // into the card would otherwise pass while `DCIM` beside it is a real folder.
+  // each destination and each device folder written into — that is the device folder itself on a
+  // second import, and one that is a link into the card is caught there by its real path, which
+  // the event folder above it would not show. Every destination of every event folder, not one:
+  // an `Audio` linked into the card would otherwise pass while `Photo` beside it is a real folder.
   const destinations = events.flatMap((e) =>
-    [...PLANNED_DESTINATIONS].map((d) => destinationFolder(e.eventFolder, d)),
+    DESTINATIONS.map((d) => destinationFolder(e.eventFolder, d)),
   );
-  const found = await Promise.all(destinations.map(existingAncestor));
+  const targetFolders = [...new Set(copies.map((e) => e.targetFolder))];
+  // Only device folders of a destination: a folder a stray entry names is refused above, and gets
+  // no probe written into it.
+  const resolved = new Set(destinations.map((d) => path.resolve(d)));
+  const devices = targetFolders.filter((f) => resolved.has(path.dirname(path.resolve(f))));
+  const ways = [...new Set([...destinations, ...devices])];
+  const found = await Promise.all(ways.map(existingAncestor));
   const anchors = [...new Set(found.filter((a): a is string => a !== null))];
   add(
     'Zielpfad erreichbar',
-    found.includes(null)
-      ? `kein vorhandener Ordner über ${destinations[found.indexOf(null)]}`
-      : null,
+    found.includes(null) ? `kein vorhandener Ordner über ${ways[found.indexOf(null)]}` : null,
     anchors.join(', ') || undefined,
   );
 
@@ -585,7 +638,6 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
     for (const a of anchors) add('Schreibprobe', await writeProbe(a), a);
   }
 
-  const targetFolders = [...new Set(copies.map((e) => e.targetFolder))];
   if (platform === 'win32') {
     const deepest = Math.max(
       ...destinations.map((f) => f.length),
@@ -803,7 +855,7 @@ export async function executeImport(
   const copies = request.events.flatMap((e) => e.entries.filter(writes));
   try {
     // The paths as the check resolved them: the OS walks a `..` on disk, so `<card>/x/../…` would
-    // otherwise pass as the event's DCIM and still leave `<card>/x` behind.
+    // otherwise pass as an event's device folder and still leave `<card>/x` behind.
     for (const folder of new Set(copies.map((e) => path.resolve(e.targetFolder)))) {
       await mkdir(folder, { recursive: true });
     }

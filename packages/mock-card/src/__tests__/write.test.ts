@@ -39,6 +39,17 @@ async function readBack(path: string, file: RecordedFile): Promise<Record<string
   return Object.fromEntries(Object.keys(file.tags).map((tag) => [tag, raw[tag]]));
 }
 
+/** The first JPEG a Lumix mock wrote, below `DCIM/`. */
+async function firstJpeg(dir: string): Promise<string> {
+  for (const folder of (await readdir(join(root, dir, 'DCIM'))).sort()) {
+    const jpg = (await readdir(join(root, dir, 'DCIM', folder)))
+      .sort()
+      .find((n) => n.endsWith('.JPG'));
+    if (jpg) return `DCIM/${folder}/${jpg}`;
+  }
+  throw new Error(`no JPEG in ${dir}`);
+}
+
 async function buildAndCheck(card: CardName, options: MockOptions, dir: string) {
   const { dirs, files } = await loadCard(card);
   const expected = selectFiles(files, options);
@@ -99,6 +110,59 @@ describe('writeMockCard', () => {
     expect(sound).toHaveLength(21);
     expect((await readdir(join(dir, 'DCIM'))).length).toBeGreaterThan(0);
   });
+
+  it('writes the video cameras’ cards, reading back as recorded', async () => {
+    const pocket = await buildAndCheck('dji-pocket3', {}, join(root, 'pocket3'));
+    expect(pocket.media).toBe(5);
+    const osmo = await buildAndCheck('dji-osmo360', { limit: 4 }, join(root, 'osmo360'));
+    // Each .OSV with its .LRF, whole takes.
+    expect(osmo.expected.map((f) => f.path.slice(-3))).toEqual(['LRF', 'OSV', 'LRF', 'OSV']);
+    const gopro = await buildAndCheck('gopro-hero11', {}, join(root, 'gopro'));
+    expect(gopro.media).toBe(12);
+    // A clip's thumbnail and proxy are written beside it, after GoPro's naming.
+    const names = await readdir(join(root, 'gopro/DCIM/100GOPRO'));
+    expect(names).toEqual(expect.arrayContaining(['GX010187.MP4', 'GX010187.THM', 'GL010187.LRV']));
+  }, 60_000);
+
+  it('writes each card’s made-up serial where its device keeps it', async () => {
+    const serialOf = async (file: string, tag: string) =>
+      (
+        (await exiftool.readRaw(join(root, file), { readArgs: [`-${tag}`] })) as Record<
+          string,
+          unknown
+        >
+      )[tag];
+    const lumix = (await loadCard('lumix-s5d')).files.find((f) => f.tags.MIMEType === 'video/mp4')!;
+    await writeMockCard('lumix-s5d', join(root, 'lumix-serial'), { sessions: [1] });
+    expect(
+      await serialOf('lumix-serial/' + (await firstJpeg('lumix-serial')), 'SerialNumber'),
+    ).toBe(lumix.serial);
+    expect(lumix.serial).toMatch(/^MOCK/);
+    expect(await serialOf('gopro/DCIM/100GOPRO/GOPR0188.JPG', 'SerialNumber')).toBe(
+      'MOCKGOPRO0001',
+    );
+    expect(await serialOf('gopro/DCIM/100GOPRO/GX010187.MP4', 'CameraSerialNumber')).toBe(
+      'MOCKGOPRO0001',
+    );
+    // DJI's own record, which ExifTool does not decode, in the first bytes of the clip.
+    const head = (await readFile(join(root, 'pocket3/DCIM/DJI_001/DJI_20261031222524_0002_D.MP4')))
+      .subarray(0, 64 * 1024)
+      .toString('latin1');
+    expect(head).toContain('dvtm_PP-101.proto');
+    expect(head).toContain('MOCKPOCKET3001');
+  }, 60_000);
+
+  it('puts several cards on one, their DCIM and SOUND side by side', async () => {
+    const dir = join(root, 'all');
+    await writeMockCard('lumix-s5d', dir, {
+      with: ['dji-pocket3', 'dji-osmo360', 'gopro-hero11', 'tascam-x8'],
+      limit: 2,
+    });
+    expect((await readdir(dir)).sort()).toEqual(['DCIM', 'SOUND']);
+    expect((await readdir(join(dir, 'DCIM'))).sort()).toEqual(
+      expect.arrayContaining(['100GOPRO', '105_PANA', 'CAM_001', 'DJI_001']),
+    );
+  }, 60_000);
 
   it('gives no two files the same bytes, so a hash cannot mistake one for another', async () => {
     // The two tracks of one take carry identical tags; only the note tells them apart.

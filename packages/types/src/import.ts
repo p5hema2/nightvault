@@ -5,8 +5,11 @@
  * depends on this package, so a type declared there could not appear in an IPC signature.
  */
 
-/** The three subfolders of an event folder (`docs/nightvault-plan.md`, "Entscheidungen"). */
-export type ImportDestination = 'DCIM' | 'Audio' | 'Video';
+/**
+ * The three subfolders of an event folder, by file type alone (`docs/nightvault-plan.md`,
+ * "Entscheidungen"); below each, one folder per recording device (`CardFile.device`).
+ */
+export type ImportDestination = 'Photo' | 'Video' | 'Audio';
 
 /**
  * A mounted drive the import can read from.
@@ -31,8 +34,12 @@ export interface CardFile {
   name: string;
   size: number;
   destination: ImportDestination;
-  /** `Make Model`, or a recorder's BWF `Originator`; null when the file names none. */
-  device: string | null;
+  /**
+   * The device folder below the destination: the device's readable name and its serial number
+   * (`Lumix S5D <serial>`), the name alone where the file carries no serial, `Unbekannt` where it
+   * names no device at all.
+   */
+  device: string;
   /** The capture-time ladder as read, `FileModifyDate` included. */
   tags: Record<string, string>;
   /** The capture-time name stem (`YYYY-MM-DD HH-MM-SS-fff`), or null when no rung gave one. */
@@ -59,7 +66,7 @@ export interface CardReadResult {
   error?: string;
   /**
    * Set when ExifTool gave nothing for some videos or audio files, usually because it could not
-   * start: those are sorted by their name alone, and a photo camera's clip lands in `Video`.
+   * start: those are sorted by their name alone, into `Unbekannt`, and named by their mtime.
    */
   warning?: string;
 }
@@ -88,7 +95,7 @@ export interface ExistingEvent {
   event: string;
   /**
    * Wall-clock seconds (`stampEpoch`) of the earliest and the latest capture-time name in its
-   * `DCIM/`, `Audio/` and `Video/`; null when none of them holds one.
+   * `Photo/`, `Video/` and `Audio/` and their device folders; null when none of them holds one.
    */
   first: number | null;
   last: number | null;
@@ -132,7 +139,7 @@ export interface ImportPlanResult {
 
 /** One event folder of a run and its plan. */
 export interface ImportRunEvent {
-  /** `<root>/YYYY-MM-DD - Event`. Every entry's target lies in one of its destination folders. */
+  /** `<root>/YYYY-MM-DD - Event`. Every entry's target lies in a device folder of a destination. */
   eventFolder: string;
   entries: ImportPlanEntry[];
 }

@@ -4,7 +4,8 @@
  * **Device-agnostic** (`docs/nightvault-plan.md`, "Entscheidungen"): the import never decides what
  * a card IS. Cards are swapped between devices and one card can hold photos, a camera's videos, a
  * video camera's clips and a recorder's audio at once, so every file is judged by itself — its
- * type, and the `Make`/`Model` or BWF `Originator` it carries.
+ * type decides `Photo/`, `Video/` or `Audio/`, and the device it names (`Make`/`Model`, `Encoder`,
+ * a BWF `Originator`, and a serial number) the folder below.
  *
  * Ported from `enumerate` and `build_sessions` in legacy/rename-by-date/lib/rename-by-date.pl;
  * the names come from the rename planner, so a file is named exactly as an in-place rename would.
@@ -23,7 +24,13 @@ import type {
 } from '@photo-culler/types';
 import { IMAGE_EXTENSIONS, extensionOf, isAudioFile, isVideoFile } from './media';
 import { nameFromTags, parseStamp, validateComponent } from './naming';
-import { joinPath, planCaptureNames, splitTake, type PlanRenamesOptions } from './rename';
+import {
+  joinPath,
+  planCaptureNames,
+  proxyStem,
+  splitTake,
+  type PlanRenamesOptions,
+} from './rename';
 
 export type { CardFile, CardSkip, ExistingEvent, ImportDestination, ImportPlanEntry, ImportStatus };
 
@@ -106,63 +113,179 @@ export interface CardRecord {
   name: string;
   size: number;
   /**
-   * The capture-time ladder plus, where the reader got them, `Make`, `Model`, `MIMEType` and
-   * `Originator`. Empty for a file the reader did not open.
+   * The capture-time ladder plus, where the reader got them, `MIMEType` and what names the device:
+   * `Make`, `Model`, `Encoder`, `Originator`, `SerialNumber`, `CameraSerialNumber`. Empty for a
+   * file the reader did not open.
    */
   tags: Record<string, string>;
 }
-
-type MediaType = 'photo' | 'video' | 'audio';
 
 /**
  * What a file is. The MIME type wins where the reader gave one — ExifTool reads it from the file's
  * content, so an `.MP4` holding only audio is audio — and the extension decides otherwise.
  */
-function mediaTypeOf(record: CardRecord): MediaType | null {
+function mediaTypeOf(record: CardRecord): ImportDestination | null {
   const mime = (record.tags.MIMEType ?? '').toLowerCase();
-  if (mime.startsWith('audio/')) return 'audio';
-  if (mime.startsWith('video/')) return 'video';
-  if (mime.startsWith('image/')) return 'photo';
-  if (PHOTO_EXTENSIONS.has(extensionOf(record.name))) return 'photo';
-  if (isVideoFile(record.name)) return 'video';
-  return isAudioFile(record.name) ? 'audio' : null;
+  if (mime.startsWith('audio/')) return 'Audio';
+  if (mime.startsWith('video/')) return 'Video';
+  if (mime.startsWith('image/')) return 'Photo';
+  if (PHOTO_EXTENSIONS.has(extensionOf(record.name))) return 'Photo';
+  if (isVideoFile(record.name)) return 'Video';
+  return isAudioFile(record.name) ? 'Audio' : null;
 }
 
-/** `make\0model`, lower case, or null when the file names neither. */
-function cameraKey(tags: Record<string, string>): string | null {
-  const make = (tags.Make ?? '').trim().toLowerCase();
-  const model = (tags.Model ?? '').trim().toLowerCase();
-  return make || model ? `${make}\u0000${model}` : null;
-}
+/* ------------------------------------------------------------------- devices -- */
 
-function deviceOf(tags: Record<string, string>): string | null {
-  const camera = [tags.Make, tags.Model].map((v) => (v ?? '').trim()).filter(Boolean);
-  if (camera.length > 0) return camera.join(' ');
-  return (tags.Originator ?? '').trim() || null;
+/** The device folder of a file that names no device at all. */
+export const UNKNOWN_DEVICE = 'Unbekannt';
+
+/**
+ * Martin's devices by what their files say, with the readable name each folder takes (Task-10,
+ * checked against the devices on 2026-12-11). A DJI clip names itself in `Encoder` alone, a GoPro
+ * clip in `Model` without `Make`, a recorder in its BWF `Originator`.
+ */
+const KNOWN_DEVICES: readonly { name: string; matches: (t: Record<string, string>) => boolean }[] =
+  [
+    { name: 'Lumix S5D', matches: (t) => /^DC-S5D$/i.test(t.Model ?? '') },
+    { name: 'GoPro Hero 11', matches: (t) => /^HERO11 Black$/i.test(t.Model ?? '') },
+    { name: 'DJI Osmo Pocket 3', matches: (t) => /^DJI OsmoPocket3$/i.test(t.Encoder ?? '') },
+    { name: 'DJI Osmo 360', matches: (t) => /^Osmo 360$/i.test(t.Encoder ?? '') },
+    { name: 'Portacapture X8', matches: (t) => /\bPortacapture X8$/i.test(t.Originator ?? '') },
+    { name: 'Zoom H6', matches: (t) => /^ZOOM Handy Recorder H6$/i.test(t.Originator ?? '') },
+  ];
+
+/**
+ * A tag's text as a folder name may hold it: no character Windows refuses in a name, no control
+ * character, runs of space made one, no dot or space at either end. Empty when nothing is left.
+ * A leading dot would hide the folder from the culler and could name its own `.photo-culler-thumbs`,
+ * whose vacuum removes what it does not know.
+ */
+function folderText(value: string | undefined): string {
+  return (value ?? '')
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[. ]+|[. ]+$/g, '');
 }
 
 /**
- * Sort every file of a card into `DCIM`, `Audio` or `Video`, or say why it is not imported.
+ * The device folder a file goes to, below its `Photo/`, `Video/` or `Audio/`: the device's
+ * readable name and its serial number, `<name> <serial>`, so two bodies of one model stay apart.
  *
- * - a photo goes to `DCIM`;
- * - a video goes to `DCIM` when its `Make`/`Model` equals that of a photo on the same card — the
- *   photo camera's own clips stay with its stills, as Martin's Lumix videos always have — and to
- *   `Video` otherwise, a video without `Make`/`Model` included;
- * - audio goes to `Audio`;
- * - anything else is not imported, with its reason. A file sharing a media file's stem (an XMP, a
- *   `.THM`) is named as that file's companion; whether it travels is the plan's to say.
+ * - The name: Martin's devices by `KNOWN_DEVICES`; any other by what its file says — `Make Model`
+ *   (the model alone where it already starts with the make), else `Encoder`, else `Originator`.
+ * - The serial: `SerialNumber` (EXIF; the main process puts a DJI clip's there, read from DJI's
+ *   own record), else `CameraSerialNumber` (a GoPro clip's GPMF). A recorder writes none, and its
+ *   folder is its name alone.
+ * - A file naming no device at all goes to `Unbekannt`, whatever serial it carries.
+ */
+export function deviceFolderName(tags: Readonly<Record<string, string>>): string {
+  const known = KNOWN_DEVICES.find((d) => d.matches(trimmedTags(tags)));
+  const make = folderText(tags.Make);
+  const model = folderText(tags.Model);
+  const camera =
+    make && model.toLowerCase().startsWith(make.toLowerCase())
+      ? model
+      : [make, model].filter(Boolean).join(' ');
+  const name = known?.name ?? (camera || folderText(tags.Encoder) || folderText(tags.Originator));
+  if (!name) return UNKNOWN_DEVICE;
+  const serial = folderText(tags.SerialNumber) || folderText(tags.CameraSerialNumber);
+  const folder = serial ? `${name} ${serial}` : name;
+  // A name Windows still refuses (`CON`, `NUL`, …) is no folder: such a file names no device.
+  return validateComponent(folder) === null ? folder : UNKNOWN_DEVICE;
+}
+
+function trimmedTags(tags: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(tags).map(([k, v]) => [k, v.trim()]));
+}
+
+/**
+ * How far into a DJI clip its record lies: at the start of `mdat`, behind `ftyp` and DJI's `free`
+ * boxes — byte 512 in a Pocket 3 clip, byte 4096 in an Osmo 360 `.OSV` (and its `.LRF`). The main
+ * process reads this much and no more; the clip itself is gigabytes.
+ */
+export const DJI_RECORD_BYTES = 64 * 1024;
+
+/**
+ * The serial number in a DJI clip's own record, which ExifTool does not decode; null when `head`,
+ * the first `DJI_RECORD_BYTES` of the file, holds none.
+ *
+ * DJI writes a protobuf message at the start of `mdat` (Pocket 3, Osmo 360), named by its schema
+ * as field 1 (`dvtm_PP-101.proto`, `dvtm_oq101.proto`): field 2 a version, field 3 another, field
+ * 5 the serial number, field 6 the firmware, field 10 the model (`DJI OsmoPocket3`). The message
+ * is found by that name and decoded field by field — not read at a fixed offset, which differs
+ * between the models. A serial is letters and digits; anything else is no serial.
+ */
+export function djiSerial(head: Uint8Array): string | null {
+  const marker = indexOfAscii(head, 'dvtm_');
+  // The schema name is field 1 of the message: its tag (0x0a) and length precede the marker.
+  if (marker < 2 || head[marker - 2] !== 0x0a) return null;
+  let at = marker - 2;
+  for (let fields = 0; fields < 32 && at < head.length; fields++) {
+    const key = varint(head, at);
+    if (!key) return null;
+    at = key.next;
+    const field = key.value >> 3;
+    const wire = key.value & 7;
+    if (wire === 0) {
+      const value = varint(head, at);
+      if (!value) return null;
+      at = value.next;
+    } else if (wire === 2) {
+      const length = varint(head, at);
+      if (!length || length.next + length.value > head.length) return null;
+      const bytes = head.subarray(length.next, length.next + length.value);
+      at = length.next + length.value;
+      if (field === 5) {
+        const text = String.fromCharCode(...bytes);
+        return /^[A-Za-z0-9]{6,32}$/.test(text) ? text : null;
+      }
+    } else if (wire === 1 || wire === 5) {
+      at += wire === 1 ? 8 : 4;
+    } else {
+      return null;
+    }
+  }
+  return null;
+}
+
+function indexOfAscii(bytes: Uint8Array, text: string): number {
+  outer: for (let i = 0; i + text.length <= bytes.length; i++) {
+    for (let j = 0; j < text.length; j++) {
+      if (bytes[i + j] !== text.charCodeAt(j)) continue outer;
+    }
+    return i;
+  }
+  return -1;
+}
+
+/** A protobuf varint at `at`, or null where the bytes end first (or it runs past 2^35). */
+function varint(bytes: Uint8Array, at: number): { value: number; next: number } | null {
+  let value = 0;
+  for (let shift = 0; shift < 35 && at < bytes.length; shift += 7) {
+    const byte = bytes[at++]!;
+    value += (byte & 0x7f) * 2 ** shift;
+    if (byte < 0x80) return { value, next: at };
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------ classification -- */
+
+/**
+ * Sort every file of a card into `Photo`, `Video` or `Audio` by its type alone, and below that into
+ * the folder of the device that recorded it (`deviceFolderName`); or say why it is not imported.
+ * Nothing asks what else is on the card: a Lumix clip goes to `Video/` like any other.
+ *
+ * Anything that is no medium is not imported, with its reason. A file sharing a medium's stem (an
+ * XMP, a `.THM`, a DJI `.LRF`, a GoPro clip's `GL…LRV`) is named as that file's companion; whether
+ * it travels is the plan's to say.
  */
 export function classifyCard(records: readonly CardRecord[]): {
   files: CardFile[];
   skipped: CardSkip[];
 } {
   const typed = records.map((record) => ({ record, type: mediaTypeOf(record) }));
-
-  const photoCameras = new Set<string>();
-  for (const { record, type } of typed) {
-    const key = type === 'photo' ? cameraKey(record.tags) : null;
-    if (key) photoCameras.add(key);
-  }
 
   // Stems of the media in each folder, longest first, for the companion reason. An audio file's
   // take stem too: the X8's `261114_0050.bin` belongs to `261114_0050_MIX.wav`.
@@ -173,8 +296,10 @@ export function classifyCard(records: readonly CardRecord[]): {
     const stem = dot > 0 ? record.name.slice(0, dot) : record.name;
     const list = stemsByFolder.get(record.folder) ?? [];
     list.push({ stem, name: record.name });
-    const take = type === 'audio' ? splitTake(stem) : null;
+    const take = type === 'Audio' ? splitTake(stem) : null;
     if (take) list.push({ stem: take.take, name: record.name });
+    const proxy = type === 'Video' ? proxyStem(stem) : null;
+    if (proxy) list.push({ stem: proxy, name: record.name });
     stemsByFolder.set(record.folder, list);
   }
   for (const list of stemsByFolder.values()) list.sort((a, b) => b.stem.length - a.stem.length);
@@ -193,23 +318,14 @@ export function classifyCard(records: readonly CardRecord[]): {
       continue;
     }
 
-    const key = cameraKey(record.tags);
-    const destination: ImportDestination =
-      type === 'photo'
-        ? 'DCIM'
-        : type === 'audio'
-          ? 'Audio'
-          : key && photoCameras.has(key)
-            ? 'DCIM'
-            : 'Video';
     const found = nameFromTags(record.tags);
     files.push({
       path: record.path,
       folder: record.folder,
       name: record.name,
       size: record.size,
-      destination,
-      device: deviceOf(record.tags),
+      destination: type,
+      device: deviceFolderName(record.tags),
       tags: record.tags,
       stamp: found?.stamp.name ?? null,
       tag: found?.tag ?? null,
@@ -217,7 +333,26 @@ export function classifyCard(records: readonly CardRecord[]): {
       ms: found?.stamp.ms ?? 0,
     });
   }
-  return { files, skipped };
+  return { files: pairedDevices(files), skipped };
+}
+
+/**
+ * A file naming no device takes the device of a medium of its own folder, stem and type that names
+ * one: a JPEG exifr could not read beside its RAW, which ExifTool did, would otherwise go to
+ * `Unbekannt` and split the pair, and its sidecar with it, into two folders.
+ */
+function pairedDevices(files: CardFile[]): CardFile[] {
+  const key = (f: CardFile): string => {
+    const dot = f.name.lastIndexOf('.');
+    return [f.folder, f.destination, (dot > 0 ? f.name.slice(0, dot) : f.name).toLowerCase()].join(
+      '\0',
+    );
+  };
+  const devices = new Map<string, string>();
+  for (const f of files) if (f.device !== UNKNOWN_DEVICE) devices.set(key(f), f.device);
+  return files.map((f) =>
+    f.device === UNKNOWN_DEVICE && devices.has(key(f)) ? { ...f, device: devices.get(key(f))! } : f,
+  );
 }
 
 /* ------------------------------------------------------------------ sessions -- */
@@ -328,9 +463,20 @@ export function eventFolderPath(root: string, date: string, event: string): stri
   return joinPath(root, eventFolderName(date, event));
 }
 
-/** Where a destination's files go inside an event folder. */
+/** The three subfolders of an event folder, in the order the view lists them. */
+export const DESTINATIONS: readonly ImportDestination[] = ['Photo', 'Video', 'Audio'];
+
+/** A destination inside an event folder: `<event>/Photo`. */
 export function destinationFolder(eventFolder: string, destination: ImportDestination): string {
   return joinPath(eventFolder, destination);
+}
+
+/** Where a file goes inside an event folder: `<event>/<destination>/<device>`. */
+export function targetFolder(
+  eventFolder: string,
+  file: Pick<CardFile, 'destination' | 'device'>,
+): string {
+  return joinPath(destinationFolder(eventFolder, file.destination), file.device);
 }
 
 /* ----------------------------------------------------------- existing events -- */
@@ -520,38 +666,30 @@ export function suggestEventNames(typed: string, events: readonly ExistingEvent[
     .slice(0, MAX_SUGGESTIONS);
 }
 
-/**
- * The destinations this import plans. `Video` waits for a recorded video-camera card (Task-7);
- * until then its files are only listed. `Audio` is named by each take's start (`bwfStart`).
- */
-export const PLANNED_DESTINATIONS: ReadonlySet<ImportDestination> = new Set(['DCIM', 'Audio']);
-
 /* ---------------------------------------------------------------------- plan -- */
 
 /**
- * What importing `files` into `eventFolder` would do, file by file. Plans the files of the
- * `PLANNED_DESTINATIONS` and ignores the rest.
+ * What importing `files` into `eventFolder` would do, file by file: each into its device folder,
+ * `<event>/<destination>/<device>`.
  *
  * `options.listing` must hold the FULL listing of every target folder — anything already there
- * occupies its name — and of every source folder, whose RAW and XMP files travel with their photo.
+ * occupies its name — and of every source folder, whose RAW, XMP and proxy files travel with their
+ * medium.
  */
 export async function planImport(
   files: readonly CardFile[],
   eventFolder: string,
   options: Omit<PlanRenamesOptions, 'consolidateDcim'>,
 ): Promise<ImportPlanEntry[]> {
-  const planned = files.filter((f) => PLANNED_DESTINATIONS.has(f.destination));
-  const destinationOf = new Map(planned.map((f) => [f.path, f.destination]));
-  // A medium that is not planned here — a video camera's clip the import only lists, a file of a
-  // session left unticked — is never a companion of a planned file that shares its stem: it would
-  // travel into the wrong folder under another file's time. Out of the SOURCE listings only; a
-  // target's listing stays whole, since there every file holds its name.
-  const targets = new Set(
-    [...PLANNED_DESTINATIONS].map((d) => destinationFolder(eventFolder, d).toLowerCase()),
-  );
-  const plannedPaths = new Set(planned.map((f) => f.path));
+  const targetOf = new Map(files.map((f) => [f.path, targetFolder(eventFolder, f)]));
+  // A medium that is not planned here — a file of a session left unticked, or of another event —
+  // is never a companion of a planned file that shares its stem: it would travel into the wrong
+  // folder under another file's time. Out of the SOURCE listings only; a target's listing stays
+  // whole, since there every file holds its name.
+  const targets = new Set([...targetOf.values()].map((t) => t.toLowerCase()));
+  const plannedPaths = new Set(files.map((f) => f.path));
   const listing = new Map(options.listing);
-  for (const folder of new Set(planned.map((f) => f.folder))) {
+  for (const folder of new Set(files.map((f) => f.folder))) {
     const names = listing.get(folder);
     if (!names || targets.has(folder.toLowerCase())) continue;
     listing.set(
@@ -560,8 +698,8 @@ export async function planImport(
     );
   }
   const plan = await planCaptureNames(
-    planned.map((f) => ({ path: f.path, folder: f.folder, name: f.name, tags: f.tags })),
-    (source) => destinationFolder(eventFolder, destinationOf.get(source.path)!),
+    files.map((f) => ({ path: f.path, folder: f.folder, name: f.name, tags: f.tags })),
+    (source) => targetOf.get(source.path)!,
     { ...options, listing },
     true,
   );

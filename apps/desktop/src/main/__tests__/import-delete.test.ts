@@ -48,6 +48,9 @@ const { writeMockCard } = (await import(/* @vite-ignore */ WRITE)) as {
 };
 
 const SLOW = 120_000;
+
+/** Where the Lumix mock's photos go in an event folder: its device folder, with its mock serial. */
+const LUMIX = path.join('Photo', 'Lumix S5D MOCKS5D0001');
 const roots: string[] = [];
 
 afterAll(async () => {
@@ -186,8 +189,8 @@ describe('deleting the originals', () => {
       const into = (folder: string): number =>
         result.results.filter((r) => r.eventFolder === folder && r.status === 'copied').length;
       expect([into(eins), into(zwei)]).toEqual([one!.length + three!.length, two!.length]);
-      expect(await readdir(path.join(eins, 'DCIM'))).toHaveLength(one!.length + three!.length);
-      expect(await readdir(path.join(zwei, 'DCIM'))).toHaveLength(two!.length);
+      expect(await readdir(path.join(eins, LUMIX))).toHaveLength(one!.length + three!.length);
+      expect(await readdir(path.join(zwei, LUMIX))).toHaveLength(two!.length);
 
       const deleted = await deleteImported(result.runId!);
       expect(deleted).toEqual({ deleted: result.copied, kept: 0, failed: [] });
@@ -203,7 +206,7 @@ describe('deleting the originals', () => {
       const event = path.join(root, 'out', '2026-09-27 - Test');
       const request = await plan(card, event, sessions[0]!.slice(0, 1));
       const [entry] = request.entries;
-      // `<DCIM>/lnk/..` is DCIM by its string; on disk it is the link target's parent, where a
+      // `<device folder>/lnk/..` is that folder by its string; on disk it is the link target's parent, where a
       // decoy of the same size waits.
       const elsewhere = path.join(root, 'elsewhere');
       await mkdir(path.join(elsewhere, 'inner'), { recursive: true });
@@ -327,49 +330,35 @@ describe('deleting the originals', () => {
       expect(await tree(card)).toEqual(['dr-1.sys']);
       // Take 0064 began before midnight, take 0065 after it: one event, named by each start.
       expect(await tree(path.join(root, 'out', '2026-11-28 - Test'))).toEqual([
-        'Audio/2026-11-28 23-03-31-952 3-4.wav',
-        'Audio/2026-11-28 23-03-31-952 MIX.wav',
-        'Audio/2026-11-28 23-03-31-952.bin',
-        'Audio/2026-11-29 00-03-31-856 3-4.wav',
-        'Audio/2026-11-29 00-03-31-856 MIX.wav',
-        'Audio/2026-11-29 00-03-31-856.bin',
+        'Audio/Portacapture X8/2026-11-28 23-03-31-952 3-4.wav',
+        'Audio/Portacapture X8/2026-11-28 23-03-31-952 MIX.wav',
+        'Audio/Portacapture X8/2026-11-28 23-03-31-952.bin',
+        'Audio/Portacapture X8/2026-11-29 00-03-31-856 3-4.wav',
+        'Audio/Portacapture X8/2026-11-29 00-03-31-856 MIX.wav',
+        'Audio/Portacapture X8/2026-11-29 00-03-31-856.bin',
       ]);
     },
     SLOW,
   );
 
   it(
-    'never deletes what the import does not copy, such as a video camera’s clip, even when asked to',
+    'deletes a GoPro clip with its thumbnail and its proxy, each copied beside it',
     async () => {
-      const { root, card } = await freshCard({ mixed: true, limit: 3 });
-      // A clip without Make/Model goes to Video, which the import only lists so far.
-      await writeFile(path.join(card, 'DCIM', 'DJI_0001.MP4'), 'a video camera clip');
+      const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
+      roots.push(root);
+      const card = path.join(root, 'card');
+      await writeMockCard('gopro-hero11', card, {});
       const { files } = await readCard(card, () => undefined);
-      const take = files.find((f) => f.destination === 'Video')!;
-      expect(take.name).toBe('DJI_0001.MP4');
-      const event = path.join(root, 'out', '2026-09-27 - Test');
-      const dcim = path.join(event, 'DCIM');
-      const result = await run({
-        source: card,
-        events: [
-          {
-            eventFolder: event,
-            entries: [
-              {
-                src: take.path,
-                srcName: take.name,
-                targetFolder: dcim,
-                targetName: '2026-09-27 10-00-00-000.mp4',
-                targetPath: path.join(dcim, '2026-09-27 10-00-00-000.mp4'),
-                status: 'new',
-              },
-            ],
-          },
-        ],
-      });
-      expect(result.copied).toBe(1);
-      expect(await deleteImported(result.runId!)).toEqual({ deleted: 0, kept: 1, failed: [] });
-      await expect(stat(take.path)).resolves.toBeDefined();
+      const event = path.join(root, 'out', '2024-08-10 - Test');
+      const request = await plan(card, event, files);
+      // Twelve photos and clips; each of the eight clips with its .THM and its GL….LRV.
+      expect(request.entries).toHaveLength(12 + 8 + 8);
+
+      const result = await run(request);
+      expect(result.copied).toBe(28);
+      expect(await deleteImported(result.runId!)).toEqual({ deleted: 28, kept: 0, failed: [] });
+      expect(await tree(card)).toEqual([]);
+      expect((await tree(event)).filter((f) => f.endsWith('.lrv'))).toHaveLength(8);
     },
     SLOW,
   );
@@ -381,17 +370,16 @@ describe('deleting the originals', () => {
       roots.push(root);
       const card = path.join(root, 'card');
       await writeMockCard('tascam-x8', card, { sessions: [2], limit: 3 });
-      // A clip of a video camera, named like the take's own stem: the read puts it under Video.
-      const clip = path.join(card, 'SOUND', '261128_0064.MP4');
-      await writeFile(clip, 'a video camera clip');
       const { files } = await readCard(card, () => undefined);
-      expect(files.find((f) => f.path === clip)?.destination).toBe('Video');
       const event = path.join(root, 'out', '2026-11-28 - Test');
       const request = await plan(card, event, files);
-      expect(request.entries.some((e) => e.src === clip)).toBe(false);
+      // A clip named like the take's own stem, put on the card after the read: no medium the read
+      // found, and no companion either, being media itself.
+      const clip = path.join(card, 'SOUND', '261128_0064.MP4');
+      await writeFile(clip, 'a video camera clip');
 
       const owner = files.find((f) => f.name.endsWith('_MIX.wav'))!.path;
-      const audio = path.join(event, 'Audio');
+      const audio = path.join(event, 'Audio', 'Portacapture X8');
       const forged = {
         src: clip,
         srcName: path.basename(clip),
@@ -420,7 +408,7 @@ describe('deleting the originals', () => {
     await mkdir(path.dirname(forged), { recursive: true });
     await writeFile(forged, 'not a photo of the card');
     const event = path.join(root, 'out', '2026-09-27 - Test');
-    const dcim = path.join(event, 'DCIM');
+    const dcim = path.join(event, 'Photo', 'Unbekannt');
     const result = await run({
       source: card,
       events: [
