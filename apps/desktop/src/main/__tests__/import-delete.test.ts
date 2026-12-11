@@ -4,18 +4,25 @@ import { describe, it, expect, afterAll, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
   appendFile,
+  copyFile,
   mkdir,
   mkdtemp,
   readFile,
   readdir,
   rm,
   stat,
+  symlink,
   utimes,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { CardFile, ImportRunRequest } from '@photo-culler/types';
+import type {
+  CardFile,
+  ImportPlanEntry,
+  ImportRunEvent,
+  ImportRunRequest,
+} from '@photo-culler/types';
 import { buildSessions } from '@photo-culler/image-utils/import';
 
 /**
@@ -26,7 +33,8 @@ import { buildSessions } from '@photo-culler/image-utils/import';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
-const { readCard, planImport, executeImport, deleteImported } = await import('../import');
+const { readCard, planImport, checkImport, executeImport, deleteImported } =
+  await import('../import');
 const { endExifTool } = await import('../exiftool');
 
 /** The builder, by a path `tsc` does not follow — see import.test.ts. */
@@ -68,10 +76,18 @@ async function freshCard(
   return { root, card, files, sessions: sessions.map((s) => s.files) };
 }
 
-async function plan(card: string, eventFolder: string, files: CardFile[]) {
+/** The plan of one event folder, as a run's event. */
+async function planEvent(eventFolder: string, files: CardFile[]): Promise<ImportRunEvent> {
   const result = await planImport({ eventFolder, files });
   expect(result.error).toBeUndefined();
-  return { source: card, eventFolder, entries: result.entries! } satisfies ImportRunRequest;
+  return { eventFolder, entries: result.entries! };
+}
+
+async function plan(card: string, eventFolder: string, files: CardFile[]) {
+  const event = await planEvent(eventFolder, files);
+  return { source: card, events: [event], entries: event.entries } satisfies ImportRunRequest & {
+    entries: ImportPlanEntry[];
+  };
 }
 
 /** Every file below `dir`, relative, `/`-separated. */
@@ -151,6 +167,90 @@ describe('deleting the originals', () => {
   );
 
   it(
+    'copies several event folders in one run and deletes the originals of all of them',
+    async () => {
+      const { root, card, sessions } = await freshCard();
+      const [one, two, three] = sessions;
+      const eins = path.join(root, 'out', '2026-09-27 - Eins');
+      const zwei = path.join(root, 'out', '2026-09-28 - Zwei');
+      const request: ImportRunRequest = {
+        source: card,
+        events: [await planEvent(eins, [...one!, ...three!]), await planEvent(zwei, two!)],
+      };
+      expect((await checkImport(request)).ok).toBe(true);
+      const result = await run(request);
+      expect(result).toMatchObject({
+        copied: one!.length + two!.length + three!.length,
+        failed: 0,
+      });
+      const into = (folder: string): number =>
+        result.results.filter((r) => r.eventFolder === folder && r.status === 'copied').length;
+      expect([into(eins), into(zwei)]).toEqual([one!.length + three!.length, two!.length]);
+      expect(await readdir(path.join(eins, 'DCIM'))).toHaveLength(one!.length + three!.length);
+      expect(await readdir(path.join(zwei, 'DCIM'))).toHaveLength(two!.length);
+
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted).toEqual({ deleted: result.copied, kept: 0, failed: [] });
+      for (const f of [...one!, ...two!, ...three!]) await expect(stat(f.path)).rejects.toThrow();
+    },
+    SLOW,
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'looks for the copy where it was written, not where a link in its path points',
+    async () => {
+      const { root, card, sessions } = await freshCard();
+      const event = path.join(root, 'out', '2026-09-27 - Test');
+      const request = await plan(card, event, sessions[0]!.slice(0, 1));
+      const [entry] = request.entries;
+      // `<DCIM>/lnk/..` is DCIM by its string; on disk it is the link target's parent, where a
+      // decoy of the same size waits.
+      const elsewhere = path.join(root, 'elsewhere');
+      await mkdir(path.join(elsewhere, 'inner'), { recursive: true });
+      await mkdir(entry!.targetFolder, { recursive: true });
+      await symlink(path.join(elsewhere, 'inner'), path.join(entry!.targetFolder, 'lnk'));
+      await copyFile(entry!.src, path.join(elsewhere, entry!.targetName));
+      const crooked = {
+        ...entry!,
+        targetPath:
+          path.join(entry!.targetFolder, 'lnk') + `${path.sep}..${path.sep}${entry!.targetName}`,
+      };
+      const result = await run({
+        source: card,
+        events: [{ eventFolder: event, entries: [crooked] }],
+      });
+      expect(result.copied).toBe(1);
+      await rm(entry!.targetPath);
+
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted.deleted).toBe(0);
+      expect(deleted.failed[0]?.reason).toMatch(/Kopie nicht mehr vorhanden/);
+      await expect(stat(entry!.src)).resolves.toBeDefined();
+    },
+    SLOW,
+  );
+
+  it(
+    'refuses the whole run when one of its event folders fails the check',
+    async () => {
+      const { root, card, sessions } = await freshCard();
+      const [one] = sessions;
+      const good = path.join(root, 'out', '2026-09-27 - Eins');
+      const request: ImportRunRequest = {
+        source: card,
+        events: [
+          await planEvent(good, one!),
+          { eventFolder: path.join(root, 'out', '2026-09-28 - Gig.'), entries: [] },
+        ],
+      };
+      const result = await run(request);
+      expect(result.error).toMatch(/Eventname/);
+      await expect(stat(good)).rejects.toThrow();
+    },
+    SLOW,
+  );
+
+  it(
     'keeps what was already there, and refuses a run that is not the last',
     async () => {
       const { root, card, sessions } = await freshCard();
@@ -181,7 +281,7 @@ describe('deleting the originals', () => {
     const event = path.join(root, 'out', '2026-09-27 - Test');
     const copied = await run(await plan(card, event, sessions[0]!));
     // A run that is refused before its first file still ends the last run's offer.
-    const refused = await run({ source: card, eventFolder: 'relative', entries: [] });
+    const refused = await run({ source: card, events: [{ eventFolder: 'relative', entries: [] }] });
     expect(refused.error).toBeDefined();
     expect(refused.runId).toBeUndefined();
     expect((await deleteImported(copied.runId!)).error).toMatch(/nichts gelöscht/);
@@ -251,15 +351,19 @@ describe('deleting the originals', () => {
       const dcim = path.join(event, 'DCIM');
       const result = await run({
         source: card,
-        eventFolder: event,
-        entries: [
+        events: [
           {
-            src: take.path,
-            srcName: take.name,
-            targetFolder: dcim,
-            targetName: '2026-09-27 10-00-00-000.mp4',
-            targetPath: path.join(dcim, '2026-09-27 10-00-00-000.mp4'),
-            status: 'new',
+            eventFolder: event,
+            entries: [
+              {
+                src: take.path,
+                srcName: take.name,
+                targetFolder: dcim,
+                targetName: '2026-09-27 10-00-00-000.mp4',
+                targetPath: path.join(dcim, '2026-09-27 10-00-00-000.mp4'),
+                status: 'new',
+              },
+            ],
           },
         ],
       });
@@ -297,7 +401,10 @@ describe('deleting the originals', () => {
         status: 'new' as const,
         companionOf: owner,
       };
-      const result = await run({ ...request, entries: [...request.entries, forged] });
+      const result = await run({
+        source: card,
+        events: [{ eventFolder: event, entries: [...request.entries, forged] }],
+      });
       expect(result.copied).toBe(request.entries.length + 1);
       const deleted = await deleteImported(result.runId!);
       expect(deleted).toEqual({ deleted: request.entries.length, kept: 1, failed: [] });
@@ -316,15 +423,19 @@ describe('deleting the originals', () => {
     const dcim = path.join(event, 'DCIM');
     const result = await run({
       source: card,
-      eventFolder: event,
-      entries: [
+      events: [
         {
-          src: forged,
-          srcName: 'forged.JPG',
-          targetFolder: dcim,
-          targetName: '2026-09-27 10-00-00-000.jpg',
-          targetPath: path.join(dcim, '2026-09-27 10-00-00-000.jpg'),
-          status: 'new',
+          eventFolder: event,
+          entries: [
+            {
+              src: forged,
+              srcName: 'forged.JPG',
+              targetFolder: dcim,
+              targetName: '2026-09-27 10-00-00-000.jpg',
+              targetPath: path.join(dcim, '2026-09-27 10-00-00-000.jpg'),
+              status: 'new',
+            },
+          ],
         },
       ],
     });

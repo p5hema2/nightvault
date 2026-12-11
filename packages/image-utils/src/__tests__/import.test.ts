@@ -6,6 +6,7 @@ import {
   destinationFolder,
   entersDirectory,
   eventFolderPath,
+  eventGroups,
   eventNameProblem,
   isSkippedFile,
   captureSpan,
@@ -16,6 +17,7 @@ import {
   suggestEventNames,
   type CardFile,
   type CardRecord,
+  type CardSession,
   type ExistingEvent,
 } from '../import';
 
@@ -393,6 +395,104 @@ describe('sameEventName', () => {
     expect(sameEventName('test', 'Test')).toBe(true);
     expect(sameEventName('Überschall', 'U\u0308berschall')).toBe(true);
     expect(sameEventName('Überschall', 'Ueberschall')).toBe(false);
+  });
+});
+
+describe('eventGroups', () => {
+  // Four sessions on four nights, a week apart.
+  const { sessions } = buildSessions(
+    photos(
+      '2026:10:03 21:00:00',
+      '2026:10:10 21:00:00',
+      '2026:10:17 21:00:00',
+      '2026:10:24 21:00:00',
+    ),
+    90,
+  );
+  const [s1, s2, s3, s4] = sessions as [CardSession, CardSession, CardSession, CardSession];
+  const named =
+    (names: Record<number, string>) =>
+    (s: CardSession): string =>
+      names[s.index] ?? '';
+
+  it('puts sessions of one name into one folder, dated by the earliest, others into their own', () => {
+    const groups = eventGroups(
+      [s1, s2, s3],
+      named({ 1: 'Eins', 2: 'Zwei', 3: 'eins' }),
+      [],
+      90,
+      '/d',
+    );
+    expect(groups.map((g) => [g.folder, g.sessions.map((s) => s.index), g.existing])).toEqual([
+      ['/d/2026-10-03 - Eins', [1, 3], false],
+      ['/d/2026-10-10 - Zwei', [2], false],
+    ]);
+  });
+
+  it('leaves out a session without a name or with one Windows refuses', () => {
+    const groups = eventGroups([s1, s2, s3], named({ 2: 'Gig.', 3: 'Drei' }), [], 90, '/d');
+    expect(groups.map((g) => g.folder)).toEqual(['/d/2026-10-17 - Drei']);
+  });
+
+  it('joins an existing event of the name within the gap of any of its sessions', () => {
+    // The group's later session lies in the existing folder's night; its earlier one does not.
+    // So does a copy stopped part-way: the folder it began holds only the first session's files.
+    const night = existing('2026-10-17 - Eins', '2026-10-17 20-00-00-000.jpg');
+    const [group, ...more] = eventGroups(
+      [s1, s3],
+      named({ 1: 'eins', 3: 'EINS' }),
+      [night],
+      90,
+      '/d',
+    );
+    expect(more).toEqual([]);
+    expect(group).toMatchObject({ date: '2026-10-17', event: 'Eins', existing: true });
+    expect(group!.sessions.map((s) => s.index)).toEqual([1, 3]);
+    expect(group!.folder).toBe('/d/2026-10-17 - Eins');
+  });
+
+  it('sends two nights of a recurring name each to its own folder, the rest to the nearest', () => {
+    const first = existing('2026-10-03 - Überschall', '2026-10-03 20-00-00-000.jpg');
+    const second = existing('2026-10-17 - Überschall', '2026-10-17 20-00-00-000.jpg');
+    const name = named({ 1: 'Überschall', 2: 'Überschall', 3: 'Überschall', 4: 'Überschall' });
+    const groups = eventGroups([s1, s2, s3, s4], name, [second, first], 90, '/d');
+    // Session 2 (10-10 21:00) lies an hour nearer the second night than the first.
+    expect(groups.map((g) => [g.folder, g.sessions.map((s) => s.index)])).toEqual([
+      ['/d/2026-10-03 - Überschall', [1]],
+      ['/d/2026-10-17 - Überschall', [2, 3, 4]],
+    ]);
+    // Without the second night ticked, the first holds them all; ticking it moves no joined one.
+    const alone = eventGroups([s1, s2], name, [second, first], 90, '/d');
+    expect(alone.map((g) => [g.folder, g.sessions.map((s) => s.index)])).toEqual([
+      ['/d/2026-10-03 - Überschall', [1, 2]],
+    ]);
+  });
+
+  it('puts an unjoined session into the folder a session of its date and name joined', () => {
+    // Session 1 lies on the folder's own night; a second session that night beyond the gap
+    // joins nothing by time, and is dated into that very folder.
+    const { sessions: night } = buildSessions(
+      photos('2026:10:03 21:00:00', '2026:10:03 23:45:00'),
+      90,
+    );
+    const folder = existing('2026-10-03 - Gig', '2026-10-03 20-00-00-000.jpg');
+    const groups = eventGroups(night, () => 'gig', [folder], 90, '/d');
+    expect(groups.map((g) => [g.folder, g.sessions.map((s) => s.index)])).toEqual([
+      ['/d/2026-10-03 - Gig', [1, 2]],
+    ]);
+  });
+
+  it('does not join an event of another name, nor one beyond the gap', () => {
+    const other = existing('2026-10-24 - Club', '2026-10-24 20-00-00-000.jpg');
+    const far = existing('2026-10-20 - Vier', '2026-10-20 20-00-00-000.jpg');
+    const groups = eventGroups([s4], named({ 4: 'Vier' }), [other, far], 90, '/d');
+    expect(groups.map((g) => [g.folder, g.existing])).toEqual([['/d/2026-10-24 - Vier', false]]);
+  });
+
+  it('takes a folder of that date and name under its spelling on disk', () => {
+    const nfd = existing('2026-10-03 - U\u0308berschall');
+    const [group] = eventGroups([s1], named({ 1: 'überschall' }), [nfd], 90, '/d');
+    expect(group).toMatchObject({ event: 'U\u0308berschall', existing: true });
   });
 });
 

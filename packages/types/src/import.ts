@@ -130,13 +130,18 @@ export interface ImportPlanResult {
   error?: string;
 }
 
-/** The plan the user saw, to check or to carry out unchanged. */
-export interface ImportRunRequest {
-  /** The card or folder that was read: the target must not lie inside it, nor it inside the target. */
-  source: string;
+/** One event folder of a run and its plan. */
+export interface ImportRunEvent {
   /** `<root>/YYYY-MM-DD - Event`. Every entry's target lies in one of its destination folders. */
   eventFolder: string;
   entries: ImportPlanEntry[];
+}
+
+/** The plan the user saw, to check or to carry out unchanged: one run over every event folder. */
+export interface ImportRunRequest {
+  /** The card or folder that was read: no target may lie inside it, nor it inside a target. */
+  source: string;
+  events: ImportRunEvent[];
 }
 
 /** One precondition of a copy, as the check shows it. */
@@ -171,6 +176,8 @@ export type ImportCopyStatus =
 export interface ImportCopyResult {
   src: string;
   targetPath: string;
+  /** The event folder of the run the entry belongs to, for the report per folder. */
+  eventFolder: string;
   status: ImportCopyStatus;
   reason?: string;
 }

@@ -495,7 +495,7 @@ export interface ElectronAPI {
   listEvents: (root: string) => Promise<ExistingEvent[]>;
   /** What importing files into an event folder would do. Reads only; nothing is written. */
   planImport: (request: ImportPlanRequest) => Promise<ImportPlanResult>;
-  /** The preflight of a copy. Writes nothing but a probe file it removes again. */
+  /** The preflight of a copy into every event folder of the run. Writes only probe files it removes. */
   checkImport: (request: ImportRunRequest) => Promise<ImportCheckResult>;
   /**
    * Copy the plan as it stands, after the same checks once more: never overwriting, every file

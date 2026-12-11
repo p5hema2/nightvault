@@ -22,10 +22,18 @@ and not even played: the loupe names the file. Renaming is the second thing that
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
-**Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions and the
-event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. *Check* runs the preflight and
-*Copy* copies the photos and the photo camera's videos into `DCIM` and a recorder's takes into `Audio`, every file
-verified by a full MD5, and shows its report, from which the event folder opens in the culler. *Delete originals* in
+**Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions, each with
+an event name of its own and the event folder it would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`.
+A name that joins no existing event is one new folder, dated by its earliest session (`eventGroups`). A name that
+joins keeps every session in an existing folder: a session joins the one within its own gap, and one that joins
+none goes to the nearest its name joined — so two nights of a recurring `Überschall` on one card each find their
+own folder. It never makes a new folder beside a joined one, on purpose: a copy stopped part-way leaves a folder
+spanning only what it copied, and a new folder per unjoined session would then plan the rest into a third. So a card holding several events is sorted in one pass. *Check* runs the preflight and *Copy* copies the photos and the photo camera's videos
+into `DCIM` and a recorder's takes into `Audio`, every file verified by a full MD5 — ONE run over every event folder
+(`ImportRunRequest.events`), so one check, one report with a line per folder, from which each opens in the culler,
+and one delete for all of it. The view plans again only when a folder or its files change, not on every keystroke
+in a name: the groups are kept by that value, as the context menu's `visibleOrderKey` is, and each folder's plan is
+cached by it until a copy or a read — a plan hashes 64 kB of both sides of every file already there. *Delete originals* in
 that report, two clicks within 6 s, is the only thing that changes the card: it removes the originals this run copied
 and verified, nothing else. The video-camera import is a later ticket. Its state lives in `ImportView`, never in `usePhotoStore`.
 A second card of the same night is offered the event folder the first one made: `listEvents` reads the root's

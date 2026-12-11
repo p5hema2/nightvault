@@ -48,11 +48,22 @@ const md5 = async (file: string): Promise<string> =>
     .update(await readFile(file))
     .digest('hex');
 
+/** A run into one event folder. */
+const single = (
+  source: string,
+  eventFolder: string,
+  entries: ImportPlanEntry[],
+): ImportRunRequest => ({ source, events: [{ eventFolder, entries }] });
+
 async function plan(eventFolder: string): Promise<ImportRunRequest> {
   const result = await planImport({ eventFolder, files });
   expect(result.error).toBeUndefined();
-  return { source: card, eventFolder, entries: result.entries! };
+  return single(card, eventFolder, result.entries!);
 }
+
+/** The request with its one event's entries replaced. */
+const withEntries = (request: ImportRunRequest, entries: ImportPlanEntry[]): ImportRunRequest =>
+  single(request.source, request.events[0]!.eventFolder, entries);
 
 const run = (request: ImportRunRequest) => executeImport(request, () => undefined);
 
@@ -76,7 +87,7 @@ describe('an import run', () => {
       expect(result).toMatchObject({ copied: 39, alreadyThere: 0, failed: 0, stopped: false });
       expect(progress.at(-1)).toBe(39);
 
-      for (const entry of first.entries) {
+      for (const entry of first.events[0]!.entries) {
         expect(await md5(entry.targetPath), entry.targetName).toBe(await md5(entry.src));
         const [src, dest] = await Promise.all([stat(entry.src), stat(entry.targetPath)]);
         expect(Math.trunc(dest.mtimeMs / 1000)).toBe(Math.trunc(src.mtimeMs / 1000));
@@ -88,7 +99,7 @@ describe('an import run', () => {
       );
 
       const second = await plan(event);
-      expect(second.entries.every((e) => e.status === 'already-there')).toBe(true);
+      expect(second.events[0]!.entries.every((e) => e.status === 'already-there')).toBe(true);
       expect(await run(second)).toMatchObject({ copied: 0, alreadyThere: 39, failed: 0 });
       expect(await readdir(path.join(event, 'DCIM'))).toHaveLength(39);
     },
@@ -101,17 +112,17 @@ describe('an import run', () => {
       const event = path.join(root, 'suffix', '2026-09-27 - Test');
       const planned = await plan(event);
       // Another photo already holds the first file's name.
-      const taken = planned.entries[0]!.targetPath;
+      const taken = planned.events[0]!.entries[0]!.targetPath;
       await mkdir(path.dirname(taken), { recursive: true });
       await writeFile(taken, 'another photo');
 
       const first = await plan(event);
-      expect(first.entries[0]!.status).toBe('hash-suffix');
+      expect(first.events[0]!.entries[0]!.status).toBe('hash-suffix');
       expect(await run(first)).toMatchObject({ copied: 39, failed: 0 });
       expect(await readFile(taken, 'utf8')).toBe('another photo');
 
       const second = await plan(event);
-      expect(second.entries.filter((e) => e.status !== 'already-there')).toEqual([]);
+      expect(second.events[0]!.entries.filter((e) => e.status !== 'already-there')).toEqual([]);
       expect(await run(second)).toMatchObject({ copied: 0, alreadyThere: 39 });
     },
     SLOW,
@@ -122,7 +133,7 @@ describe('an import run', () => {
     async () => {
       const event = path.join(root, 'race', '2026-09-27 - Test');
       const request = await plan(event);
-      const [entry] = request.entries;
+      const [entry] = request.events[0]!.entries;
       await mkdir(entry!.targetFolder, { recursive: true });
       await writeFile(entry!.targetPath, 'arrived after the plan');
 
@@ -146,7 +157,7 @@ describe('an import run', () => {
       targetPath: path.join(dcim, `2026-09-27 10-00-0${i}-000.jpg`),
       status: 'new',
     }));
-    const result = await run({ source: card, eventFolder: event, entries });
+    const result = await run(single(card, event, entries));
     expect(result.results.map((r) => r.status)).toEqual([
       ...Array(MAX_FAILS_IN_A_ROW).fill('failed'),
       'not-reached',
@@ -166,10 +177,8 @@ describe('a failed file', () => {
       // then, and must not stay behind half written.
       const event = path.join(root, 'half', '2026-09-27 - Test');
       const dcim = path.join(event, 'DCIM');
-      const result = await run({
-        source: card,
-        eventFolder: event,
-        entries: [
+      const result = await run(
+        single(card, event, [
           {
             src: path.join(card, 'DCIM'),
             srcName: 'DCIM',
@@ -178,8 +187,8 @@ describe('a failed file', () => {
             targetPath: path.join(dcim, '2026-09-27 10-00-00-000.jpg'),
             status: 'new',
           },
-        ],
-      });
+        ]),
+      );
       expect(result.results.map((r) => r.status)).toEqual(['failed']);
       expect(await readdir(dcim)).toEqual([]);
     },
@@ -191,7 +200,7 @@ describe('a failed file', () => {
       const event = path.join(root, 'culled', '2026-09-27 - Test');
       await run(await plan(event));
       const second = await plan(event);
-      await rm(second.entries[0]!.targetPath);
+      await rm(second.events[0]!.entries[0]!.targetPath);
       const result = await run(second);
       expect(result.results[0]).toMatchObject({ status: 'failed' });
       expect(result).toMatchObject({ copied: 0, alreadyThere: 38, failed: 1 });
@@ -236,21 +245,33 @@ describe('the check', () => {
   );
 
   it('refuses a relative event folder, a source off the card and a folder off its target', async () => {
-    const relative = {
-      source: card,
-      eventFolder: path.join('x', '2026-09-27 - Test'),
-      entries: [],
-    };
+    const relative = single(card, path.join('x', '2026-09-27 - Test'), []);
     expect(await failing(relative)).toEqual(['Eventname']);
 
     const request = await plan(path.join(root, 'foreign', '2026-09-27 - Test'));
-    const [entry, ...rest] = request.entries;
+    const [entry, ...rest] = request.events[0]!.entries;
     const offCard = { ...entry!, src: path.join(root, 'elsewhere.jpg') };
-    expect(await failing({ ...request, entries: [offCard, ...rest] })).toEqual([
+    expect(await failing(withEntries(request, [offCard, ...rest]))).toEqual([
       'Quellen auf der Karte',
     ]);
+    // An empty target path names no file, and its folder is anybody's: refused, nothing made.
+    const noPath = { ...entry!, targetFolder: path.join(card, 'made'), targetPath: '' };
+    expect(await failing(withEntries(request, [noPath, ...rest]))).toEqual([
+      'Ziele im Event-Ordner',
+    ]);
+    expect((await run(withEntries(request, [noPath, ...rest]))).error).toBeDefined();
+    await expect(stat(path.join(card, 'made'))).rejects.toThrow();
+    // A `..` that climbs back into the event's DCIM is that folder, and nothing is made on the way.
+    const detour = path.join(card, 'detour');
+    const climbing = {
+      ...entry!,
+      targetFolder: `${detour}${path.sep}..${path.sep}${path.relative(card, entry!.targetFolder)}`,
+    };
+    const climbed = await run(withEntries(request, [climbing]));
+    expect(climbed.results.map((r) => r.status)).toEqual(['copied']);
+    await expect(stat(detour)).rejects.toThrow();
     const offTarget = { ...entry!, targetFolder: path.join(root, 'made', 'up') };
-    expect(await failing({ ...request, entries: [offTarget, ...rest] })).toEqual([
+    expect(await failing(withEntries(request, [offTarget, ...rest]))).toEqual([
       'Ziele im Event-Ordner',
     ]);
   });
@@ -264,24 +285,24 @@ describe('the check', () => {
 
   it('refuses a path past the MAX_PATH budget on Windows only', async () => {
     const event = path.join(root, 'x'.repeat(200), '2026-09-27 - Test');
-    const request = { source: card, eventFolder: event, entries: [] };
+    const request = single(card, event, []);
     expect(await failing(request, 'win32')).toEqual(['MAX_PATH-Budget']);
     expect(await failing(request, 'linux')).toEqual([]);
   });
 
   it('refuses an event folder Windows cannot name, and a target outside the event', async () => {
-    const bad = { source: card, eventFolder: path.join(root, '2026-09-27 - Gig.'), entries: [] };
+    const bad = single(card, path.join(root, '2026-09-27 - Gig.'), []);
     expect(await failing(bad)).toEqual(['Eventname']);
 
     const event = path.join(root, 'stray', '2026-09-27 - Test');
     const request = await plan(event);
-    const [entry, ...rest] = request.entries;
+    const [entry, ...rest] = request.events[0]!.entries;
     const elsewhere = { ...entry!, targetPath: path.join(root, 'stray', entry!.targetName) };
-    expect(await failing({ ...request, entries: [elsewhere, ...rest] })).toEqual([
+    expect(await failing(withEntries(request, [elsewhere, ...rest]))).toEqual([
       'Ziele im Event-Ordner',
     ]);
     // A copy is refused by the same checks, before it writes anything.
-    const result = await run({ ...request, entries: [elsewhere, ...rest] });
+    const result = await run(withEntries(request, [elsewhere, ...rest]));
     expect(result.error).toMatch(/Ziele im Event-Ordner/);
     expect(result.results).toEqual([]);
     await expect(stat(event)).rejects.toThrow();

@@ -37,6 +37,7 @@ import type {
   ImportPlanRequest,
   ImportPlanResult,
   ImportProgress,
+  ImportRunEvent,
   ImportRunRequest,
   ImportRunResult,
 } from '@photo-culler/types';
@@ -493,39 +494,56 @@ interface Preflight extends ImportCheckResult {
  * `platform` is a parameter so the MAX_PATH budget can be tested off Windows.
  */
 async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): Promise<Preflight> {
-  const { source, eventFolder, entries } = request;
+  const { source, events } = request;
   const checks: ImportCheck[] = [];
   const add = (name: string, problem: string | null, detail?: string): void => {
     checks.push(
       problem === null ? { name, ok: true, detail } : { name, ok: false, detail: problem },
     );
   };
+  /** The first problem any event folder has, or null. */
+  const first = (problems: readonly (string | null)[]): string | null =>
+    problems.find((p) => p !== null) ?? null;
 
   // An absolute path without `..`: a relative root typed into the field would otherwise land in
   // whatever folder the app was started from.
-  const eventName = path.basename(eventFolder);
-  const nameProblem = !path.isAbsolute(eventFolder)
-    ? 'die Zielwurzel ist kein absoluter Pfad'
-    : eventFolder.split(/[\\/]/).includes('..')
-      ? 'der Pfad enthält ..'
-      : EVENT_FOLDER.test(eventName)
-        ? eventNameProblem(eventName)
-        : 'kein Ordner der Form JJJJ-MM-TT - Event';
-  add('Eventname', nameProblem === null ? null : `${eventFolder}: ${nameProblem}`, eventName);
+  const nameProblem = (eventFolder: string): string | null => {
+    const problem = !path.isAbsolute(eventFolder)
+      ? 'die Zielwurzel ist kein absoluter Pfad'
+      : eventFolder.split(/[\\/]/).includes('..')
+        ? 'der Pfad enthält ..'
+        : EVENT_FOLDER.test(path.basename(eventFolder))
+          ? eventNameProblem(path.basename(eventFolder))
+          : 'kein Ordner der Form JJJJ-MM-TT - Event';
+    return problem === null ? null : `${eventFolder}: ${problem}`;
+  };
+  add(
+    'Eventname',
+    events.length === 0
+      ? 'kein Event-Ordner'
+      : first(events.map((e) => nameProblem(e.eventFolder))),
+    events.map((e) => path.basename(e.eventFolder)).join(', '),
+  );
 
   // Main decides what it writes, whatever the renderer sent: only from the card that was read,
-  // only into the event's own folders, and only the folders it names.
-  const copies = entries.filter(writes);
-  const folders = new Set(
-    [...PLANNED_DESTINATIONS].map((d) => path.resolve(destinationFolder(eventFolder, d))),
-  );
-  const stray = copies.find(
-    (e) =>
-      !folders.has(path.resolve(path.dirname(e.targetPath))) ||
-      path.resolve(e.targetFolder) !== path.resolve(path.dirname(e.targetPath)) ||
-      path.basename(e.targetPath) !== e.targetName ||
-      eventNameProblem(e.targetName) !== null,
-  );
+  // only into each event's own folders, and only the folders it names.
+  const strayIn = (event: ImportRunEvent): ImportPlanEntry | undefined => {
+    const folders = new Set(
+      [...PLANNED_DESTINATIONS].map((d) => path.resolve(destinationFolder(event.eventFolder, d))),
+    );
+    return event.entries
+      .filter(writes)
+      .find(
+        (e) =>
+          !folders.has(path.resolve(path.dirname(e.targetPath))) ||
+          path.resolve(e.targetFolder) !== path.resolve(path.dirname(e.targetPath)) ||
+          path.basename(e.targetPath) !== e.targetName ||
+          eventNameProblem(e.targetName) !== null,
+      );
+  };
+  const copies = events.flatMap((e) => e.entries.filter(writes));
+  // The entry, not its path: an empty `targetPath` is falsy and would pass for none.
+  const stray = events.map(strayIn).find((e) => e !== undefined);
   const foreign = copies.find((e) => !below(e.src, source));
   add('Ziele im Event-Ordner', stray ? `${stray.targetPath} liegt nicht darin` : null);
   add('Quellen auf der Karte', foreign ? `${foreign.src} liegt nicht in ${source}` : null);
@@ -533,26 +551,37 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
   // Probed, measured and tested for containment at the deepest folder that exists on the way to
   // each destination — that is the event's DCIM or Audio itself on a second import, and one that
   // is a link into the card is caught there by its real path, which the event folder above it
-  // would not show. Every destination the import writes, not DCIM alone: an `Audio` linked into
-  // the card would otherwise pass while `DCIM` beside it is a real folder.
-  const destinations = [...PLANNED_DESTINATIONS].map((d) => destinationFolder(eventFolder, d));
+  // would not show. Every destination of every event folder, not DCIM alone: an `Audio` linked
+  // into the card would otherwise pass while `DCIM` beside it is a real folder.
+  const destinations = events.flatMap((e) =>
+    [...PLANNED_DESTINATIONS].map((d) => destinationFolder(e.eventFolder, d)),
+  );
   const found = await Promise.all(destinations.map(existingAncestor));
   const anchors = [...new Set(found.filter((a): a is string => a !== null))];
-  const anchor = anchors[0] ?? null;
   add(
     'Zielpfad erreichbar',
-    found.includes(null) ? `kein vorhandener Ordner über ${eventFolder}` : null,
+    found.includes(null)
+      ? `kein vorhandener Ordner über ${destinations[found.indexOf(null)]}`
+      : null,
     anchors.join(', ') || undefined,
   );
 
   let targetInSource = false;
   for (const a of anchors) if (await isInside(a, source)) targetInSource = true;
-  const sourceInTarget = await isInside(source, eventFolder);
-  add('Ziel liegt nicht in der Quelle', targetInSource ? `${eventFolder} läge in ${source}` : null);
-  add('Quelle liegt nicht im Ziel', sourceInTarget ? `${source} liegt in ${eventFolder}` : null);
+  let sourceInTarget: string | null = null;
+  for (const e of events) {
+    if (sourceInTarget === null && (await isInside(source, e.eventFolder))) {
+      sourceInTarget = e.eventFolder;
+    }
+  }
+  add('Ziel liegt nicht in der Quelle', targetInSource ? `ein Ziel läge in ${source}` : null);
+  add(
+    'Quelle liegt nicht im Ziel',
+    sourceInTarget !== null ? `${source} liegt in ${sourceInTarget}` : null,
+  );
   // Probed only outside the card: nothing is written onto a card, not even a probe that is
   // removed again, and a target inside it is refused anyway.
-  if (anchors.length > 0 && !targetInSource && !sourceInTarget) {
+  if (anchors.length > 0 && !targetInSource && sourceInTarget === null) {
     for (const a of anchors) add('Schreibprobe', await writeProbe(a), a);
   }
 
@@ -596,12 +625,18 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
     );
   }
   const need = [...sizes.values()].reduce((a, b) => a + b, 0);
-  const free = anchor
-    ? await statfs(anchor).then(
+  // Every event folder lies under one root in practice, so on one drive: the whole run has to fit
+  // on the fullest drive any of them is on.
+  const frees = await Promise.all(
+    anchors.map((a) =>
+      statfs(a).then(
         (s) => s.bavail * s.bsize,
         () => null,
-      )
-    : null;
+      ),
+    ),
+  );
+  const known = frees.filter((f): f is number => f !== null);
+  const free = known.length > 0 ? Math.min(...known) : null;
   add(
     'freier Platz',
     free !== null && free <= need * SPACE_MARGIN
@@ -728,7 +763,7 @@ interface VerifiedCopy {
 let lastRun: {
   id: number;
   source: string;
-  eventFolder: string;
+  eventFolders: string[];
   verified: VerifiedCopy[];
   /** The run's entries that are not in `verified`. */
   kept: number;
@@ -765,9 +800,11 @@ export async function executeImport(
     return refused(`Prüfung fehlgeschlagen — ${failed.join('; ')}`, check.checks);
   }
 
-  const copies = request.entries.filter(writes);
+  const copies = request.events.flatMap((e) => e.entries.filter(writes));
   try {
-    for (const folder of new Set(copies.map((e) => e.targetFolder))) {
+    // The paths as the check resolved them: the OS walks a `..` on disk, so `<card>/x/../…` would
+    // otherwise pass as the event's DCIM and still leave `<card>/x` behind.
+    for (const folder of new Set(copies.map((e) => path.resolve(e.targetFolder)))) {
       await mkdir(folder, { recursive: true });
     }
   } catch (err) {
@@ -787,13 +824,16 @@ export async function executeImport(
   let inARow = 0;
   let stopped = false;
 
-  for (const entry of request.entries) {
+  const entries = request.events.flatMap(({ eventFolder, entries }) =>
+    entries.map((entry) => ({ entry, eventFolder })),
+  );
+  for (const { entry, eventFolder } of entries) {
     const result = (status: ImportCopyStatus, reason?: string): void => {
-      results.push({ src: entry.src, targetPath: entry.targetPath, status, reason });
+      results.push({ src: entry.src, targetPath: entry.targetPath, eventFolder, status, reason });
     };
     if (entry.status === 'already-there') {
       // The plan may be older than the target: a holder deleted since is no longer there.
-      const holder = await stat(entry.targetPath).catch(() => null);
+      const holder = await stat(path.resolve(entry.targetPath)).catch(() => null);
       if (holder) result('already-there');
       else result('failed', 'nicht mehr im Ziel — neu prüfen und kopieren');
       continue;
@@ -810,13 +850,15 @@ export async function executeImport(
     progress.current = entry.srcName;
     onProgress({ ...progress });
     const before = progress.doneBytes;
+    // The path the check resolved, for the write and for the delete's look at the copy alike.
+    const dest = path.resolve(entry.targetPath);
     try {
-      const proof = await copyVerified(entry.src, entry.targetPath, (bytes) => {
+      const proof = await copyVerified(entry.src, dest, (bytes) => {
         progress.doneBytes += bytes;
         onProgress({ ...progress });
       });
       if (fromTheRead(entry, readMedia))
-        verified.push({ ...proof, src: entry.src, targetPath: entry.targetPath });
+        verified.push({ ...proof, src: entry.src, targetPath: dest });
       result('copied');
       inARow = 0;
     } catch (err) {
@@ -838,9 +880,9 @@ export async function executeImport(
   lastRun = {
     id: runId,
     source: request.source,
-    eventFolder: request.eventFolder,
+    eventFolders: request.events.map((e) => e.eventFolder),
     verified,
-    kept: request.entries.length - verified.length,
+    kept: entries.length - verified.length,
   };
   return {
     results,
@@ -881,14 +923,16 @@ export async function deleteImported(runId: number): Promise<ImportDeleteResult>
     };
   }
   lastRun = null;
-  // Checked before copying, and again: deleting from inside the target would delete the copies.
-  if (await isInside(run.source, run.eventFolder)) {
-    return {
-      deleted: 0,
-      kept: run.kept + run.verified.length,
-      failed: [],
-      error: `${run.source} liegt in ${run.eventFolder} — nichts gelöscht`,
-    };
+  // Checked before copying, and again: deleting from inside a target would delete the copies.
+  for (const eventFolder of run.eventFolders) {
+    if (await isInside(run.source, eventFolder)) {
+      return {
+        deleted: 0,
+        kept: run.kept + run.verified.length,
+        failed: [],
+        error: `${run.source} liegt in ${eventFolder} — nichts gelöscht`,
+      };
+    }
   }
 
   let deleted = 0;

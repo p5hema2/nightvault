@@ -420,6 +420,93 @@ export function sameEventName(a: string, b: string): boolean {
   return a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
 }
 
+/** One event folder of a run: the ticked sessions that share its name. */
+export interface EventGroup {
+  /** The name as typed in its earliest session. */
+  name: string;
+  /** The folder's date: the joined event's own, or the earliest session's of a new folder. */
+  date: string;
+  /** The folder's event name: the spelling on disk where it joins or matches a folder, else `name`. */
+  event: string;
+  /** `<root>/YYYY-MM-DD - Event`. */
+  folder: string;
+  /** The folder is already under the root: the import only adds to it. */
+  existing: boolean;
+  /** In time order. */
+  sessions: CardSession[];
+}
+
+/**
+ * The event folders of a run: the ticked `sessions` grouped by the name each was given, equal
+ * names (`sameEventName`) together, a session without a usable name in none. `sessions` is in time
+ * order, and so are the groups, by their earliest session.
+ *
+ * A name that joins no existing event is ONE new folder, dated by its earliest session; a folder
+ * of that date and name that joins nothing by time (no capture-time names, beyond the gap) is still
+ * taken under its spelling on disk: NTFS keeps an NFC and an NFD name apart.
+ *
+ * A name that joins (Task-6: an existing event of that name within a session's gap, under that
+ * event's date and spelling, which a set begun after midnight does not share) keeps every session
+ * in an existing folder: a session that joins one goes there, one that joins none goes to the
+ * nearest folder its name joined. Two nights of a recurring `Überschall` on one card so each find
+ * their own folder, a joined session never moves whatever else is ticked, and no new folder is
+ * made beside a joined one — a copy stopped part-way plans the rest into the folders it began.
+ */
+export function eventGroups(
+  sessions: readonly CardSession[],
+  nameOf: (session: CardSession) => string,
+  events: readonly ExistingEvent[],
+  gapMinutes: number,
+  root: string,
+): EventGroup[] {
+  const byName: { name: string; sessions: CardSession[] }[] = [];
+  for (const session of sessions) {
+    const name = nameOf(session);
+    if (name === '' || eventNameProblem(name) !== null) continue;
+    const group = byName.find((g) => sameEventName(g.name, name));
+    if (group) group.sessions.push(session);
+    else byName.push({ name, sessions: [session] });
+  }
+
+  // Sessions arrive in time order, so every group's sessions stay in it.
+  const groups: EventGroup[] = [];
+  const add = (name: string, date: string, event: string, session: CardSession): void => {
+    const folder = eventFolderPath(root, date, event);
+    const group = groups.find((g) => g.folder === folder);
+    if (group) group.sessions.push(session);
+    else {
+      groups.push({
+        name,
+        date,
+        event,
+        folder,
+        existing: events.some((e) => e.date === date && e.event === event),
+        sessions: [session],
+      });
+    }
+  };
+  const distance = (s: CardSession, e: ExistingEvent): number =>
+    Math.max(0, s.first - e.last!, e.first! - s.last);
+
+  for (const { name, sessions: own } of byName) {
+    const named = events.filter((e) => sameEventName(e.event, name));
+    const joins = own.map((s) => proposeEvent([s], named, gapMinutes));
+    const joined = joins.filter((j): j is ExistingEvent => j !== null);
+    if (joined.length === 0) {
+      const date = own[0]!.date;
+      const event = named.find((e) => e.date === date)?.event ?? name;
+      for (const s of own) add(name, date, event, s);
+      continue;
+    }
+    own.forEach((s, i) => {
+      const target =
+        joins[i] ?? joined.reduce((best, e) => (distance(s, e) < distance(s, best) ? e : best));
+      add(name, target.date, target.event, s);
+    });
+  }
+  return groups.sort((a, b) => a.sessions[0]!.index - b.sessions[0]!.index);
+}
+
 /** At most this many names are offered: the field is a hint, not a browser. */
 const MAX_SUGGESTIONS = 8;
 

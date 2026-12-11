@@ -6,10 +6,12 @@ import type {
   ExistingEvent,
   ImportDestination,
   ImportCheckResult,
+  ImportCopyStatus,
   ImportDeleteResult,
   ImportDrive,
   ImportPlanEntry,
   ImportProgress,
+  ImportRunEvent,
   ImportRunResult,
   ImportStatus,
 } from '@photo-culler/types';
@@ -21,18 +23,20 @@ import {
   buildSessions,
   clampGapMinutes,
   destinationFolder,
-  eventFolderPath,
+  eventGroups,
   eventNameProblem,
   proposeEvent,
-  sameEventName,
   suggestEventNames,
+  type CardSession,
+  type EventGroup,
 } from '@photo-culler/image-utils/import';
 
 /**
- * The import view: pick a drive or a folder, read it file by file, tick sessions, name the event,
- * see where every file would go, check the target and copy. The copy is the main process's: it
- * re-runs the check, never overwrites, and verifies every file by MD5. The card changes only by
- * the report's *Delete originals*, two clicks, and only by what that copy verified.
+ * The import view: pick a drive or a folder, read it file by file, tick sessions and name each
+ * one's event, see where every file would go, check the targets and copy — every event folder of
+ * the card in one run. The copy is the main process's: it re-runs the check, never overwrites, and
+ * verifies every file by MD5. The card changes only by the report's *Delete originals*, two
+ * clicks, and only by what that copy verified.
  *
  * Its state is its own and never touches `usePhotoStore`: the culling view's store is keyed by the
  * open folder, and an import reads a card that is usually not that folder at all.
@@ -71,6 +75,20 @@ const STATUS_CLASS: Record<ImportStatus, string> = {
 };
 
 const NO_EVENTS: { root: string; events: ExistingEvent[] } = { root: '', events: [] };
+
+/**
+ * A session's name is kept by its first file, not by its number: a new gap renumbers the sessions,
+ * and a name should stay with the photos it was typed for.
+ */
+const sessionKey = (session: CardSession): string => session.files[0]!.path;
+
+/** An event folder of the run, with the files it is planned for. */
+interface RunGroup extends EventGroup {
+  files: CardFile[];
+}
+
+/** What a group's plan depends on: its folder and its files. */
+const groupKey = (g: RunGroup): string => [g.folder, ...g.files.map((f) => f.path)].join('\u0000');
 
 /** Wait this long after the last change before planning: the plan reads the target folder. */
 const PLAN_DEBOUNCE_MS = 300;
@@ -136,14 +154,18 @@ export function ImportView({
   const [gapText, setGapText] = useState(String(DEFAULT_SESSION_GAP_MINUTES));
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const [undatedTicked, setUndatedTicked] = useState(false);
-  const [eventName, setEventName] = useState('');
+  /** Each session's event name, by `sessionKey`. */
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  /** The session whose name field was focused last: it alone shows the existing spellings. */
+  const [activeSession, setActiveSession] = useState<string | null>(null);
   const [root, setRoot] = useState('');
   /**
    * The event folders under a root — what a second card of a night is offered — with the root they
    * were read for: a list of the root before counts for nothing under the next.
    */
   const [listed, setListed] = useState<{ root: string; events: ExistingEvent[] }>(NO_EVENTS);
-  const [plan, setPlan] = useState<ImportPlanEntry[] | null>(null);
+  /** The plan of every event folder of the run, in the order of their earliest sessions. */
+  const [plan, setPlan] = useState<ImportRunEvent[] | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
   /** Bumped after a copy, so the plan is read again against what is now in the target. */
@@ -248,6 +270,7 @@ export function ImportView({
     setPlan(null);
     setTicked(new Set());
     setUndatedTicked(false);
+    setNames(new Map());
     const result = await window.api.readCard(source, readId);
     if (readId !== readIdRef.current) return;
     setCard(result);
@@ -276,11 +299,6 @@ export function ImportView({
     setTicked(new Set());
   }, [sessions]);
 
-  const selectedFiles = useMemo(() => {
-    const files = sessions.filter((s) => ticked.has(s.index)).flatMap((s) => s.files);
-    return undatedTicked ? [...files, ...undated] : files;
-  }, [sessions, ticked, undated, undatedTicked]);
-
   // The root's event folders, again after a copy (planRevision): a new one may be there now.
   useEffect(() => {
     const trimmed = root.trim();
@@ -303,100 +321,119 @@ export function ImportView({
     () => sessions.filter((s) => ticked.has(s.index)),
     [sessions, ticked],
   );
-  /** An event folder this night already has, from another card. */
-  const proposal = useMemo(
-    () => proposeEvent(tickedSessions, events, gapMinutes),
-    [tickedSessions, events, gapMinutes],
-  );
-  const suggestions = useMemo(() => suggestEventNames(eventName, events), [eventName, events]);
+  const nameOf = useCallback((s: CardSession): string => names.get(sessionKey(s)) ?? '', [names]);
 
   /**
-   * The existing event the typed name joins: one of that name within the gap of a ticked session.
-   * Asked of every event of the name, not only of the one proposed, so ticking another session
-   * that lies nearer a different folder does not move an accepted one.
+   * The event folders of the run (Task-6's rules per name, `eventGroups`). Files without a date go
+   * with the first: they are listed in its plan and never copied.
    */
-  const joined = useMemo(
-    () =>
-      eventName === ''
-        ? null
-        : proposeEvent(
-            tickedSessions,
-            events.filter((e) => sameEventName(e.event, eventName)),
-            gapMinutes,
-          ),
-    [tickedSessions, events, eventName, gapMinutes],
-  );
+  const computedGroups = useMemo((): RunGroup[] => {
+    const trimmed = root.trim();
+    if (trimmed === '') return [];
+    return eventGroups(tickedSessions, nameOf, events, gapMinutes, trimmed).map((g, i) => ({
+      ...g,
+      files: [...g.sessions.flatMap((s) => s.files), ...(i === 0 && undatedTicked ? undated : [])],
+    }));
+  }, [root, tickedSessions, nameOf, events, gapMinutes, undated, undatedTicked]);
 
   /**
-   * The date of the earliest ticked session — sessions are in time order — unless the name joins
-   * an existing event: then that folder, by its own date, which a set begun after midnight does
-   * not share, and its own spelling. A folder of the session's date and that name which joins
-   * nothing (no capture-time names, beyond the gap) is still taken under its spelling on disk:
-   * NTFS keeps an NFC and an NFD name apart, so the typed bytes would make a second folder.
+   * The same groups while their folders and files stay the same: a keystroke in another session's
+   * name, or a new list of events after a copy, must not plan again nor drop the run's report.
    */
-  const eventDate = joined?.date ?? tickedSessions[0]?.date ?? null;
-  const folderEvent =
-    joined?.event ??
-    events.find((e) => e.date === eventDate && sameEventName(e.event, eventName))?.event ??
-    eventName;
-  const nameProblem = eventName === '' ? null : eventNameProblem(eventName);
-  const eventFolder =
-    eventDate && eventName !== '' && !nameProblem && root.trim() !== ''
-      ? eventFolderPath(root.trim(), eventDate, folderEvent)
-      : null;
-  const isExistingEvent =
-    eventDate !== null && events.some((e) => e.date === eventDate && e.event === folderEvent);
+  const groupsKey = computedGroups.map(groupKey).join('\u0001');
+  const groupsRef = useRef<{ key: string; groups: RunGroup[] }>({ key: '', groups: [] });
+  if (groupsRef.current.key !== groupsKey) {
+    groupsRef.current = { key: groupsKey, groups: computedGroups };
+  }
+  const groups = groupsRef.current.groups;
+  /** Which group each ticked session went to, for its row; the live groups, existing included. */
+  const groupOf = useMemo(() => {
+    const of = new Map<number, EventGroup>();
+    for (const g of computedGroups) for (const s of g.sessions) of.set(s.index, g);
+    return of;
+  }, [computedGroups]);
+  /** Ticked, but without a name the import can use: left out of the run. */
+  const unnamed = tickedSessions.filter((s) => !groupOf.has(s.index)).length;
+
+  const setName = useCallback((session: CardSession, name: string) => {
+    setNames((prev) => new Map(prev).set(sessionKey(session), name));
+  }, []);
+
+  /**
+   * Each folder's plan by `groupKey`, for the card and the target state it was made against: a
+   * name typed in one session plans that folder again, not every folder of the card — each plan
+   * hashes 64 kB of both sides of every file already there. A copy (`planRevision`) or another
+   * read (`card`) forgets them all.
+   */
+  const planCacheRef = useRef<{
+    card: CardReadResult | null;
+    revision: number;
+    plans: Map<string, ImportPlanEntry[]>;
+  }>({ card: null, revision: -1, plans: new Map() });
 
   useEffect(() => {
     setPlan(null);
     setPlanError(null);
-    if (!eventFolder || selectedFiles.length === 0) return;
+    if (planCacheRef.current.card !== card || planCacheRef.current.revision !== planRevision) {
+      planCacheRef.current = { card, revision: planRevision, plans: new Map() };
+    }
+    const cache = planCacheRef.current.plans;
+    if (groups.length === 0) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       setPlanning(true);
-      void window.api
-        .planImport({ eventFolder, files: selectedFiles })
-        .then((result) => {
-          if (cancelled) return;
-          setPlan(result.entries);
-          setPlanError(result.error ?? null);
-        })
-        .finally(() => {
-          if (!cancelled) setPlanning(false);
-        });
+      // One folder after the other: each plan reads its targets and hashes on a collision.
+      void (async () => {
+        const planned: ImportRunEvent[] = [];
+        for (const g of groups) {
+          const key = groupKey(g);
+          let entries = cache.get(key);
+          if (!entries) {
+            const result = await window.api.planImport({ eventFolder: g.folder, files: g.files });
+            if (cancelled) return;
+            if (!result.entries) {
+              setPlanError(result.error ?? 'Planen fehlgeschlagen');
+              return;
+            }
+            entries = result.entries;
+            cache.set(key, entries);
+          }
+          planned.push({ eventFolder: g.folder, entries });
+        }
+        if (cancelled) return;
+        setPlan(planned);
+      })().finally(() => {
+        if (!cancelled) setPlanning(false);
+      });
     }, PLAN_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
       setPlanning(false);
     };
-  }, [eventFolder, selectedFiles, planRevision]);
+  }, [groups, planRevision, card]);
 
   // A check holds for the plan it checked, and a run's report for the import it ran.
   useEffect(() => setCheck(null), [plan]);
-  useEffect(() => setRunResult(null), [eventFolder, selectedFiles]);
+  useEffect(() => setRunResult(null), [groups]);
 
   const planRef = useRef(plan);
   planRef.current = plan;
 
   const runCheck = useCallback(async () => {
-    if (!plan || !card || !eventFolder) return;
+    if (!plan || !card) return;
     setChecking(true);
     try {
-      const result = await window.api.checkImport({
-        source: card.root,
-        eventFolder,
-        entries: plan,
-      });
+      const result = await window.api.checkImport({ source: card.root, events: plan });
       // A check holds only for the plan it checked; a newer plan waits for its own.
       if (planRef.current === plan) setCheck(result);
     } finally {
       setChecking(false);
     }
-  }, [plan, card, eventFolder]);
+  }, [plan, card]);
 
   const runCopy = useCallback(async () => {
-    if (!plan || !card || !eventFolder) return;
+    if (!plan || !card) return;
     busyRef.current = true;
     setCopying(true);
     setCopyProgress(null);
@@ -406,7 +443,7 @@ export function ImportView({
     setDeleteResult(null);
     let result: ImportRunResult;
     try {
-      result = await window.api.executeImport({ source: card.root, eventFolder, entries: plan });
+      result = await window.api.executeImport({ source: card.root, events: plan });
     } catch (err) {
       // Main reports every file itself; this is the call failing, with part of the copy maybe done.
       result = {
@@ -429,7 +466,7 @@ export function ImportView({
     if (result.runId !== undefined && result.copied > 0) {
       setOffer({ runId: result.runId, count: result.copied, source: card.root });
     }
-  }, [plan, card, eventFolder]);
+  }, [plan, card]);
 
   const runDelete = useCallback(async (runId: number) => {
     busyRef.current = true;
@@ -457,14 +494,15 @@ export function ImportView({
     setDeleteResult(result);
   }, []);
 
-  const selectedCounts = useMemo(() => countBy(selectedFiles), [selectedFiles]);
   const listedOnly = useMemo(
-    () => selectedFiles.filter((f) => !PLANNED_DESTINATIONS.has(f.destination)),
-    [selectedFiles],
+    () => groups.flatMap((g) => g.files).filter((f) => !PLANNED_DESTINATIONS.has(f.destination)),
+    [groups],
   );
   const statusCounts = useMemo(() => {
     const counts = new Map<ImportStatus, number>();
-    for (const e of plan ?? []) counts.set(e.status, (counts.get(e.status) ?? 0) + 1);
+    for (const e of (plan ?? []).flatMap((p) => p.entries)) {
+      counts.set(e.status, (counts.get(e.status) ?? 0) + 1);
+    }
     return counts;
   }, [plan]);
 
@@ -646,28 +684,19 @@ export function ImportView({
             data-testid="import-sessions"
           >
             {sessions.map((s) => (
-              <li key={s.index}>
-                <label className="flex items-start gap-2 px-2 py-1.5 rounded bg-gray-800 hover:bg-gray-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={ticked.has(s.index)}
-                    onChange={() => toggle(s.index)}
-                    className="mt-0.5"
-                    data-testid={`import-session-${s.index}`}
-                  />
-                  <span className="flex-1">
-                    <span className="font-mono">
-                      {stampLabel(s.start)} → {spanEnd(s.start, s.end)}
-                    </span>
-                    <span className="ml-2 text-gray-300" data-testid="import-session-count">
-                      {s.files.length} Dateien
-                    </span>
-                    {s.small && <Chip>klein</Chip>}
-                    {s.isolated && <Chip>isoliert</Chip>}
-                    <span className="block text-gray-500">{countsLabel(countBy(s.files))}</span>
-                  </span>
-                </label>
-              </li>
+              <SessionRow
+                key={s.index}
+                session={s}
+                ticked={ticked.has(s.index)}
+                onToggle={() => toggle(s.index)}
+                name={nameOf(s)}
+                onName={(name) => setName(s, name)}
+                onFocus={() => setActiveSession(sessionKey(s))}
+                active={activeSession === sessionKey(s)}
+                group={groupOf.get(s.index) ?? null}
+                events={events}
+                gapMinutes={gapMinutes}
+              />
             ))}
             {undated.length > 0 && (
               <li>
@@ -680,6 +709,9 @@ export function ImportView({
                   />
                   <span>
                     ohne Datum <span className="text-gray-300">{undated.length} Dateien</span>
+                    <span className="block text-gray-500">
+                      mit dem ersten Event-Ordner gelistet, ohne Datum nie kopiert
+                    </span>
                   </span>
                 </label>
               </li>
@@ -693,57 +725,6 @@ export function ImportView({
         {/* ------------------------------------------------------- target, plan */}
         <section className="flex flex-col min-h-0 text-xs">
           <div className="p-3 space-y-2 border-b border-gray-700">
-            <label className="block">
-              <span className="text-gray-400">Eventname</span>
-              <input
-                type="text"
-                value={eventName}
-                disabled={copying || deleting}
-                onChange={(e) => setEventName(e.target.value)}
-                placeholder="z. B. Überschall"
-                className="mt-0.5 w-full px-2 py-1 bg-gray-800 border border-gray-600 rounded"
-                data-testid="import-event-name"
-              />
-              {nameProblem && (
-                <span className="text-red-400" data-testid="import-event-problem">
-                  {nameProblem}
-                </span>
-              )}
-            </label>
-            {proposal && !joined && (
-              <p className="flex items-center gap-2" data-testid="import-event-proposal">
-                <span className="text-gray-400">Zur selben Zeit:</span>
-                <span className="font-mono">{proposal.name}</span>
-                <button
-                  type="button"
-                  onClick={() => setEventName(proposal.event)}
-                  disabled={copying || deleting}
-                  className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
-                  data-testid="import-event-accept"
-                >
-                  Übernehmen
-                </button>
-              </p>
-            )}
-            {suggestions.length > 0 && (
-              <p
-                className="flex flex-wrap items-center gap-1"
-                data-testid="import-event-suggestions"
-              >
-                <span className="text-gray-400">Bestehende Namen:</span>
-                {suggestions.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => setEventName(name)}
-                    disabled={copying || deleting}
-                    className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
-                  >
-                    {name}
-                  </button>
-                ))}
-              </p>
-            )}
             <label className="block">
               <span className="text-gray-400">Zielwurzel</span>
               <span className="flex gap-1 mt-0.5">
@@ -769,30 +750,35 @@ export function ImportView({
                 </button>
               </span>
             </label>
-            <div data-testid="import-target">
-              {eventFolder && isExistingEvent && (
-                <p className="text-gray-400" data-testid="import-target-existing">
-                  bestehender Ordner: es kommt nur dazu, nichts dort wird überschrieben
-                </p>
-              )}
-              {eventFolder ? (
-                <ul className="font-mono space-y-0.5">
-                  {DESTINATIONS.map((d) => (
-                    <li key={d} className={selectedCounts[d] > 0 ? '' : 'text-gray-600'}>
-                      {destinationFolder(eventFolder, d)}
-                      <span className="ml-2 font-sans text-gray-400">
-                        {selectedCounts[d]} Dateien
-                        {selectedCounts[d] > 0 && LISTED_ONLY[d] && ` · ${LISTED_ONLY[d]}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
+            <div data-testid="import-target" className="space-y-1.5">
+              {groups.length === 0 ? (
                 <p className="text-gray-500">
-                  {eventDate === null
-                    ? 'Sessions ankreuzen: das Datum kommt von der frühesten'
-                    : 'Eventnamen eingeben'}
+                  Sessions ankreuzen und benennen: gleiche Namen kommen in einen Event-Ordner
                 </p>
+              ) : (
+                computedGroups.map((g) => (
+                  <div key={g.folder} data-testid="import-target-group">
+                    {g.existing && (
+                      <p className="text-gray-400" data-testid="import-target-existing">
+                        bestehender Ordner: es kommt nur dazu, nichts dort wird überschrieben
+                      </p>
+                    )}
+                    <ul className="font-mono space-y-0.5">
+                      {DESTINATIONS.map((d) => {
+                        const n = countBy(g.files)[d];
+                        return (
+                          <li key={d} className={n > 0 ? '' : 'text-gray-600'}>
+                            {destinationFolder(g.folder, d)}
+                            <span className="ml-2 font-sans text-gray-400">
+                              {n} Dateien
+                              {n > 0 && LISTED_ONLY[d] && ` · ${LISTED_ONLY[d]}`}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))
               )}
             </div>
           </div>
@@ -807,6 +793,11 @@ export function ImportView({
             ))}
             {listedOnly.length > 0 && (
               <span className="text-gray-500">{listedOnly.length} gelistet</span>
+            )}
+            {unnamed > 0 && (
+              <span className="text-amber-400" data-testid="import-unnamed">
+                {unnamed} angekreuzt ohne Eventnamen: nicht dabei
+              </span>
             )}
             <span className="ml-auto flex gap-2">
               <button
@@ -838,13 +829,7 @@ export function ImportView({
           {planError && <p className="px-3 py-1 text-red-400">{planError}</p>}
           {check && !copying && <CheckList check={check} />}
           {copying && <CopyProgress progress={copyProgress} />}
-          {runResult && eventFolder && (
-            <RunReport
-              result={runResult}
-              onOpen={() => onOpenFolder(eventFolder)}
-              deleting={deleting}
-            />
-          )}
+          {runResult && <RunReport result={runResult} onOpen={onOpenFolder} deleting={deleting} />}
           {(offer || deleteResult) && (
             <div
               className="px-3 py-2 border-b border-gray-700 space-y-1"
@@ -869,33 +854,44 @@ export function ImportView({
           )}
           <div className="flex-1 overflow-y-auto px-3 py-1" data-testid="import-plan">
             <table className="w-full">
-              <tbody>
-                {(plan ?? []).map((e) => (
-                  <tr key={e.src} className="[content-visibility:auto]">
-                    <td className="font-mono text-gray-400 pr-2 whitespace-nowrap">
-                      {e.companionOf ? '↳ ' : ''}
-                      {e.srcName}
-                    </td>
-                    <td className="text-gray-600 pr-2">→</td>
-                    <td className="font-mono pr-2 break-all">
-                      {e.targetName}
-                      {e.reason && <span className="block text-gray-500">{e.reason}</span>}
-                    </td>
-                    <td className={`whitespace-nowrap ${STATUS_CLASS[e.status]}`}>
-                      {STATUS_LABEL[e.status]}
-                    </td>
-                  </tr>
-                ))}
-                {eventFolder &&
-                  listedOnly.map((f) => (
-                    <tr key={f.path} className="[content-visibility:auto] text-gray-500">
-                      <td className="font-mono pr-2 whitespace-nowrap">{f.name}</td>
-                      <td className="pr-2">→</td>
-                      <td className="font-mono pr-2 break-all">{f.destination}/</td>
-                      <td className="whitespace-nowrap">{LISTED_ONLY[f.destination]}</td>
+              {(plan ?? []).map((p) => (
+                <tbody key={p.eventFolder} data-testid="import-plan-event">
+                  {plan!.length > 1 && (
+                    <tr>
+                      <td colSpan={4} className="pt-2 pb-0.5 font-mono text-gray-300">
+                        {baseName(p.eventFolder)}
+                      </td>
+                    </tr>
+                  )}
+                  {p.entries.map((e) => (
+                    <tr key={e.src} className="[content-visibility:auto]">
+                      <td className="font-mono text-gray-400 pr-2 whitespace-nowrap">
+                        {e.companionOf ? '↳ ' : ''}
+                        {e.srcName}
+                      </td>
+                      <td className="text-gray-600 pr-2">→</td>
+                      <td className="font-mono pr-2 break-all">
+                        {e.targetName}
+                        {e.reason && <span className="block text-gray-500">{e.reason}</span>}
+                      </td>
+                      <td className={`whitespace-nowrap ${STATUS_CLASS[e.status]}`}>
+                        {STATUS_LABEL[e.status]}
+                      </td>
                     </tr>
                   ))}
-              </tbody>
+                  {groups
+                    .find((g) => g.folder === p.eventFolder)
+                    ?.files.filter((f) => !PLANNED_DESTINATIONS.has(f.destination))
+                    .map((f) => (
+                      <tr key={f.path} className="[content-visibility:auto] text-gray-500">
+                        <td className="font-mono pr-2 whitespace-nowrap">{f.name}</td>
+                        <td className="pr-2">→</td>
+                        <td className="font-mono pr-2 break-all">{f.destination}/</td>
+                        <td className="whitespace-nowrap">{LISTED_ONLY[f.destination]}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              ))}
             </table>
           </div>
         </section>
@@ -908,8 +904,8 @@ function CheckList({ check }: { check: ImportCheckResult }): React.JSX.Element {
   return (
     <div className="px-3 py-2 border-b border-gray-700" data-testid="import-checks">
       <ul className="space-y-0.5">
-        {check.checks.map((c) => (
-          <li key={c.name} className={c.ok ? 'text-gray-400' : 'text-red-400'}>
+        {check.checks.map((c, i) => (
+          <li key={`${i}-${c.name}`} className={c.ok ? 'text-gray-400' : 'text-red-400'}>
             {c.ok ? '✓' : '✗'} {c.name}
             {c.detail && <span className="text-gray-500"> — {c.detail}</span>}
           </li>
@@ -944,17 +940,21 @@ function CopyProgress({ progress }: { progress: ImportProgress | null }): React.
   );
 }
 
+/** The run's report: what it did in total, then per event folder, each one to open. */
 function RunReport({
   result,
   onOpen,
   deleting,
 }: {
   result: ImportRunResult;
-  onOpen: () => void;
+  onOpen: (folder: string) => void;
   deleting: boolean;
 }): React.JSX.Element {
   const problems = result.results.filter((r) => r.status === 'failed');
   const notReached = result.results.filter((r) => r.status === 'not-reached').length;
+  const folders = [...new Set(result.results.map((r) => r.eventFolder))];
+  const count = (folder: string, status: ImportCopyStatus): number =>
+    result.results.filter((r) => r.eventFolder === folder && r.status === status).length;
   return (
     <div className="px-3 py-2 border-b border-gray-700 space-y-1" data-testid="import-report">
       {result.error ? (
@@ -972,6 +972,35 @@ function RunReport({
           abgebrochen nach zu vielen Fehlern in Folge — Karte abgezogen oder Ziel voll?
         </p>
       )}
+      {folders.length > 0 && (
+        <ul className="space-y-1" data-testid="import-report-events">
+          {folders.map((folder) => {
+            const [copied, there, failed] = (['copied', 'already-there', 'failed'] as const).map(
+              (status) => count(folder, status),
+            ) as [number, number, number];
+            return (
+              <li key={folder} className="flex items-center gap-2">
+                <span className="font-mono text-gray-300">{baseName(folder)}</span>
+                <span className="text-gray-400">
+                  {copied} kopiert · {there} schon da
+                  {failed > 0 && <span className="text-red-400"> · {failed} Fehler</span>}
+                </span>
+                {copied + there > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onOpen(folder)}
+                    disabled={deleting}
+                    className="ml-auto px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+                    data-testid="import-open"
+                  >
+                    Im Culler öffnen
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {problems.length > 0 && (
         <ul className="max-h-32 overflow-y-auto space-y-0.5">
           {problems.map((r) => (
@@ -981,18 +1010,131 @@ function RunReport({
           ))}
         </ul>
       )}
-      {result.copied + result.alreadyThere > 0 && (
-        <button
-          type="button"
-          onClick={onOpen}
-          disabled={deleting}
-          className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
-          data-testid="import-open"
-        >
-          Im Culler öffnen
-        </button>
-      )}
     </div>
+  );
+}
+
+/**
+ * One session: its tick, its event name — with the folder this night already has, offered, and
+ * the existing spellings while its field is the one in use — and where its files go.
+ */
+function SessionRow({
+  session,
+  ticked,
+  onToggle,
+  name,
+  onName,
+  onFocus,
+  active,
+  group,
+  events,
+  gapMinutes,
+}: {
+  session: CardSession;
+  ticked: boolean;
+  onToggle: () => void;
+  name: string;
+  onName: (name: string) => void;
+  onFocus: () => void;
+  active: boolean;
+  /** The event folder it goes to; null while it is not ticked or has no usable name. */
+  group: EventGroup | null;
+  events: readonly ExistingEvent[];
+  gapMinutes: number;
+}): React.JSX.Element {
+  const s = session;
+  const counts = countBy(s.files);
+  const problem = name === '' ? null : eventNameProblem(name);
+  /** An event folder this night already has, from another card. */
+  const proposal = useMemo(
+    () => (group?.existing ? null : proposeEvent([s], events, gapMinutes)),
+    [group, s, events, gapMinutes],
+  );
+  const suggestions = useMemo(
+    () => (active ? suggestEventNames(name, events) : []),
+    [active, name, events],
+  );
+  return (
+    <li className="px-2 py-1.5 rounded bg-gray-800 space-y-1">
+      <label className="flex items-start gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={ticked}
+          onChange={onToggle}
+          className="mt-0.5"
+          data-testid={`import-session-${s.index}`}
+        />
+        <span className="flex-1">
+          <span className="font-mono">
+            {stampLabel(s.start)} → {spanEnd(s.start, s.end)}
+          </span>
+          <span className="ml-2 text-gray-300" data-testid="import-session-count">
+            {s.files.length} Dateien
+          </span>
+          {s.small && <Chip>klein</Chip>}
+          {s.isolated && <Chip>isoliert</Chip>}
+          <span className="block text-gray-500">{countsLabel(counts)}</span>
+        </span>
+      </label>
+      <div className="pl-5 space-y-1">
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => onName(e.target.value)}
+          onFocus={onFocus}
+          placeholder="Eventname, z. B. Überschall"
+          aria-label={`Eventname der Session ${s.index}`}
+          className="w-full px-2 py-0.5 bg-gray-900 border border-gray-600 rounded"
+          data-testid={`import-event-name-${s.index}`}
+        />
+        {problem && (
+          <p className="text-red-400" data-testid={`import-event-problem-${s.index}`}>
+            {problem}
+          </p>
+        )}
+        {proposal && (
+          <p className="flex items-center gap-2" data-testid={`import-event-proposal-${s.index}`}>
+            <span className="text-gray-400">Zur selben Zeit:</span>
+            <span className="font-mono">{proposal.name}</span>
+            <button
+              type="button"
+              onClick={() => onName(proposal.event)}
+              className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700"
+              data-testid={`import-event-accept-${s.index}`}
+            >
+              Übernehmen
+            </button>
+          </p>
+        )}
+        {suggestions.length > 0 && (
+          <p className="flex flex-wrap items-center gap-1" data-testid="import-event-suggestions">
+            <span className="text-gray-400">Bestehende Namen:</span>
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => onName(suggestion)}
+                className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </p>
+        )}
+        {ticked && (
+          <p
+            className={`font-mono break-all ${group ? 'text-gray-300' : 'text-gray-500'}`}
+            data-testid={`import-session-target-${s.index}`}
+          >
+            {group
+              ? DESTINATIONS.filter((d) => counts[d] > 0)
+                  .map((d) => `…/${baseName(group.folder)}/${d}`)
+                  .join(' · ')
+              : 'Eventnamen eingeben'}
+          </p>
+        )}
+      </div>
+    </li>
   );
 }
 

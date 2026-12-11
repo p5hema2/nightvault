@@ -92,6 +92,7 @@ Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
 
 **P3: Import-Oberfläche**
 - ✅ (Task-6: dazu schlägt eine Session, die zeitlich in der Lücke eines bestehenden Event-Ordners liegt, diesen Ordner samt seinem Datum vor; die Namen passen ohne Rücksicht auf Groß-/Kleinschreibung, Akzente und ausgeschriebene Umlaute) Laufwerke anzeigen (Kartenerkennung), Sessions mit Häkchen, Event-Name mit Vorschlägen aus den vorhandenen Ordnern (damit „Überschall“ nicht wieder als „Ueberschall“ angelegt wird), Vorschau des Zielpfads.
+- ✅ (Task-9) Mehrere Events auf einer Karte: jede Session bekommt ihren eigenen Eventnamen, gleiche Namen landen in einem Event-Ordner (datiert nach ihrer frühesten Session; gehört ein Name zu bestehenden Ordnern, etwa zwei Überschall-Nächte, geht jede Session in ihren, eine ohne eigenen in den nächstgelegenen), und *Prüfen*, *Kopieren* und *Originale löschen* laufen einmal über alle Event-Ordner, ohne die Karte dazwischen neu einzulesen.
 - ✅ (Task-3; seit Task-4 zeigt jeder Lauf erst seinen Bericht, denn dort wird gelöscht, und öffnet den Culler mit einem Klick) Nach dem Kopieren öffnet der Event-Ordner im Culler, die Thumbnails werden im Hintergrund erzeugt.
 - Neue IPC-Kanäle: `PLAN_IMPORT`, `EXECUTE_IMPORT`, `DELETE_IMPORTED`, Fortschritt per Push.
 
