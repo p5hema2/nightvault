@@ -1,0 +1,1142 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Nightvault Import</title><script src="./support.js"></script></head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#111827}a{color:#93c5fd}a:hover{color:#bfdbfe}
+button{font:inherit;cursor:pointer;min-height:44px}button:disabled{cursor:default;opacity:.45}button:focus-visible,input:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+input[type=checkbox]{width:20px;height:20px;accent-color:#3b82f6;margin:0;flex:none}input[type=range]{accent-color:#3b82f6;margin:0}.st{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.app{height:100vh;height:100dvh;display:flex;flex-direction:column}.scr{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}.wrap{width:100%;max-width:1200px;margin:0 auto;padding-left:20px;padding-right:20px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:72px}.band{position:sticky;top:0;z-index:5;background:#111827;border-bottom:1px solid #374151}.bh{height:56px;display:flex;align-items:center;gap:8px;min-width:0}
+.h2{margin:0;flex:none;font-size:13px;line-height:20px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#e5e7eb}.cnt{position:relative;padding-top:16px;padding-bottom:32px;align-items:start}.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.box{position:relative;border-radius:10px;border:1px solid #374151;background:#1f2937;padding:11px 12px;-webkit-user-select:none;user-select:none}.ses{-webkit-touch-callout:none}
+.t{height:28px;display:flex;align-items:center;gap:8px;min-width:0;font-weight:600}.dv{height:20px;margin-bottom:4px;font-size:12px;line-height:20px;color:#9ca3af}.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw{position:relative;display:grid;grid-template-columns:16px minmax(3.4em,1fr) minmax(4.2em,1.3fr) minmax(4.6em,1fr);column-gap:8px;align-items:center;height:22px;font-size:13px;font-variant-numeric:tabular-nums}.r{text-align:right;white-space:nowrap}.rw>span:nth-of-type(4){display:none}.ev .rw{grid-template-columns:16px minmax(3.4em,1fr) minmax(4.2em,1.2fr) minmax(4.6em,1fr) minmax(4.2em,1fr)}.ev .rw>span:nth-of-type(4){display:block}.ses .rw{padding-right:10px}
+.tok{width:18px;height:18px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;font-size:11px;line-height:1;font-weight:700;color:#111827}.mono{font-family:ui-monospace,Consolas,monospace}.s{font-size:12px;line-height:16px}
+.pill{font-size:12px;line-height:16px;font-weight:600;padding:1px 8px;border-radius:99px;white-space:nowrap}.hint{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 14px;border-radius:8px;font-size:14px;white-space:nowrap}.sq{width:44px;height:44px;padding:0;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:8px}
+.port{position:absolute;right:-35px;top:-11px;width:44px;height:44px;padding:0;border:0;border-radius:99px;background:transparent;display:flex;align-items:center;justify-content:center}.fld{min-width:0;height:28px;padding:0 8px;border-radius:6px;font:inherit;font-size:13px}
+.foot{flex:none;background:#1f2937;border-top:1px solid #374151;padding-bottom:env(safe-area-inset-bottom)}.fi{display:flex;align-items:center;gap:16px;min-height:64px;padding-top:8px;padding-bottom:8px}
+.toast{position:fixed;left:20px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:19;max-width:560px;padding:12px;border-radius:8px}.tabs,.nar,.route,.drop{display:none}
+.sheet,.drop{animation:up .18s ease-out}.top{animation-name:dn}.pop{animation:pop .45s ease-out}.sheet>*,.drop>*{flex-shrink:0}
+@keyframes up{from{transform:translateY(28px);opacity:0}}@keyframes dn{from{transform:translateY(-28px);opacity:0}}@keyframes pop{0%{box-shadow:0 0 0 0 rgba(147,197,253,.8)}100%{box-shadow:0 0 0 12px rgba(147,197,253,0)}}
+@media (prefers-reduced-motion:reduce){.sheet,.drop,.pop{animation:none}}@media (max-width:1279px){.grid{column-gap:60px}.wrap{padding-left:16px;padding-right:16px}}@media (max-width:1099px){.grid{column-gap:50px}}
+@media (max-width:899px){.wrap{padding-left:12px;padding-right:12px}.grid{display:block}.bandg,.arrows,.port,.wide{display:none}.tabs{display:flex;align-items:center;gap:8px;height:64px}.col{display:none}.col.on{display:flex}.cnt{padding-top:12px;padding-bottom:24px}
+.nar{display:block}.route{display:inline-flex}.drop{display:flex}.fld{height:36px;font-size:16px}.t{height:auto;min-height:28px}.toast{left:12px;right:12px}.sum{font-size:13px;line-height:18px}}
+</style>
+</helmet>
+<div class="app" ref="{{ setRef }}" style="background: #111827; color: #f3f4f6; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 20px">
+<h1 class="st">Import</h1>
+<div class="scr" ref="{{ setScrRef }}">
+
+<div class="band" ref="{{ setBandRef }}" onKeyDown="{{ menuKey }}">
+<div class="wrap grid bandg">
+<sc-for list="{{ heads }}" as="h" hint-placeholder-count="3">
+<div class="bh">
+<h2 id="{{ h.hid }}" class="h2">{{ h.title }}</h2>
+<span class="one" style="flex: 1; min-width: 0; font-size: 13px; color: #9ca3af">· {{ h.info }}</span>
+<button id="{{ h.bid }}" onClick="{{ h.open }}" aria-label="{{ h.aria }}" aria-haspopup="true" aria-expanded="{{ h.on }}" class="sq" style="border: 1px solid {{ h.bc }}; background: {{ h.bg }}; color: #e5e7eb"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+</div>
+</sc-for>
+</div>
+<div class="wrap tabs" role="tablist" aria-label="Bereiche">
+<sc-for list="{{ tabs }}" as="b" hint-placeholder-count="3">
+<button role="tab" id="{{ b.tid }}" aria-selected="{{ b.on }}" aria-controls="{{ b.pid }}" onClick="{{ b.go }}" style="flex: 1 1 0; min-width: 0; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 6px; border-radius: 8px; border: 1px solid {{ b.border }}; background: {{ b.bg }}; color: {{ b.fg }}"><span style="font-weight: 600">{{ b.label }}</span><span class="s one" style="max-width: 100%; color: {{ b.subC }}">{{ b.sub }}</span></button>
+</sc-for>
+<button id="mb-tab" onClick="{{ tabMenu }}" aria-label="{{ tabMenuAria }}" aria-haspopup="true" aria-expanded="{{ menuOpen }}" class="sq" style="border: 1px solid #4b5563; background: transparent; color: #e5e7eb"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+</div>
+<sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ closeMenu }}" aria-hidden="true" style="position: fixed; inset: 0; z-index: 1"></div>
+<div role="group" aria-label="{{ menu.aria }}" style="position: absolute; z-index: 2; right: {{ menu.right }}px; top: {{ menu.top }}px; width: {{ menu.w }}px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid #4b5563; background: #1f2937; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45)">
+<sc-if value="{{ menu.isSrc }}" hint-placeholder-val="{{ false }}"><button id="m-add" onClick="{{ addFolder }}" class="btn" style="justify-content: flex-start; border: 1px solid #4b5563; background: transparent; color: #e5e7eb"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10v6M9 13h6"/></svg>Ordner hinzufügen…</button></sc-if>
+<sc-if value="{{ menu.isSes }}" hint-placeholder-val="{{ false }}">
+<label for="gap" style="color: #d1d5db">Neue Session nach Lücke von</label>
+<div style="display: flex; align-items: center; gap: 8px"><span class="s" style="flex: none; color: #9ca3af">1 min</span><input id="gap" type="range" min="0" max="20" step="1" value="{{ gapIdx }}" onChange="{{ setGap }}" aria-valuetext="{{ gapAria }}" style="flex: 1; min-width: 0; height: 44px"><span class="s" style="flex: none; color: #9ca3af">24 h</span></div>
+<output for="gap" style="text-align: center; font-weight: 600; font-variant-numeric: tabular-nums">{{ gapText }}</output>
+</sc-if>
+<sc-if value="{{ menu.isTgt }}" hint-placeholder-val="{{ false }}">
+<span style="color: #d1d5db">Zielordner</span>
+<div style="display: flex; align-items: center; gap: 8px"><span class="mono one" style="flex: 1; min-width: 0; font-weight: 600">{{ rootPath }}</span><button id="m-root" onClick="{{ pickRoot }}" class="btn" style="border: 1px solid #4b5563; background: transparent; color: #e5e7eb">Ändern…</button></div>
+</sc-if>
+</div>
+</sc-if>
+</div>
+
+<div class="wrap grid cnt" ref="{{ setCntRef }}" onClick="{{ bgClick }}">
+<svg class="arrows" aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none">
+<sc-for list="{{ draws }}" as="p" hint-placeholder-count="8">
+<sc-if value="{{ p.line }}" hint-placeholder-val="{{ false }}"><path d="M0 0H1" fill="none" stroke="{{ p.c }}" strokeWidth="{{ p.w }}" vectorEffect="non-scaling-stroke" style="transform: {{ p.m }}; opacity: {{ p.o }}"></path></sc-if>
+<sc-if value="{{ p.arc }}" hint-placeholder-val="{{ false }}"><path d="M0 0A1 1 0 0 1 1 1" fill="none" stroke="{{ p.c }}" strokeWidth="{{ p.w }}" vectorEffect="non-scaling-stroke" style="transform: {{ p.m }}; opacity: {{ p.o }}"></path></sc-if>
+<sc-if value="{{ p.head }}" hint-placeholder-val="{{ false }}"><path d="M-8 -4.5L0 0L-8 4.5Z" fill="{{ p.c }}" style="transform: {{ p.m }}; opacity: {{ p.o }}"></path></sc-if>
+</sc-for>
+</svg>
+
+<section id="p-src" class="{{ paneSrc }}" role="{{ paneRole }}" aria-labelledby="h-src">
+<sc-for list="{{ sources }}" as="s" hint-placeholder-count="4">
+<sc-if value="{{ s.on }}" hint-placeholder-val="{{ true }}">
+<div class="box" data-box="{{ s.key }}" onPointerEnter="{{ s.enter }}" onPointerLeave="{{ leave }}" onClick="{{ s.pinIt }}" style="border-color: {{ s.bc }}">
+<label class="t" style="cursor: pointer"><input type="checkbox" checked="{{ true }}" onChange="{{ s.toggle }}"><span class="tok" style="background: {{ s.color }}">{{ s.letter }}</span><span class="one {{ s.tcls }}" style="min-width: 0">{{ s.title }}</span></label>
+<div class="dv one">{{ s.devs }}</div>
+<sc-for list="{{ s.rows }}" as="r" hint-placeholder-count="3"><div class="rw" data-r="{{ r.k }}" style="color: {{ r.fg }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: #9ca3af"><sc-if value="{{ r.isV }}" hint-placeholder-val="{{ false }}"><path d="M3 7h12v10H3zM15 11l6-3.5v9L15 13"/></sc-if><sc-if value="{{ r.isF }}" hint-placeholder-val="{{ true }}"><path d="M3 8h4l2-3h6l2 3h4v11H3zM9 13.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0"/></sc-if><sc-if value="{{ r.isA }}" hint-placeholder-val="{{ false }}"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></sc-if></svg><span class="r">{{ r.n }}</span><span>{{ r.word }}</span><span class="r">{{ r.gb }}</span><span class="r" style="color: #93c5fd; font-weight: 600">{{ r.add }}</span></div></sc-for>
+<sc-if value="{{ s.hasHint }}" hint-placeholder-val="{{ false }}"><div class="hint"><sc-for list="{{ s.pills }}" as="q" hint-placeholder-count="1"><span class="pill" style="background: {{ q.bg }}; color: {{ q.fg }}; border: 1px solid {{ q.bd }}">{{ q.t }}</span></sc-for></div></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ s.off }}" hint-placeholder-val="{{ false }}">
+<label class="box" style="display: flex; align-items: center; gap: 8px; min-height: 52px; cursor: pointer; color: #9ca3af"><input type="checkbox" checked="{{ false }}" onChange="{{ s.toggle }}"><span aria-hidden="true" style="width: 18px; flex: none"></span><span class="one {{ s.tcls }}" style="min-width: 0">{{ s.offTitle }}</span></label>
+</sc-if>
+</sc-for>
+</section>
+
+<section id="p-ses" class="{{ paneSes }}" role="{{ paneRole }}" aria-labelledby="h-ses">
+<sc-for list="{{ sessions }}" as="x" hint-placeholder-count="4">
+<div class="box ses {{ x.pop }}" data-box="{{ x.key }}" onPointerDown="{{ x.down }}" onPointerMove="{{ onMove }}" onPointerUp="{{ onUp }}" onPointerCancel="{{ onCancel }}" onContextMenu="{{ ctx }}" onPointerEnter="{{ x.enter }}" onPointerLeave="{{ leave }}" onClick="{{ x.pinIt }}" style="border-color: {{ x.bc }}; opacity: {{ x.op }}; cursor: {{ cursor }}">
+<div class="t"><span class="one" style="flex: 1; min-width: 0">{{ x.title }}</span><button id="{{ x.rid }}" class="route" onClick="{{ x.pick }}" aria-label="{{ x.routeLabel }}" style="flex: none; align-items: center; gap: 4px; padding: 0 8px; border: 1px solid #4b5563; border-radius: 8px; background: #111827; color: #9ca3af"><sc-for list="{{ x.from }}" as="k" hint-placeholder-count="2"><span class="tok" style="background: {{ k.bg }}; border: {{ k.bd }}">{{ k.t }}</span></sc-for><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><sc-for list="{{ x.to }}" as="k" hint-placeholder-count="1"><span class="tok" style="background: {{ k.bg }}; border: {{ k.bd }}">{{ k.t }}</span></sc-for></button></div>
+<div class="dv one">{{ x.devs }}</div>
+<sc-for list="{{ x.rows }}" as="r" hint-placeholder-count="3"><div class="rw" data-r="{{ r.k }}" style="color: {{ r.fg }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: #9ca3af"><sc-if value="{{ r.isV }}" hint-placeholder-val="{{ false }}"><path d="M3 7h12v10H3zM15 11l6-3.5v9L15 13"/></sc-if><sc-if value="{{ r.isF }}" hint-placeholder-val="{{ true }}"><path d="M3 8h4l2-3h6l2 3h4v11H3zM9 13.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0"/></sc-if><sc-if value="{{ r.isA }}" hint-placeholder-val="{{ false }}"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></sc-if></svg><span class="r">{{ r.n }}</span><span>{{ r.word }}</span><span class="r">{{ r.gb }}</span><span class="r" style="color: #93c5fd; font-weight: 600">{{ r.add }}</span><sc-if value="{{ r.port }}" hint-placeholder-val="{{ false }}"><button id="{{ x.pid }}" class="port" data-port="{{ x.id }}" onClick="{{ x.pick }}" aria-label="{{ x.portLabel }}" title="{{ x.portLabel }}"><span style="width: {{ x.pw }}px; height: {{ x.pw }}px; border-radius: 99px; border: 2px solid {{ x.pbc }}; background: {{ x.pbg }}; box-shadow: 0 0 0 3px #111827"></span></button></sc-if></div></sc-for>
+<sc-if value="{{ x.hasHint }}" hint-placeholder-val="{{ false }}"><div class="hint"><sc-for list="{{ x.pills }}" as="q" hint-placeholder-count="1"><span class="pill" style="background: {{ q.bg }}; color: {{ q.fg }}; border: 1px solid {{ q.bd }}">{{ q.t }}</span></sc-for></div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ hasUndated }}" hint-placeholder-val="{{ true }}"><div class="box" style="border-style: dashed; background: transparent"><div style="font-weight: 600">{{ undatedText }}</div><div class="s" style="color: #9ca3af">werden nicht kopiert</div></div></sc-if>
+<sc-if value="{{ noSessions }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; color: #9ca3af">Keine Quelle angekreuzt.</p></sc-if>
+</section>
+
+<section id="p-tgt" class="{{ paneTgt }}" role="{{ paneRole }}" aria-labelledby="h-tgt">
+<sc-for list="{{ tlist }}" as="e" hint-placeholder-count="3">
+<sc-if value="{{ e.isEvt }}" hint-placeholder-val="{{ true }}">
+<article class="box ev {{ e.pop }}" data-box="{{ e.key }}" data-drop="{{ e.id }}" aria-label="{{ e.folder }}" onPointerEnter="{{ e.enter }}" onPointerLeave="{{ leave }}" onClick="{{ e.pinIt }}" style="border: 1px {{ e.bs }} {{ e.bc }}; box-shadow: {{ e.ring }}; background: {{ e.bg }}">
+<div class="t">
+<sc-if value="{{ e.hasTok }}" hint-placeholder-val="{{ true }}"><span class="tok" style="background: {{ e.color }}">{{ e.num }}</span></sc-if>
+<sc-if value="{{ e.fixed }}" hint-placeholder-val="{{ true }}"><span class="mono one" style="min-width: 0">{{ e.folder }}</span></sc-if>
+<sc-if value="{{ e.isNew }}" hint-placeholder-val="{{ false }}"><span class="mono" style="flex: none; white-space: nowrap">{{ e.datePart }}</span><input id="{{ e.nid }}" class="fld mono" type="text" autoComplete="off" enterKeyHint="done" spellCheck="false" value="{{ e.name }}" onChange="{{ e.setName }}" onKeyDown="{{ e.nameKey }}" placeholder="Name…" aria-label="{{ e.nameAria }}" aria-invalid="{{ e.bad }}" style="flex: 1; border: 1px solid {{ e.nbc }}; background: #111827; color: #f3f4f6; font-weight: 600"></sc-if>
+</div>
+<div class="dv one">{{ e.devs }}</div>
+<sc-for list="{{ e.rows }}" as="r" hint-placeholder-count="3"><div class="rw" data-r="{{ r.k }}" style="color: {{ r.fg }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: #9ca3af"><sc-if value="{{ r.isV }}" hint-placeholder-val="{{ false }}"><path d="M3 7h12v10H3zM15 11l6-3.5v9L15 13"/></sc-if><sc-if value="{{ r.isF }}" hint-placeholder-val="{{ true }}"><path d="M3 8h4l2-3h6l2 3h4v11H3zM9 13.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0"/></sc-if><sc-if value="{{ r.isA }}" hint-placeholder-val="{{ false }}"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></sc-if></svg><span class="r">{{ r.n }}</span><span>{{ r.word }}</span><span class="r">{{ r.gb }}</span><span class="r" style="color: #93c5fd; font-weight: 600">{{ r.add }}</span></div></sc-for>
+<sc-if value="{{ e.hasHint }}" hint-placeholder-val="{{ false }}"><div class="hint"><sc-for list="{{ e.pills }}" as="q" hint-placeholder-count="1"><span class="pill" style="background: {{ q.bg }}; color: {{ q.fg }}; border: 1px solid {{ q.bd }}">{{ q.t }}</span></sc-for><sc-if value="{{ e.hasNm }}" hint-placeholder-val="{{ false }}"><span class="s" style="color: {{ e.hc }}; overflow-wrap: anywhere">{{ e.hint }}</span></sc-if><sc-for list="{{ e.sugs }}" as="g" hint-placeholder-count="1"><button onClick="{{ g.use }}" class="btn" style="padding: 0 10px; border: 1px solid #4b5563; background: transparent; color: #e5e7eb; font-size: 13px">{{ g.label }} <span style="color: #9ca3af">{{ g.sub }}</span></button></sc-for></div></sc-if>
+</article>
+</sc-if>
+<sc-if value="{{ e.isZone }}" hint-placeholder-val="{{ false }}">
+<div data-drop="new" class="box" style="border: 2px dashed {{ e.zbc }}; background: {{ e.zbg }}; box-shadow: {{ e.zring }}; padding: 10px 11px">
+<div class="t" style="color: {{ e.zfg }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="one" style="min-width: 0">{{ e.ztitle }}</span></div>
+<div class="s" style="padding-left: 24px; color: #9ca3af">{{ e.zsub }}</div>
+</div>
+</sc-if>
+<sc-if value="{{ e.isMore }}" hint-placeholder-val="{{ false }}">
+<button data-drop="more" onClick="{{ toggleMore }}" aria-expanded="{{ moreOpen }}" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border-radius: 10px; border: 1px solid {{ e.mbc }}; background: {{ e.mbg }}; color: #d1d5db; text-align: left"><span>{{ e.moreText }}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="transform: {{ e.rot }}"><path d="M6 9l6 6 6-6"/></svg></button>
+</sc-if>
+</sc-for>
+<sc-if value="{{ noEvents }}" hint-placeholder-val="{{ false }}"><p class="s" style="margin: 0; color: #9ca3af">{{ noEventsText }}</p></sc-if>
+</section>
+</div>
+</div>
+
+<footer class="foot">
+<div class="wrap fi">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span class="sum wide one" style="font-weight: 600">{{ summary }}</span>
+<span class="sum nar" style="font-weight: 600">{{ summaryShort }}</span>
+<sc-if value="{{ hasLoose }}" hint-placeholder-val="{{ true }}"><span class="s one" style="color: #9ca3af">{{ looseText }}</span></sc-if>
+<span class="st" aria-live="polite">{{ status }}</span>
+</div>
+<div style="flex: none; display: flex; gap: 8px">
+<button onClick="{{ runCheck }}" class="btn" style="border: 1px solid #4b5563; background: transparent; color: #e5e7eb">Prüfen</button>
+<button id="run-copy" onClick="{{ runCopy }}" disabled="{{ copyDisabled }}" class="btn" style="border: 0; background: #2563eb; color: #fff; font-weight: 600">Kopieren</button>
+</div>
+</div>
+</footer>
+<sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}"><div class="toast" aria-hidden="true" style="border: 1px solid #1e40af; background: #172554; color: #dbeafe; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45)">{{ status }}</div></sc-if>
+
+<sc-if value="{{ sheet.show }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ sheet.backdrop }}" onMouseDown="{{ sheet.keep }}" aria-hidden="true" style="position: fixed; inset: 0; z-index: 29; background: {{ sheet.dim }}"></div>
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t" tabIndex="-1" ref="{{ dlgRef }}" onKeyDown="{{ sheet.key }}" style="outline: none; position: fixed; z-index: 30; overflow: auto; display: flex; flex-direction: column; gap: 8px; background: #1f2937; border: 1px solid #4b5563; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); {{ sheet.pos }}">
+<span class="nar" aria-hidden="true" style="align-self: center; width: 36px; height: 4px; border-radius: 2px; background: #6b7280"></span>
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><strong id="sh-t" style="font-size: 16px; line-height: 24px; overflow-wrap: anywhere">{{ sheet.title }}</strong><span class="s" style="color: #9ca3af">{{ sheet.sub }}</span></span>
+<button ref="{{ closeRef }}" onClick="{{ sheet.close }}" aria-label="Schließen" class="sq" style="border: 1px solid #4b5563; background: transparent; color: #e5e7eb"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<sc-if value="{{ sheet.isPick }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ sheet.search }}" hint-placeholder-val="{{ true }}"><label for="q-pick" class="st">Event suchen</label><input id="q-pick" class="fld" type="search" autoComplete="off" value="{{ sheet.pq }}" onChange="{{ sheet.setPq }}" placeholder="Event suchen" style="width: 100%; height: 44px; border: 1px solid #4b5563; background: #111827; color: #f3f4f6"></sc-if>
+<sc-for list="{{ sheet.tiles }}" as="k" hint-placeholder-count="4">
+<button onClick="{{ k.pick }}" aria-pressed="{{ k.cur }}" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 12px; text-align: left; border-radius: 10px; border: 1px solid {{ k.bc }}; background: {{ k.bg }}; color: {{ k.fg }}">
+<span class="tok" style="background: {{ k.tbg }}; border: {{ k.tbd }}; color: {{ k.tfg }}">{{ k.tok }}</span>
+<span class="{{ k.cls }}" style="flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere">{{ k.title }}</span>
+<sc-if value="{{ k.fit }}" hint-placeholder-val="{{ false }}"><span class="pill" style="flex: none; border: 1px solid #3b82f6; color: #bfdbfe">passt zeitlich</span></sc-if>
+<sc-if value="{{ k.hasSub }}" hint-placeholder-val="{{ false }}"><span class="s" style="flex: none; color: #d1d5db">{{ k.sub }}</span></sc-if>
+</button>
+</sc-for>
+<sc-if value="{{ sheet.hasMore }}" hint-placeholder-val="{{ false }}"><span class="s" style="color: #9ca3af">{{ sheet.more }}</span></sc-if>
+</sc-if>
+<sc-if value="{{ sheet.isReport }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ report.rows }}" as="q" hint-placeholder-count="2"><div style="display: flex; gap: 8px; padding: 12px; border-radius: 10px; background: #111827; border: 1px solid #374151"><span class="tok" style="margin-top: 3px; background: {{ q.color }}">{{ q.tok }}</span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span class="mono" style="font-weight: 600; overflow-wrap: anywhere">{{ q.folder }}</span><span class="s" style="color: #d1d5db">{{ q.line }}</span></span></div></sc-for>
+<sc-if value="{{ report.hasLeft }}" hint-placeholder-val="{{ true }}"><span class="s" style="color: #9ca3af">{{ report.left }}</span></sc-if>
+<div style="display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #374151">
+<sc-if value="{{ report.hasLock }}" hint-placeholder-val="{{ true }}"><span class="s" style="display: inline-flex; align-items: center; gap: 4px; color: #fcd34d"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex: none"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>{{ report.lockInfo }}</span></sc-if>
+<sc-if value="{{ report.canDel }}" hint-placeholder-val="{{ true }}"><button onClick="{{ report.del }}" class="btn" style="align-self: flex-start; max-width: 100%; height: auto; min-height: 44px; padding: 12px 14px; white-space: normal; text-align: left; border: 1px solid #f87171; background: {{ report.delBg }}; color: #fee2e2; font-weight: 600">{{ report.delLabel }}</button></sc-if>
+<sc-if value="{{ report.deleted }}" hint-placeholder-val="{{ false }}"><span class="s" style="color: #86efac">{{ report.doneText }}</span></sc-if>
+<sc-if value="{{ report.nothing }}" hint-placeholder-val="{{ false }}"><span class="s" style="color: #9ca3af">Nichts zu löschen.</span></sc-if>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ drop.show }}" hint-placeholder-val="{{ false }}">
+<div class="drop {{ drop.cls }}" ref="{{ setDropRef }}" aria-hidden="true" style="position: fixed; left: 0; right: 0; top: {{ drop.top }}; bottom: {{ drop.bottom }}; z-index: 30; flex-direction: column; padding: {{ drop.pad }}; background: #0f172a; border-top: {{ drop.bt }}; border-bottom: {{ drop.bb }}; box-shadow: 0 0 32px rgba(0, 0, 0, 0.55)">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px">
+<sc-for list="{{ drop.tiles }}" as="k" hint-placeholder-count="6">
+<div data-drop="{{ k.id }}" style="min-width: 0; height: 64px; padding: 0 10px; border-radius: 10px; border: 2px {{ k.bs }} {{ k.bc }}; background: {{ k.bg }}; display: flex; align-items: center; gap: 8px">
+<span class="tok" style="background: {{ k.tbg }}; border: {{ k.tbd }}; color: {{ k.tfg }}">{{ k.tok }}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="s one mono" style="color: #9ca3af">{{ k.date }}</span><span class="one" style="font-weight: 600">{{ k.name }}</span></span>
+</div>
+</sc-for>
+<sc-if value="{{ drop.hasMore }}" hint-placeholder-val="{{ true }}"><div data-drop="more" style="grid-column: 1 / -1; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 0 10px; border-radius: 10px; border: 2px solid {{ drop.moreBc }}; background: {{ drop.moreBg }}; font-weight: 600">{{ drop.more }}</div></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ rub.show }}" hint-placeholder-val="{{ false }}">
+<svg aria-hidden="true" style="position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 45; pointer-events: none"><path d="M0 0H1" fill="none" stroke="#93c5fd" stroke-width="2" stroke-dasharray="6 5" vectorEffect="non-scaling-stroke" style="transform: {{ rub.line }}"></path><path d="M-9 -5L0 0L-9 5Z" fill="#93c5fd" style="transform: {{ rub.head }}"></path></svg>
+</sc-if>
+<sc-if value="{{ ghost.show }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; transform: translate({{ ghost.x }}px, {{ ghost.y }}px); max-width: 320px; padding: 6px 10px; border-radius: 8px; border: 1px solid #60a5fa; background: #1e3a8a; color: #eff6ff; font-size: 13px; font-weight: 600; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5)">{{ ghost.title }}</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+// Videos, Fotos, Audio: feste Reihenfolge und feste Zeilen in jeder Box.
+const KINDS = [
+  { k: 'v', one: 'Video', many: 'Videos' },
+  { k: 'f', one: 'Foto', many: 'Fotos' },
+  { k: 'a', one: 'Audio', many: 'Audio' },
+];
+const DEVS = ['Lumix', 'X8', 'DJI', 'H6', 'GoPro'];
+// Zwei getrennte Farbsätze: Quellen und Events.
+const SRC_C = ['#60a5fa', '#4ade80', '#fb923c', '#facc15', '#22d3ee'];
+const EVT_C = ['#c084fc', '#f472b6', '#f87171', '#2dd4bf', '#e879f9'];
+const BG = '#111827';
+const RING = '0 0 0 3px rgba(96, 165, 250, 0.45)';
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const T = (s) => new Date(s).getTime();
+const pad = (n) => String(n).padStart(2, '0');
+const isoOf = (t) => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const dayOf = (t) => { const d = new Date(t); return WD[d.getDay()] + ' ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.'; };
+const dm = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.';
+const hm = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+// Über Mitternacht steht der Tag dabei: „Fr 05.12. 23:55 – Sa 03:20“.
+const spanOf = (a, z) => dayOf(a) + ' ' + hm(a) + ' – ' + (isoOf(a) === isoOf(z) ? '' : isoOf(a + 864e5) === isoOf(z) ? WD[new Date(z).getDay()] + ' ' : dayOf(z) + ' ') + hm(z);
+const fmt = (n) => n.toLocaleString('de-DE');
+const gbs = (x) => (x >= 1000 ? (x / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + '\u00a0TB' : x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '\u00a0GB');
+const sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
+// Überschall, Ueberschall und Uberschall falten auf denselben Schlüssel.
+const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u').replace(/ß/g, 'ss').trim();
+const BAD = /[\\/:*?"<>|]/;
+const PILL = {
+  ro: { t: 'schreibgeschützt', bg: '#422006', fg: '#fcd34d', bd: '#422006' },
+  small: { t: 'klein', bg: '#422006', fg: '#fcd34d', bd: '#422006' },
+  iso: { t: 'isoliert', bg: '#374151', fg: '#e5e7eb', bd: '#374151' },
+  neu: { t: 'neu', bg: '#1e3a8a', fg: '#dbeafe', bd: '#1e3a8a' },
+  fit: { t: 'passt zeitlich', bg: 'transparent', fg: '#bfdbfe', bd: '#3b82f6' },
+  old: { t: 'altes Layout', bg: '#374151', fg: '#e5e7eb', bd: '#374151' },
+};
+// Linien ohne Pfad-Strings: eine Einheitslinie und ein Viertelkreis, per matrix() an ihren Platz gesetzt.
+const M = (a, b, c, d, e, f) => 'matrix(' + [a, b, c, d, e, f].map((v) => Math.round(v * 100) / 100).join(', ') + ')';
+const H = (x, y, len) => ({ k: 'l', m: M(len, 0, 0, 1, x, y) });
+const V = (x, y, len) => ({ k: 'l', m: M(0, len, 1, 0, x, y) });
+// Waagrecht hinaus, auf der Spur senkrecht, waagrecht hinein; Ecken mit 6 px Radius.
+const route = (x0, y0, xm, y1, x1) => {
+  if (Math.abs(y1 - y0) < 2) return [H(x0, y1, x1 - x0)];
+  const s = y1 > y0 ? 1 : -1, r = Math.max(0, Math.min(6, Math.abs(y1 - y0) / 2, xm - x0, x1 - xm)), out = [];
+  if (xm - r - x0 > 0) out.push(H(x0, y0, xm - r - x0));
+  if (r > 0) out.push({ k: 'a', m: M(r, 0, 0, s * r, xm - r, y0) });
+  if (Math.abs(y1 - y0) - 2 * r > 0) out.push(V(xm, Math.min(y0, y1) + r, Math.abs(y1 - y0) - 2 * r));
+  if (r > 0) out.push({ k: 'a', m: M(0, s * r, r, 0, xm, y1 - s * r) });
+  if (x1 - xm - r > 0) out.push(H(xm + r, y1, x1 - xm - r));
+  return out;
+};
+const head = (x, y) => M(1, 0, 0, 1, x, y);
+const perms = (l) => (l.length <= 1 ? [l] : [].concat(...l.map((x, i) => perms(l.slice(0, i).concat(l.slice(i + 1))).map((r) => [x].concat(r)))));
+// Reihenfolge der Spuren: die mit den wenigsten Kreuzungen und ohne Linien, die dicht nebeneinander herlaufen.
+const lanes = (ids, x0, room, spec) => {
+  const step = ids.length > 1 ? Math.max(4, Math.min(10, room / (ids.length - 1))) : 0, sp = {};
+  ids.forEach((id) => { sp[id] = spec(id); });
+  const score = (order) => {
+    const segs = [];
+    order.forEach((id, i) => {
+      const x = Math.round(x0 + i * step), q = sp[id], ys = q.outs.concat(q.ins).map((o) => o.y);
+      q.outs.forEach((o) => segs.push({ id, h: 1, x0: o.x, x1: x, y: o.y }));
+      q.ins.forEach((o) => segs.push({ id, h: 1, x0: x, x1: o.x, y: o.y }));
+      segs.push({ id, h: 0, x, y0: Math.min(...ys), y1: Math.max(...ys) });
+    });
+    let n = 0;
+    segs.forEach((a, i) => segs.slice(i + 1).forEach((b) => {
+      if (a.id === b.id) return;
+      if (a.h && b.h) { if (Math.abs(a.y - b.y) < 10 && Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 2) n += 20; return; }
+      if (!a.h && !b.h) return;
+      const h = a.h ? a : b, v = a.h ? b : a;
+      if (v.x > h.x0 + 1 && v.x < h.x1 - 1 && h.y > v.y0 + 1 && h.y < v.y1 - 1) n += 1;
+    }));
+    return n;
+  };
+  let best = ids, bs = score(ids);
+  if (ids.length <= 6) perms(ids).forEach((o) => { const v = score(o); if (v < bs) { bs = v; best = o; } });
+  const out = {};
+  best.forEach((id, i) => { out[id] = Math.round(x0 + i * step); });
+  return out;
+};
+
+// Quellen: Buchstabe und Farbe bleiben fest, auch wenn eine Quelle abgehakt ist. Keine Seriennummern.
+const SOURCES = [
+  { id: 'e', title: 'E: SD-Karte', locked: true },
+  { id: 'f', title: 'F: SD-Karte' },
+  { id: 'o', title: 'D:\\Temp\\Osmo', dir: true },
+  { id: 'g', title: 'G: SD-Karte' },
+  { id: 'n', title: 'D:\\Import\\Nachtrag', dir: true, extra: true },
+];
+SOURCES.forEach((s, i) => { s.letter = 'ABCDE'[i]; s.color = SRC_C[i]; });
+const SRC = {};
+SOURCES.forEach((s) => { SRC[s.id] = s; });
+// Blöcke: zusammenhängende Aufnahmen über alle Quellen; Sessions entstehen aus ihnen nach der Lücke.
+// Bei 90 min: b1 | b2+b3 | b4+b5 | b6. b1→b2 sind 100 min, b2→b3 45 min, b4→b5 35 min.
+const P = (src, k, dev, n, gb) => ({ src, k, dev, n, gb });
+const BLOCKS = [
+  { id: 'b1', a: '2026-12-05T20:10', b: '2026-12-05T22:15', parts: [P('e', 'v', 'Lumix', 3, 0.5), P('e', 'f', 'Lumix', 1204, 9.8)] },
+  { id: 'b2', a: '2026-12-05T23:55', b: '2026-12-06T01:35', parts: [P('e', 'v', 'Lumix', 3, 0.5), P('e', 'f', 'Lumix', 2410, 19.6), P('f', 'a', 'X8', 8, 1.9), P('n', 'v', 'GoPro', 4, 3.2)] },
+  { id: 'b3', a: '2026-12-06T02:20', b: '2026-12-06T03:20', parts: [P('e', 'v', 'Lumix', 2, 0.4), P('e', 'f', 'Lumix', 1460, 11.9), P('f', 'a', 'X8', 4, 0.9)] },
+  { id: 'b4', a: '2026-12-06T22:00', b: '2026-12-07T01:05', parts: [P('e', 'v', 'Lumix', 2, 0.4), P('e', 'f', 'Lumix', 1520, 12.4), P('f', 'a', 'X8', 18, 4.1), P('o', 'v', 'DJI', 4, 2.7), P('g', 'a', 'H6', 9, 2.0)] },
+  { id: 'b5', a: '2026-12-07T01:40', b: '2026-12-07T04:10', parts: [P('e', 'v', 'Lumix', 2, 0.3), P('e', 'f', 'Lumix', 913, 7.4), P('f', 'a', 'X8', 10, 2.3), P('o', 'v', 'DJI', 2, 1.4), P('g', 'a', 'H6', 5, 1.1)] },
+  { id: 'b6', a: '2026-12-08T15:02', b: '2026-12-08T15:20', parts: [P('e', 'f', 'Lumix', 8, 0.1)] },
+];
+const UNDATED = { src: 'o', n: 37 };
+// Die Lücke rastet auf Stufen; 90 min ist die mittlere.
+const GAPS = [1, 2, 5, 10, 15, 20, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240, 300, 360, 480, 720, 1440];
+const gapWord = (m, long) => (m < 120 ? m + (long ? ' Minuten' : ' min') : (m / 60).toLocaleString('de-DE') + (long ? ' Stunden' : ' h'));
+// Vorhandene Event-Ordner: Inhalt je Typ, Geräte, Zeitspanne aus den Dateinamen.
+const Z = { n: 0, gb: 0 };
+const Q = (x) => (x ? { n: x[0], gb: x[1] } : Z);
+const E = (id, iso, name, devs, v, f, a, legacy, from, to) => ({
+  id, iso, name, devs, legacy: !!legacy, existing: true, rows: { v: Q(v), f: Q(f), a: Q(a) },
+  from: from || iso + 'T21:30', to: to || isoOf(T(iso + 'T12:00') + 864e5) + 'T05:00',
+});
+const D_EVENTS = [
+  E('tg', '2026-12-05', 'Tiefgang', ['Lumix', 'X8', 'DJI'], [4, 1.2], [2100, 17.1], [8, 1.9], false, '2026-12-05T19:40', '2026-12-06T03:30'),
+  E('us', '2026-11-29', 'Ueberschall', ['Lumix', 'H6'], [9, 6.1], [804, 19.6], [9, 6.8]),
+  E('hw', '2026-11-21', 'Heidewitzka', ['Lumix', 'X8'], null, [340, 8.1], [12, 12.4]),
+  E('kk', '2026-11-14', 'Kellerklang', ['Lumix', 'X8', 'DJI'], [53, 34.0], [1204, 29.1], [14, 13.9]),
+  E('bg', '2026-11-07', 'Bassgewitter', ['Lumix', 'X8', 'GoPro'], [22, 18.3], [950, 23.0], [11, 10.2]),
+  E('hr', '2026-10-31', 'Halloween Rave', ['Lumix', 'X8', 'DJI'], [38, 17.2], [1120, 27.0], [14, 14.3]),
+  E('hk', '2026-10-24', 'Hafenklang', ['Lumix', 'X8'], [12, 8.4], [688, 16.5], [10, 9.6]),
+  E('u2', '2026-10-17', 'Überschall', ['Lumix', 'H6'], null, [951, 44.1], [8, 6.1], true),
+  E('ns', '2026-10-10', 'Nachtschicht', ['Lumix', 'X8'], [6, 3.9], [512, 12.3], [9, 8.8], true),
+  E('lp', '2026-10-03', 'Lichtspiel', ['Lumix', 'DJI'], [17, 11.0], [733, 17.6], null),
+  E('th', '2026-09-26', 'Tanzhalle', ['Lumix', 'X8'], [8, 5.2], [866, 20.8], [12, 11.7]),
+  E('u3', '2026-09-19', 'Uberschall', ['Lumix'], null, [702, 17.1], null, true),
+];
+// „Ändern…“ steht im Entwurf für die Ordnerauswahl der App: sie wechselt zwischen diesen beiden.
+const ROOTS = [
+  { id: 'd', path: 'D:\\Aufnahmen', free: '1,42 TB frei', events: D_EVENTS },
+  { id: 'x', path: 'K:\\Archiv', free: '3,61 TB frei', events: [] },
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.mq = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 899px)') : null;
+    this.state = {
+      checked: { e: true, f: true, o: true, g: false, n: false }, extra: false, gap: 90,
+      assign: { b1: 'tg', b2: 'tg', b3: 'tg', b4: 'n1', b5: 'n1' }, created: [{ id: 'n1', name: '' }], next: 2,
+      root: 'd', more: false, menu: null, menuPos: null, tab: 'ses', narrow: !!(this.mq && this.mq.matches),
+      hover: null, pin: null, geo: null, nameErr: null,
+      drag: null, pick: null, report: false, del: '', flash: null, status: '', toast: false, pq: '',
+    };
+    this.p = null;
+    this.raf = 0;
+    this.guardAt = 0;
+    this.geoSig = '';
+    this.lastW = 0;
+    this.links = null;
+    this.tick = this.tick.bind(this);
+    this.onMove = (e) => this.move(e);
+    this.onUp = (e) => this.up(e);
+    this.onCancel = (e) => this.cancel(e);
+    this.ctx = (e) => { if (this.p) e.preventDefault(); };
+    this.leave = (e) => { if (e.pointerType === 'mouse' && this.state.hover) this.setState({ hover: null }); };
+    this.onMq = () => this.setState({ narrow: !!this.mq.matches, menu: null, pick: null, hover: null, pin: null });
+    // Positionen von Menü und Zielauswahl gelten nur für eine Breite.
+    this.onResize = () => { const w = window.innerWidth; if (w !== this.lastW) { this.lastW = w; if (this.state.menu || this.state.pick) this.setState({ menu: null, pick: null }); } };
+    // Läuft das Ziehen per Touch, darf nichts scrollen; Reacts Touch-Listener sind passiv.
+    this.onTouchMove = (ev) => { if (this.p && this.p.active && ev.cancelable) ev.preventDefault(); };
+    this.setRef = (el) => {
+      if (this.rootEl) this.rootEl.removeEventListener('touchmove', this.onTouchMove);
+      this.rootEl = el;
+      if (el) el.addEventListener('touchmove', this.onTouchMove, { passive: false });
+    };
+    this.setScrRef = (el) => { this.scrEl = el; };
+    this.setBandRef = (el) => { this.bandEl = el; };
+    this.setCntRef = (el) => { this.cntEl = el; this.observe(); };
+    this.setDropRef = (el) => { this.dropEl = el; };
+    this.closeRef = (el) => { if (el && this.focusClose) { this.focusClose = false; el.focus(); } };
+    this.dlgRef = (el) => { this.dlgEl = el; };
+  }
+
+  componentDidMount() {
+    if (this.mq && this.mq.addEventListener) this.mq.addEventListener('change', this.onMq);
+    this.lastW = window.innerWidth;
+    window.addEventListener('resize', this.onResize);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { this.geoSig = ''; this.measure(); });
+    this.measure();
+  }
+
+  // Erst den Fokus dorthin, wo er hingehört; dann die Pfeile nach den neuen Box-Positionen.
+  componentDidUpdate() {
+    if (this.focusAfter) {
+      const el = document.getElementById(this.focusAfter);
+      this.focusAfter = null;
+      if (el && el.offsetParent !== null) el.focus();
+    }
+    this.measure();
+  }
+
+  componentWillUnmount() {
+    if (this.mq && this.mq.removeEventListener) this.mq.removeEventListener('change', this.onMq);
+    window.removeEventListener('resize', this.onResize);
+    if (this.ro) this.ro.disconnect();
+    if (this.p) clearTimeout(this.p.timer);
+    clearTimeout(this.flashT);
+    clearTimeout(this.delT);
+    clearTimeout(this.toastT);
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.setRef(null);
+  }
+
+  // Ändert eine Spalte ihre Höhe oder die Seite ihre Breite, werden die Pfeile neu berechnet.
+  observe() {
+    if (typeof ResizeObserver === 'undefined' || !this.cntEl) return;
+    if (!this.ro) this.ro = new ResizeObserver(() => this.measure());
+    this.ro.disconnect();
+    this.ro.observe(this.cntEl);
+    this.cntEl.querySelectorAll('.col').forEach((c) => this.ro.observe(c));
+  }
+
+  // Pfeile aus den echten Box-Positionen, relativ zum scrollenden Inhalt: Scrollen verschiebt sie nicht.
+  measure() {
+    const el = this.cntEl, st = this.state;
+    if (!el || st.narrow || !this.links) {
+      if (st.geo) { this.geoSig = ''; this.setState({ geo: null }); }
+      return;
+    }
+    const c = el.getBoundingClientRect();
+    if (!c.width) return;
+    const B = {};
+    el.querySelectorAll('[data-box]').forEach((b) => {
+      const r = b.getBoundingClientRect();
+      if (!r.height) return;
+      const rows = [...b.querySelectorAll('[data-r]')].map((q) => { const z = q.getBoundingClientRect(); return Math.round((z.top + z.bottom) / 2 - c.top); });
+      B[b.getAttribute('data-box')] = { l: Math.round(r.left - c.left), r: Math.round(r.right - c.left), t: r.top - c.top, b: r.bottom - c.top, rows };
+    });
+    const mid = (k) => (B[k].rows.length === 3 ? B[k].rows[1] : Math.round((B[k].t + B[k].b) / 2));
+    const geo = { left: [], right: [], heads: [] };
+    // Jeder Ast verlässt die Quelle auf der Zeile ihres Haupttyps und trifft die Session auf der Zeile dessen, was er bringt.
+    const row = (k, kind) => (B[k].rows.length === 3 ? B[k].rows['vfa'.indexOf(kind)] : mid(k));
+    // Links: je Quelle eine Spur; zu jeder Session, die Dateien von ihr hat, ein Ast mit eigener Spitze.
+    const L = this.links.left.filter((l) => B['s:' + l.src] && B['x:' + l.ses]);
+    if (L.length) {
+      const srcs = [...new Set(L.map((l) => l.src))], entry = {};
+      const xs = Math.max(...srcs.map((s) => B['s:' + s].r)), xt = Math.min(...L.map((l) => B['x:' + l.ses].l));
+      [...new Set(L.map((l) => l.ses))].forEach((x) => 'vfa'.split('').forEach((kind) => {
+        const inc = L.filter((l) => l.ses === x && l.k === kind), y = row('x:' + x, kind), n = inc.length;
+        inc.forEach((l, i) => { entry[l.src + '>' + x] = Math.round(y + (n > 1 ? -6 + (12 * i) / (n - 1) : 0)); });
+      }));
+      const exitY = (s) => row('s:' + s, L.find((l) => l.src === s).sk);
+      const lane = lanes(srcs, xs + 8, xt - xs - 28, (s) => ({
+        outs: [{ x: B['s:' + s].r, y: exitY(s) }],
+        ins: L.filter((l) => l.src === s).map((l) => ({ x: B['x:' + l.ses].l, y: entry[l.src + '>' + l.ses] })),
+      }));
+      L.forEach((l) => {
+        const y1 = entry[l.src + '>' + l.ses], x1 = B['x:' + l.ses].l;
+        geo.left.push({ g: 's' + l.src, c: l.c, keys: l.keys, segs: route(B['s:' + l.src].r - 2, exitY(l.src), lane[l.src], y1, x1 - 6), h: head(x1 - 1, y1) });
+      });
+    }
+    // Rechts: die Sessions eines Events laufen auf einer Spur zusammen, eine Spitze am Event.
+    const R = this.links.right.filter((l) => B['x:' + l.ses] && B['e:' + l.evt]);
+    if (R.length) {
+      const evs = [...new Set(R.map((l) => l.evt))].sort((a, b) => B['e:' + a].t - B['e:' + b].t), entry = {};
+      const xr = Math.max(...R.map((l) => B['x:' + l.ses].r)), xe = Math.min(...evs.map((e) => B['e:' + e].l));
+      evs.forEach((e) => {
+        // Gerade, wenn eine Session schon auf Höhe des Events liegt; sonst die Zeile, die ihren Sessions am nächsten ist.
+        const k = 'e:' + e, ex = R.filter((l) => l.evt === e).map((l) => mid('x:' + l.ses)), rows = B[k].rows.length === 3 ? B[k].rows : [mid(k)];
+        const avg = sum(ex, (y) => y) / ex.length;
+        let y1 = ex.find((y) => y >= rows[0] - 11 && y <= rows[rows.length - 1] + 11);
+        if (y1 === undefined) y1 = rows.reduce((a, y) => (Math.abs(y - avg) < Math.abs(a - avg) ? y : a), rows[0]);
+        entry[e] = y1;
+      });
+      const lane = lanes(evs, xr + 14, xe - xr - 34, (e) => ({
+        outs: R.filter((l) => l.evt === e).map((l) => ({ x: B['x:' + l.ses].r, y: mid('x:' + l.ses) })),
+        ins: [{ x: B['e:' + e].l, y: entry[e] }],
+      }));
+      evs.forEach((e) => {
+        const k = 'e:' + e, inc = R.filter((l) => l.evt === e), y1 = entry[e];
+        inc.forEach((l) => geo.right.push({ g: 'e' + e, c: l.c, keys: l.keys, segs: route(B['x:' + l.ses].r, mid('x:' + l.ses), lane[e], y1, B[k].l - 6) }));
+        geo.heads.push({ g: 'e' + e, c: inc[0].c, keys: [...new Set([].concat(...inc.map((l) => l.keys)))], h: head(B[k].l - 1, y1) });
+      });
+    }
+    const sig = JSON.stringify(geo);
+    if (sig !== this.geoSig) { this.geoSig = sig; this.setState({ geo }); }
+  }
+
+  rootObj() { return ROOTS.find((r) => r.id === this.state.root) || ROOTS[0]; }
+
+  inGap(e, s) {
+    const g = this.state.gap * 60000;
+    return T(e.from) <= s.end + g && T(e.to) >= s.start - g;
+  }
+
+  // Sessions über alle angekreuzten Quellen gemeinsam, nach Aufnahmezeit; eine neue beginnt nach mehr als gap Minuten.
+  sessionsOf(st) {
+    const out = [];
+    BLOCKS.forEach((b) => {
+      const parts = b.parts.filter((p) => st.checked[p.src] && (!SRC[p.src].extra || st.extra)).map((p) => ({ ...p, block: b.id }));
+      if (!parts.length) return;
+      const a = T(b.a), z = T(b.b), last = out[out.length - 1];
+      if (last && (a - last.end) / 60000 <= st.gap) { last.end = Math.max(last.end, z); last.blocks.push(b.id); last.raw = last.raw.concat(parts); }
+      else out.push({ id: b.id, start: a, end: z, blocks: [b.id], raw: parts });
+    });
+    out.forEach((s, i) => {
+      s.rows = {};
+      KINDS.forEach((K) => { const l = s.raw.filter((p) => p.k === K.k); s.rows[K.k] = { n: sum(l, (p) => p.n), gb: sum(l, (p) => p.gb) }; });
+      s.srcs = SOURCES.filter((x) => s.raw.some((p) => p.src === x.id)).map((x) => x.id);
+      s.devs = DEVS.filter((d) => s.raw.some((p) => p.dev === d));
+      s.total = sum(s.raw, (p) => p.n);
+      const pv = out[i - 1], nx = out[i + 1], far = 6 * 3600000;
+      s.isolated = s.total < 5 && (!pv || s.start - pv.end > far) && (!nx || nx.start - s.end > far);
+      s.small = s.total < 10 && !s.isolated;
+    });
+    return out;
+  }
+
+  // Meldungen erscheinen 5 s als Toast über der Fußleiste; vorgelesen werden sie aus der Fußleiste.
+  say(status) {
+    clearTimeout(this.toastT);
+    this.setState({ status, toast: !!status });
+    if (status) this.toastT = setTimeout(() => this.setState({ toast: false }), 5000);
+  }
+
+  flashOn(target, sid) {
+    clearTimeout(this.flashT);
+    this.setState({ flash: { target, sid } });
+    this.flashT = setTimeout(() => this.setState({ flash: null }), 700);
+  }
+
+  // Neue Events leben nur, solange eine Session auf sie zeigt.
+  settle(patch) {
+    const st = this.state, assign = patch.assign || st.assign, used = new Set(Object.values(assign));
+    this.setState({ ...patch, assign, created: (patch.created || st.created).filter((c) => used.has(c.id)) });
+  }
+
+  // Hervorheben: Maus beim Überfahren, sonst Antippen (bleibt, bis man woanders hin tippt).
+  enter(e, key) {
+    if (e.pointerType !== 'mouse' || this.p || this.state.narrow) return;
+    if (this.state.hover !== key) this.setState({ hover: key });
+  }
+
+  pinIt(e, key) {
+    if (this.state.narrow || Date.now() - this.guardAt < 400) return;
+    if (e.target.closest && e.target.closest('button, input, label, a')) return;
+    this.setState({ pin: this.state.pin === key ? null : key });
+  }
+
+  // Ziehen: Maus und Stift nach 5 px, Touch nach 320 ms Halten.
+  down(e, sid) {
+    const st = this.state;
+    if (this.p || st.pick || st.report || st.menu || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const t = e.target;
+    if (t.closest && t.closest('button, input, label, a')) return;
+    const touch = e.pointerType === 'touch', el = e.currentTarget;
+    const p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, sid, touch, el, active: false, travel: false, timer: 0 };
+    this.p = p;
+    if (!touch) {
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* Zeiger schon fort */ }
+    } else {
+      p.timer = setTimeout(() => { if (this.p === p) this.begin(true); }, 320);
+    }
+  }
+
+  begin(longPress) {
+    const p = this.p;
+    p.active = true;
+    p.timer = 0;
+    p.ax = p.x;
+    p.ay = p.y;
+    p.fresh = 4;
+    // Handy: Die Leiste erscheint auf der anderen Hälfte als der Finger.
+    p.top = this.state.narrow && p.y0 > window.innerHeight / 2;
+    try { p.el.setPointerCapture(p.id); } catch (err) { /* Zeiger schon fort */ }
+    if (longPress) { try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { /* keine Haptik */ } }
+    this.setState({ drag: { id: p.sid, x: p.x, y: p.y, over: null, touch: p.touch, top: p.top, sx: null, sy: null, ...this.ghostAt(p) }, pick: null, menu: null, hover: null });
+    if (!this.raf) this.raf = requestAnimationFrame(this.tick);
+  }
+
+  move(e) {
+    const p = this.p;
+    if (!p || e.pointerId !== p.id) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (!p.active) {
+      const d = Math.hypot(p.x - p.x0, p.y - p.y0);
+      if (p.timer) { if (d > 8) { clearTimeout(p.timer); this.p = null; } return; }
+      if (d < 5) return;
+      this.begin(false);
+    }
+    // Ein Ziel zählt erst nach 14 px Weg: Taucht die Leiste unter dem Finger auf, fängt ein Zittern keinen Drop.
+    if (!p.travel && Math.hypot(p.x - p.ax, p.y - p.ay) > 14) p.travel = true;
+    p.dirty = true;
+  }
+
+  // Ein Frame: am Rand weiterrollen, Ziel unter dem Zeiger, Gummiband vom Session-Ausgang zum Zeiger.
+  tick() {
+    const p = this.p;
+    if (!p || !p.active) { this.raf = 0; return; }
+    let rolled = false;
+    const el = this.scrEl, narrow = this.state.narrow;
+    if (el && !narrow) {
+      // Erst nach 250 ms am Rand, langsam am inneren Saum, schnell ganz am Rand.
+      const r = el.getBoundingClientRect(), top = this.bandEl ? this.bandEl.getBoundingClientRect().bottom : r.top, B = 56, now = performance.now();
+      const d = p.y < top + B ? p.y - top - B : p.y > r.bottom - B ? p.y - r.bottom + B : 0;
+      if (!d) p.edge = 0;
+      else if (!p.edge) p.edge = now;
+      else if (now - p.edge > 250) {
+        const k = Math.min(1, Math.abs(d) / B), b = el.scrollTop;
+        el.scrollTop += Math.sign(d) * Math.max(1, Math.round(20 * k * k));
+        rolled = el.scrollTop !== b;
+      }
+    }
+    const pe = narrow ? null : document.getElementById('pt-' + p.sid), pr = pe ? pe.getBoundingClientRect() : null;
+    const sx = pr ? Math.round(pr.left + pr.width / 2) : null, sy = pr ? Math.round(pr.top + pr.height / 2) : null;
+    const over = this.overAt(p), drag = this.state.drag;
+    if (p.dirty || rolled || p.fresh > 0 || over !== drag.over || sx !== drag.sx || sy !== drag.sy) {
+      p.dirty = false;
+      p.fresh -= 1;
+      this.setState({ drag: { ...drag, x: p.x, y: p.y, over, sx, sy, ...this.ghostAt(p) } });
+    }
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  // Ein Ziel zählt erst nach 14 px Weg und erst, wenn der Zeiger das Ziel verlassen hat, auf dem das Ziehen begann.
+  overAt(p) {
+    if (p.z0 === undefined) {
+      if (this.state.narrow && !this.dropEl) return null;
+      p.z0 = this.zoneAt(p.ax, p.ay);
+    }
+    const z = this.zoneAt(p.x, p.y);
+    if (z !== p.z0) p.left = true;
+    return p.travel && p.left ? z : null;
+  }
+
+  ghostAt(p) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (!p.touch) return { gx: Math.round(p.x + 330 > vw ? p.x - 326 : p.x + 18), gy: Math.round(Math.min(p.y + 16, vh - 60)) };
+    // Touch: über dem Finger, und nie über den Kacheln der Leiste.
+    const r = this.dropEl ? this.dropEl.getBoundingClientRect() : null;
+    const gy = p.top ? Math.max(r ? r.bottom + 8 : 8, p.y - 64) : Math.max(8, Math.min(p.y - 64, (r ? r.top : vh) - 44));
+    return { gx: Math.round(Math.max(8, Math.min(p.x - 100, vw - 236))), gy: Math.round(gy) };
+  }
+
+  zoneAt(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    const zone = hit && hit.closest ? hit.closest('[data-drop]') : null;
+    return zone ? zone.getAttribute('data-drop') : null;
+  }
+
+  end() {
+    const p = this.p;
+    this.p = null;
+    if (!p) return null;
+    clearTimeout(p.timer);
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    try { if (p.el.hasPointerCapture(p.id)) p.el.releasePointerCapture(p.id); } catch (err) { /* schon frei */ }
+    return p;
+  }
+
+  up(e) {
+    const p = this.p;
+    if (!p || e.pointerId !== p.id) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    const over = p.active ? this.overAt(p) : null;
+    this.end();
+    if (!p.active) return;
+    // Der click, den der Browser nach dem Loslassen schickt, darf weder hervorheben noch ein Blatt schließen.
+    this.guardAt = Date.now();
+    this.setState({ drag: null });
+    if (over) this.dropOn(over, p.sid);
+    else this.say('Nicht zugeordnet: auf ein Event oder auf „Neues Event“ ziehen und dort loslassen.');
+  }
+
+  cancel(e) {
+    if (!this.p || e.pointerId !== this.p.id) return;
+    const p = this.end();
+    if (p.active) this.setState({ drag: null });
+  }
+
+  dropOn(target, sid) {
+    if (target === 'more') { this.openPick(sid, null); return 'more'; }
+    const st = this.state, s = this.sessionsOf(st).find((x) => x.id === sid);
+    if (!s) return null;
+    if (target !== 'new' && s.blocks.every((b) => st.assign[b] === target)) { this.say('War schon dort zugeordnet.'); return 'same'; }
+    if (st.status) this.say('');
+    this.flashOn(this.assignTo(target, s.blocks), sid);
+    return 'ok';
+  }
+
+  // Zuordnungen hängen an den Blöcken: Ändert sich die Lücke, behält jede Hälfte einer Nacht ihr Ziel.
+  assignTo(target, blocks) {
+    const st = this.state, assign = { ...st.assign };
+    let created = st.created, next = st.next, tab = st.tab;
+    if (target === 'new') {
+      target = 'n' + next;
+      next += 1;
+      created = created.concat([{ id: target, name: '' }]);
+      // Das neue Event hat sein Namensfeld im Titel: dorthin der Fokus, auf dem Handy mit Wechsel zum Ziel.
+      this.focusAfter = 'nm-' + target;
+      if (st.narrow) tab = 'tgt';
+    }
+    blocks.forEach((b) => { assign[b] = target; });
+    this.settle({ assign, created, next, tab, pick: null, nameErr: null });
+    return target;
+  }
+
+  unassign(sid) {
+    const assign = { ...this.state.assign }, s = this.sessionsOf(this.state).find((x) => x.id === sid);
+    (s ? s.blocks : []).forEach((b) => { delete assign[b]; });
+    this.settle({ assign, pick: null });
+  }
+
+  openPick(sid, el) {
+    const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    this.focusClose = true;
+    this.returnFocus = el && el.id ? el.id : null;
+    this.setState({ pick: { sid, ax: r ? Math.round(r.right) : 0, ay: r ? Math.round(r.top) : 0 }, pq: '', menu: null, hover: null, pin: null });
+  }
+
+  pickTarget(target) {
+    const pk = this.state.pick;
+    if (!pk) return;
+    this.focusAfter = this.returnFocus;
+    if (target === 'none') { this.unassign(pk.sid); this.say('Ohne Ziel: Die Session bleibt auf der Karte.'); return; }
+    if (this.dropOn(target, pk.sid) === 'same') this.setState({ pick: null });
+  }
+
+  toggleMenu(id, el) {
+    if (this.state.menu === id) { this.setState({ menu: null }); return; }
+    const b = el.getBoundingClientRect(), band = this.bandEl ? this.bandEl.getBoundingClientRect() : { right: window.innerWidth, top: 0 };
+    this.menuBtn = el.id;
+    this.focusAfter = id === 'src' ? 'm-add' : id === 'ses' ? 'gap' : 'm-root';
+    this.setState({ menu: id, menuPos: { right: Math.max(8, Math.round(band.right - b.right)), top: Math.round(b.bottom - band.top + 6) }, pin: null, hover: null });
+  }
+
+  setRoot(id) {
+    const st = this.state, old = this.rootObj(), to = ROOTS.find((r) => r.id === id);
+    if (!to || id === st.root) return;
+    const assign = {};
+    let lost = 0;
+    Object.keys(st.assign).forEach((k) => {
+      if (st.created.some((c) => c.id === st.assign[k])) assign[k] = st.assign[k];
+      else lost += 1;
+    });
+    this.settle({ assign, root: id, more: false });
+    this.say('Zielordner ' + to.path + '.' + (lost ? ' Zuordnungen zu Events in ' + old.path + ' gelöst; neue Events gehen mit.' : ''));
+  }
+
+  renameDraft(id, name) {
+    this.setState({ created: this.state.created.map((c) => (c.id === id ? { ...c, name } : c)), nameErr: null });
+  }
+
+  // Gleicher Name (Schreibweise egal): vorhandenes Event in der Lücke einer seiner Sessions, sonst ein neues dieses Laufs.
+  match(id, name, sessions) {
+    const st = this.state, f = fold(name);
+    if (!f) return { join: null, merge: null, same: [] };
+    const mine = sessions.filter((s) => s.blocks.some((b) => st.assign[b] === id));
+    const same = this.rootObj().events.filter((x) => fold(x.name) === f);
+    return {
+      join: same.find((x) => mine.some((s) => this.inGap(x, s))) || null,
+      merge: st.created.find((x) => x.id !== id && x.name.trim() && fold(x.name) === f) || null,
+      same,
+    };
+  }
+
+  commitName(id) {
+    const st = this.state, ev = st.created.find((c) => c.id === id);
+    if (!ev || !ev.name.trim() || BAD.test(ev.name)) return false;
+    const name = ev.name.trim().replace(/\s+/g, ' '), r = this.match(id, name, this.sessionsOf(st)), into = r.join || r.merge;
+    if (into) {
+      const assign = { ...st.assign };
+      Object.keys(assign).forEach((k) => { if (assign[k] === id) assign[k] = into.id; });
+      this.settle({ assign });
+      this.flashOn(into.id, null);
+      this.say(r.join ? 'Zum vorhandenen Event ' + into.iso + ' - ' + into.name + ' hinzugefügt.' : 'Gemeinsamer Ordner mit „' + into.name + '“.');
+      return true;
+    }
+    if (name !== ev.name) this.setState({ created: st.created.map((c) => (c.id === id ? { ...c, name } : c)) });
+    return false;
+  }
+
+  // Vor Prüfen und Kopieren gelten getippte Namen als bestätigt (gleicher Name = ein Ordner).
+  commitAll() {
+    let moved = false;
+    this.state.created.map((c) => c.id).forEach((id) => { if (this.commitName(id)) moved = true; });
+    return moved;
+  }
+
+  naming(e, sessions, root, folder) {
+    const name = e.name, f = fold(name), r = this.match(e.id, name, sessions);
+    let hint = '', hc = '#93c5fd';
+    if (BAD.test(name)) { hint = 'Nicht erlaubt in Ordnernamen: \\ / : * ? " < > |'; hc = '#fca5a5'; }
+    else if (r.join) hint = 'Enter: zum vorhandenen Event ' + folder(r.join);
+    else if (r.merge) hint = 'Enter: gemeinsamer Ordner mit ' + folder(r.merge);
+    else if (r.same.length) { hint = 'Gleicher Name, passt zeitlich nicht: eigener Ordner'; hc = '#fcd34d'; }
+    const seen = new Set([name.trim()]);
+    const sugs = !f ? [] : root.events.concat(this.state.created.filter((x) => x.id !== e.id && x.name.trim()))
+      .filter((x) => { if (seen.has(x.name) || !fold(x.name).startsWith(f)) return false; seen.add(x.name); return true; })
+      .slice(0, 3)
+      .map((x) => ({ label: x.name, sub: x.existing ? dm(x.iso) : 'neu', use: () => { this.focusAfter = 'nm-' + e.id; this.renameDraft(e.id, x.name); } }));
+    return { hint, hc, hasNm: !!hint, sugs };
+  }
+
+  renderVals() {
+    const st = this.state, root = this.rootObj(), sessions = this.sessionsOf(st), narrow = st.narrow, drag = st.drag, flash = st.flash;
+    const evById = {}, sById = {};
+    root.events.concat(st.created).forEach((e) => { evById[e.id] = e; });
+    sessions.forEach((s) => {
+      sById[s.id] = s;
+      s.targets = [...new Set(s.blocks.map((b) => st.assign[b]).filter((t) => evById[t]))];
+      s.loose = s.blocks.some((b) => !evById[st.assign[b]]);
+    });
+    // Was je Event ankommt. Die Zuordnung hängt an den Blöcken, also auch an Teilen einer Session.
+    const agg = () => ({ v: { n: 0, gb: 0 }, f: { n: 0, gb: 0 }, a: { n: 0, gb: 0 }, devs: new Set(), ses: new Set() });
+    const put = (q, s, p) => { q[p.k].n += p.n; q[p.k].gb += p.gb; q.devs.add(p.dev); q.ses.add(s.id); };
+    const inflow = {}, copied = {};
+    sessions.forEach((s) => s.raw.forEach((p) => {
+      const t = st.assign[p.block];
+      if (!evById[t]) return;
+      put(inflow[t] || (inflow[t] = agg()), s, p);
+      copied[p.src] = (copied[p.src] || 0) + p.n;
+    }));
+    // Datum eines neuen Events: das der frühesten zugeordneten Session.
+    const dateOf = (e) => {
+      if (e.existing) return e.iso;
+      const t = BLOCKS.filter((b) => st.assign[b.id] === e.id).map((b) => T(b.a));
+      return t.length ? isoOf(Math.min(...t)) : 'JJJJ-MM-TT';
+    };
+    const folder = (e) => dateOf(e) + ' - ' + (e.name.trim() || '…');
+    const fits = (s) => root.events.filter((e) => this.inGap(e, s));
+    const proposed = new Set();
+    sessions.forEach((s) => { if (!s.targets.length) { const f = fits(s)[0]; if (f) proposed.add(f.id); } });
+    // Beteiligte Events nach Datum; unbeteiligte eingeklappt unter „Weitere im Ziel“.
+    const mainEv = root.events.filter((e) => inflow[e.id] || proposed.has(e.id)).concat(st.created)
+      .sort((a, b) => dateOf(a).localeCompare(dateOf(b)) || (a.existing ? 0 : 1) - (b.existing ? 0 : 1));
+    const mainIds = new Set(mainEv.map((e) => e.id));
+    const num = {};
+    let nn = 0;
+    mainEv.forEach((e) => { if (inflow[e.id] || !e.existing) { nn += 1; num[e.id] = nn; } });
+    const colorOf = (id) => EVT_C[(num[id] - 1) % EVT_C.length];
+    const hlKey = drag ? 'x:' + drag.id : st.hover || st.pin;
+    const dS = drag ? sById[drag.id] : null, over = drag ? drag.over : null;
+    const word = (K, n) => (n === 1 ? K.one : K.many);
+    const rowV = (K, n, gb, plus, port) => ({ k: K.k, isV: K.k === 'v', isF: K.k === 'f', isA: K.k === 'a', n: n ? fmt(n) : '–', word: word(K, n), gb: n ? gbs(gb) : '–', fg: n ? '#f3f4f6' : '#9ca3af', add: plus ? '+' + fmt(plus) : '', port: !!port });
+    const lineC = (key) => (hlKey === key ? '#9ca3af' : '#374151');
+
+    const srcList = SOURCES.filter((s) => !s.extra || st.extra);
+    const nOn = srcList.filter((s) => st.checked[s.id]).length;
+    const sources = srcList.map((s) => {
+      const parts = [];
+      BLOCKS.forEach((b) => b.parts.forEach((p) => { if (p.src === s.id) parts.push(p); }));
+      const on = !!st.checked[s.id], devs = DEVS.filter((d) => parts.some((p) => p.dev === d)).join(', '), key = 's:' + s.id;
+      return {
+        on, off: !on, key, letter: s.letter, color: s.color, title: s.title, tcls: s.dir ? 'mono' : '', devs, offTitle: s.title + ' · ' + devs,
+        rows: KINDS.map((K) => { const l = parts.filter((p) => p.k === K.k); return rowV(K, sum(l, (p) => p.n), sum(l, (p) => p.gb), 0, false); }),
+        pills: s.locked ? [PILL.ro] : [], hasHint: !!s.locked, bc: lineC(key),
+        toggle: () => this.setState({ checked: { ...this.state.checked, [s.id]: !on }, pin: null, hover: null }),
+        enter: (e) => this.enter(e, key), pinIt: (e) => this.pinIt(e, key),
+      };
+    });
+
+    const sessionsV = sessions.map((s) => {
+      const key = 'x:' + s.id, t0 = s.targets[0], title = spanOf(s.start, s.end), dragging = !!dS && dS.id === s.id;
+      const to = s.targets.map((t) => ({ t: String(num[t]), bg: colorOf(t), bd: '0' }));
+      if (s.loose) to.push({ t: '', bg: 'transparent', bd: '2px solid #9ca3af' });
+      const names = s.targets.map((t) => folder(evById[t])).join(', ');
+      const pills = s.isolated ? [PILL.iso] : s.small ? [PILL.small] : [];
+      return {
+        id: s.id, key, title, devs: s.devs.join(', '), pills, hasHint: pills.length > 0,
+        rows: KINDS.map((K) => rowV(K, s.rows[K.k].n, s.rows[K.k].gb, 0, K.k === 'f')),
+        from: s.srcs.map((id) => ({ t: SRC[id].letter, bg: SRC[id].color, bd: '0' })), to,
+        pid: 'pt-' + s.id, rid: 'rt-' + s.id,
+        pw: t0 ? 12 : 14, pbc: t0 ? colorOf(t0) : '#9ca3af', pbg: t0 ? colorOf(t0) : '#1f2937',
+        portLabel: t0 ? 'Ziel von ' + title + ': ' + names + '. Ändern' : 'Ziel für ' + title + ' wählen',
+        routeLabel: 'Von ' + s.srcs.map((id) => SRC[id].letter).join(', ') + ' nach ' + (t0 ? names : 'ohne Ziel') + '. Ziel ändern',
+        bc: dragging ? '#93c5fd' : lineC(key), op: dragging ? '0.55' : '1',
+        pop: flash && flash.sid === s.id ? 'pop' : '',
+        pick: (e) => this.openPick(s.id, e.currentTarget),
+        down: (e) => this.down(e, s.id), enter: (e) => this.enter(e, key), pinIt: (e) => this.pinIt(e, key),
+      };
+    });
+
+    // Ziel-Boxen: Stand NACH dem Import, „+neu“ rechts. Unter dem gezogenen Zeiger schon mit der Session.
+    const preview = (eid) => {
+      if (!dS || over !== eid) return null;
+      const q = agg();
+      dS.raw.forEach((p) => { if (st.assign[p.block] !== eid) put(q, dS, p); });
+      return q;
+    };
+    const unnamed = st.created.filter((c) => !c.name.trim() || BAD.test(c.name));
+    const evBox = (e) => {
+      const ex = !!e.existing, inc = inflow[e.id], pre = preview(e.id), isOver = !!drag && over === e.id, key = 'e:' + e.id;
+      const rows = KINDS.map((K) => {
+        const b = ex ? e.rows[K.k] : Z, i = inc ? inc[K.k] : Z, q = pre ? pre[K.k] : Z;
+        return rowV(K, b.n + i.n + q.n, b.gb + i.gb + q.gb, i.n + q.n, false);
+      });
+      const devSet = new Set(ex ? e.devs : []);
+      [inc, pre].forEach((q) => { if (q) q.devs.forEach((d) => devSet.add(d)); });
+      const pills = [];
+      if (!ex) pills.push(PILL.neu);
+      if (ex && !inc && proposed.has(e.id)) pills.push(PILL.fit);
+      if (e.legacy) pills.push(PILL.old);
+      const nm = ex ? { hint: '', hc: '', hasNm: false, sugs: [] } : this.naming(e, sessions, root, folder);
+      const bad = !ex && BAD.test(e.name);
+      return {
+        isEvt: true, isZone: false, isMore: false, id: e.id, key, folder: folder(e),
+        hasTok: !!num[e.id], num: String(num[e.id] || ''), color: num[e.id] ? colorOf(e.id) : 'transparent',
+        fixed: ex, isNew: !ex, datePart: dateOf(e) + ' -', nid: 'nm-' + e.id, name: e.name, bad,
+        nameAria: 'Name für das neue Event ' + dateOf(e),
+        nbc: bad ? '#f87171' : st.nameErr === e.id ? '#f59e0b' : '#4b5563',
+        setName: (ev) => this.renameDraft(e.id, ev.target.value),
+        nameKey: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); this.commitName(e.id); } },
+        devs: DEVS.filter((d) => devSet.has(d)).join(', ') || '–', rows, pills,
+        hint: nm.hint, hc: nm.hc, hasNm: nm.hasNm, sugs: nm.sugs, hasHint: pills.length > 0 || nm.hasNm || nm.sugs.length > 0,
+        pop: flash && flash.target === e.id ? 'pop' : '',
+        bs: drag && !isOver ? 'dashed' : 'solid', bc: isOver ? '#93c5fd' : drag ? '#3b82f6' : lineC(key),
+        ring: isOver ? RING : 'none', bg: isOver ? '#172554' : '#1f2937',
+        enter: (ev) => this.enter(ev, key), pinIt: (ev) => this.pinIt(ev, key),
+      };
+    };
+    const zoneOver = !!drag && over === 'new';
+    const others = root.events.filter((e) => !mainIds.has(e.id)).sort((a, b) => b.iso.localeCompare(a.iso));
+    const tlist = mainEv.map(evBox).concat([{
+      isEvt: false, isZone: true, isMore: false,
+      zbc: zoneOver ? '#93c5fd' : drag ? '#3b82f6' : '#4b5563', zbg: zoneOver ? '#172554' : 'transparent', zring: zoneOver ? RING : 'none', zfg: zoneOver ? '#dbeafe' : '#e5e7eb',
+      ztitle: zoneOver && dS ? 'Neues Event ' + isoOf(dS.start) : 'Neues Event', zsub: zoneOver ? 'Loslassen legt es an' : 'Session hierher ziehen',
+    }]);
+    if (others.length) {
+      const mo = !!drag && over === 'more';
+      tlist.push({ isEvt: false, isZone: false, isMore: true, moreText: 'Weitere im Ziel (' + others.length + ')', rot: st.more ? 'rotate(180deg)' : 'none', mbc: mo ? '#93c5fd' : drag ? '#3b82f6' : '#374151', mbg: mo ? '#172554' : 'transparent' });
+      if (st.more) others.forEach((e) => tlist.push(evBox(e)));
+    }
+
+    // Wege für die Pfeile; Positionen misst measure() nach dem Rendern.
+    const left = [], right = [], srcKind = {};
+    // Haupttyp: der mit den meisten Dateien.
+    const mainKind = (parts) => KINDS.map((K) => K.k).reduce((a, k) => (sum(parts.filter((p) => p.k === k), (p) => p.n) > sum(parts.filter((p) => p.k === a), (p) => p.n) ? k : a), 'f');
+    SOURCES.forEach((src) => { srcKind[src.id] = mainKind([].concat(...BLOCKS.map((b) => b.parts.filter((p) => p.src === src.id)))); });
+    SOURCES.forEach((src) => sessions.forEach((s) => {
+      if (s.srcs.includes(src.id)) left.push({ src: src.id, ses: s.id, c: src.color, k: mainKind(s.raw.filter((p) => p.src === src.id)), sk: srcKind[src.id], keys: ['s:' + src.id, 'x:' + s.id].concat(s.targets.map((t) => 'e:' + t)) });
+    }));
+    sessions.forEach((s) => s.targets.forEach((t) => {
+      if (num[t]) right.push({ ses: s.id, evt: t, c: colorOf(t), keys: ['x:' + s.id, 'e:' + t].concat(s.srcs.map((id) => 's:' + id)) });
+    }));
+    this.links = { left, right };
+    // Je Farbe erst ein Saum in Hintergrundfarbe, dann die Linie: Was später kommt, kreuzt mit kleiner Lücke.
+    const draws = [];
+    if (st.geo && !narrow) {
+      const on = (it) => !hlKey || it.keys.includes(hlKey);
+      const op = (it) => (on(it) ? 1 : 0.16);
+      const pass = (items) => {
+        const groups = [];
+        items.forEach((it) => { let g = groups.find((x) => x.g === it.g); if (!g) groups.push((g = { g: it.g, l: [] })); g.l.push(it); });
+        groups.forEach((g) => {
+          const seg = (q, c, w, o) => ({ line: q.k === 'l', arc: q.k === 'a', head: false, m: q.m, c, w, o });
+          g.l.forEach((it) => (it.segs || []).forEach((q) => draws.push(seg(q, BG, 7, 1))));
+          g.l.forEach((it) => (it.segs || []).forEach((q) => draws.push(seg(q, it.c, hlKey && on(it) ? 2.5 : 2, op(it)))));
+          g.l.forEach((it) => { if (it.h) draws.push({ line: false, arc: false, head: true, m: it.h, c: it.c, w: 0, o: op(it) }); });
+        });
+      };
+      const all = st.geo.left.concat(st.geo.right, st.geo.heads);
+      pass(all.filter((it) => !hlKey || !on(it)));
+      if (hlKey) pass(all.filter(on));
+    }
+
+    // Fußleiste: was kopiert wird, je Typ; darunter, was ohne Ziel bleibt.
+    const tot = agg();
+    Object.values(inflow).forEach((q) => KINDS.forEach((K) => { tot[K.k].n += q[K.k].n; tot[K.k].gb += q[K.k].gb; }));
+    const nEv = Object.keys(inflow).length, nFiles = sum(KINDS, (K) => tot[K.k].n), nGb = sum(KINDS, (K) => tot[K.k].gb);
+    const evWord = nEv === 1 ? ' Event' : ' Events';
+    const loose = sessions.filter((s) => s.loose);
+    const unnamedId = unnamed.length ? unnamed[0].id : null;
+    const needName = () => {
+      this.focusAfter = 'nm-' + unnamedId;
+      this.setState({ nameErr: unnamedId, tab: narrow ? 'tgt' : st.tab });
+      this.say('Das neue Event ' + dateOf(evById[unnamedId]) + ' braucht noch einen Namen.');
+    };
+
+    // Zielauswahl: Ohne Ziel, Neues Event, die beteiligten Events, dann was zeitlich passt, dann nach Nähe.
+    const ranked = (s) => {
+      const fitS = new Set(s ? fits(s).map((e) => e.id) : []), ref = s ? s.start : 0;
+      const rest = root.events.filter((e) => !num[e.id]).sort((a, b) => (fitS.has(b.id) ? 1 : 0) - (fitS.has(a.id) ? 1 : 0) || Math.abs(T(a.from) - ref) - Math.abs(T(b.from) - ref));
+      return { fitS, list: mainEv.filter((e) => num[e.id]).concat(rest) };
+    };
+    const HOLLOW = '2px solid #9ca3af';
+    const mode = st.report ? 'report' : st.pick && sById[st.pick.sid] ? 'pick' : '';
+    const pS = mode === 'pick' ? sById[st.pick.sid] : null;
+    const pr = ranked(pS), pq = fold(st.pq);
+    const pList = mode === 'pick' ? pr.list.filter((e) => !pq || fold(e.name).includes(pq) || e.iso === undefined || (e.iso || '').includes(st.pq.trim())) : [];
+    const pickTile = (e) => {
+      const cur = !!pS && pS.blocks.every((b) => st.assign[b] === e.id);
+      return {
+        tok: String(num[e.id] || ''), tbg: num[e.id] ? colorOf(e.id) : 'transparent', tbd: num[e.id] ? '0' : '1px solid #4b5563', tfg: '#111827',
+        title: folder(e), cls: 'mono', fg: '#f3f4f6', fit: pr.fitS.has(e.id), cur, hasSub: cur, sub: 'aktuelles Ziel',
+        bc: cur ? '#9ca3af' : '#374151', bg: '#111827', pick: () => this.pickTarget(e.id),
+      };
+    };
+    const noneCur = !!pS && !pS.targets.length;
+    const tiles = mode === 'pick' ? [
+      { tok: '', tbg: 'transparent', tbd: HOLLOW, tfg: '#111827', title: 'Ohne Ziel', cls: '', fg: '#e5e7eb', fit: false, cur: noneCur, hasSub: true, sub: noneCur ? 'aktuell' : 'bleibt auf der Karte', bc: noneCur ? '#9ca3af' : '#374151', bg: 'transparent', pick: () => this.pickTarget('none') },
+      { tok: '+', tbg: '#1e3a8a', tbd: '0', tfg: '#dbeafe', title: 'Neues Event', cls: '', fg: '#bfdbfe', fit: false, cur: false, hasSub: true, sub: isoOf(pS.start), bc: '#3b82f6', bg: 'transparent', pick: () => this.pickTarget('new') },
+    ].concat(pList.slice(0, 10).map(pickTile)) : [];
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1440, vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+    let pos;
+    if (narrow) pos = 'left: 0; right: 0; bottom: 0; width: 100%; max-width: 560px; max-height: 86vh; margin: 0 auto; padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); border-bottom: 0; border-radius: 14px 14px 0 0';
+    else if (mode === 'pick' && st.pick.ax) {
+      const left = Math.max(8, Math.min(st.pick.ax + 8, vw - 368)), top = Math.max(8, Math.min(st.pick.ay - 24, vh - 488));
+      pos = 'left: ' + left + 'px; top: ' + top + 'px; width: 360px; max-height: ' + (vh - top - 8) + 'px; padding: 12px; border-radius: 12px';
+    } else pos = 'left: 0; right: 0; top: 10vh; width: 540px; max-width: calc(100vw - 32px); max-height: 80vh; margin: 0 auto; padding: 16px; border-radius: 12px';
+    const close = () => {
+      this.focusAfter = mode === 'report' ? 'run-copy' : this.returnFocus;
+      this.setState(mode === 'report' ? { report: false } : { pick: null });
+    };
+    const sheet = {
+      show: !!mode, isPick: mode === 'pick', isReport: mode === 'report', pos, dim: narrow || mode === 'report' ? 'rgba(3, 7, 18, 0.6)' : 'transparent',
+      title: mode === 'pick' ? 'Ziel für ' + spanOf(pS.start, pS.end) : 'Bericht',
+      sub: mode === 'pick' ? pS.devs.join(', ') + ' · ' + fmt(pS.total) + ' Dateien' : root.path + ' · alle Kopien per MD5 geprüft',
+      search: root.events.length > 8, pq: st.pq, setPq: (ev) => this.setState({ pq: ev.target.value }),
+      tiles, hasMore: pList.length > 10, more: pList.length - 10 + ' weitere: Suche verfeinern',
+      close, backdrop: () => { if (Date.now() - this.guardAt > 500) close(); },
+      keep: (ev) => ev.preventDefault(),
+      key: (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } },
+    };
+
+    // Bericht: Löschen bietet nur Quellen an, aus denen dieser Lauf kopiert und per MD5 geprüft hat.
+    const cIds = SOURCES.map((s) => s.id).filter((id) => copied[id]);
+    const delIds = cIds.filter((id) => !SRC[id].locked), lockIds = cIds.filter((id) => SRC[id].locked);
+    const delWhat = fmt(sum(delIds, (id) => copied[id])) + ' Originale auf ' + delIds.map((id) => SRC[id].title).join(', ');
+    const report = {
+      rows: mainEv.filter((e) => inflow[e.id]).map((e) => {
+        const q = inflow[e.id], ses = [...q.ses].map((id) => sById[id]);
+        return { tok: String(num[e.id]), color: colorOf(e.id), folder: folder(e), line: fmt(sum(KINDS, (K) => q[K.k].n)) + ' Dateien kopiert · ' + gbs(sum(KINDS, (K) => q[K.k].gb)) + (e.existing ? '' : ' · Ordner neu') + ' · aus ' + (ses.length === 1 ? spanOf(ses[0].start, ses[0].end) : ses.length + ' Sessions') };
+      }),
+      hasLeft: loose.length > 0, left: 'Bleiben auf der Karte: ' + loose.map((s) => spanOf(s.start, s.end)).join(', '),
+      hasLock: lockIds.length > 0, lockInfo: lockIds.map((id) => SRC[id].title).join(', ') + ' schreibgeschützt, Originale bleiben',
+      canDel: delIds.length > 0 && st.del !== 'done', deleted: st.del === 'done', nothing: !delIds.length && !lockIds.length,
+      delLabel: st.del === 'armed' ? 'Nochmal tippen: endgültig löschen' : delWhat + ' löschen', doneText: delWhat + ' gelöscht.',
+      delBg: st.del === 'armed' ? '#991b1b' : 'transparent',
+      del: () => {
+        clearTimeout(this.delT);
+        if (this.state.del === 'armed') {
+          if (Date.now() - this.armedAt < 500) return;
+          this.setState({ del: 'done' });
+          if (this.dlgEl) this.dlgEl.focus();
+          return;
+        }
+        this.armedAt = Date.now();
+        this.setState({ del: 'armed' });
+        this.delT = setTimeout(() => { if (this.state.del === 'armed') this.setState({ del: '' }); }, 6000);
+      },
+    };
+
+    // Handy beim Ziehen: eine Leiste mit Neues Event und den Events, die am ehesten passen.
+    const dr = dS && narrow ? ranked(dS) : null;
+    const dAll = dr ? ['new'].concat(dr.list) : [], dl = dAll.slice(0, 6), top = !!drag && drag.top;
+    const drop = {
+      show: !!drag && narrow, cls: top ? 'top' : '',
+      top: top ? '0' : 'auto', bottom: top ? 'auto' : '0', bt: top ? '0' : '2px solid #3b82f6', bb: top ? '2px solid #3b82f6' : '0',
+      pad: top ? 'calc(12px + env(safe-area-inset-top)) 12px 12px' : '12px 12px calc(12px + env(safe-area-inset-bottom))',
+      tiles: dl.map((e) => {
+        const o = over === (e === 'new' ? 'new' : e.id);
+        if (e === 'new') return { id: 'new', tok: '+', tbg: '#1e3a8a', tbd: '0', tfg: '#dbeafe', date: isoOf(dS.start), name: 'Neues Event', bs: 'dashed', bc: o ? '#93c5fd' : '#60a5fa', bg: o ? '#172554' : 'transparent' };
+        return { id: e.id, tok: String(num[e.id] || ''), tbg: num[e.id] ? colorOf(e.id) : 'transparent', tbd: num[e.id] ? '0' : '1px solid #4b5563', tfg: '#111827', date: dateOf(e) + (dr.fitS.has(e.id) ? ' · passt' : ''), name: e.name.trim() || '…', bs: 'solid', bc: o ? '#93c5fd' : '#374151', bg: o ? '#172554' : '#111827' };
+      }),
+      hasMore: dAll.length > dl.length, more: 'Weitere Events… (' + (dAll.length - dl.length) + ')',
+      moreBc: over === 'more' ? '#93c5fd' : '#4b5563', moreBg: over === 'more' ? '#172554' : '#111827',
+    };
+
+    // Gummiband: vom Ausgang der gezogenen Session gerade zum Zeiger, mit Spitze am Zeiger.
+    let rub = { show: false, line: 'none', head: 'none' };
+    if (drag && !narrow && drag.sx !== null) {
+      const dx = drag.x - drag.sx, dy = drag.y - drag.sy, len = Math.hypot(dx, dy) || 1, cs = dx / len, sn = dy / len;
+      rub = { show: len > 12, line: M(dx - cs * 6, dy - sn * 6, -sn, cs, drag.sx, drag.sy), head: M(cs, sn, -sn, cs, drag.x, drag.y) };
+    }
+    const target = over === 'new' ? 'Neues Event' : over && evById[over] ? folder(evById[over]) : '';
+
+    const gapText = gapWord(st.gap, false);
+    const heads = [
+      ['src', 'Quellen', nOn + ' von ' + srcList.length],
+      ['ses', 'Sessions', sessions.length + ' · Lücke ' + gapText],
+      ['tgt', 'Ziel', root.path],
+    ].map(([id, title, info]) => {
+      const on = st.menu === id;
+      return { hid: 'h-' + id, bid: 'mb-' + id, title, info, on, aria: 'Menü ' + title, bc: on ? '#3b82f6' : 'transparent', bg: on ? '#1e3a8a' : 'transparent', open: (e) => this.toggleMenu(id, e.currentTarget) };
+    });
+    const tab = (id, label, sub) => {
+      const on = st.tab === id;
+      return { tid: 't-' + id, pid: 'p-' + id, label, sub, on, border: on ? '#3b82f6' : '#374151', bg: on ? '#1e3a8a' : '#1f2937', fg: on ? '#eff6ff' : '#e5e7eb', subC: on ? '#bfdbfe' : '#9ca3af', go: () => this.setState({ tab: id, menu: null }) };
+    };
+    const mp = st.menuPos || { right: 12, top: 56 };
+
+    const vals = {
+      setRef: this.setRef, setScrRef: this.setScrRef, setBandRef: this.setBandRef, setCntRef: this.setCntRef, setDropRef: this.setDropRef, closeRef: this.closeRef, dlgRef: this.dlgRef,
+      onMove: this.onMove, onUp: this.onUp, onCancel: this.onCancel, ctx: this.ctx, leave: this.leave, cursor: drag ? 'grabbing' : 'grab',
+      heads, tabs: [tab('src', 'Quellen', nOn + ' von ' + srcList.length), tab('ses', 'Sessions', sessions.length + ' · ' + gapText), tab('tgt', 'Ziel', root.path)],
+      tabMenu: (e) => this.toggleMenu(st.tab, e.currentTarget), tabMenuAria: 'Menü ' + (st.tab === 'src' ? 'Quellen' : st.tab === 'ses' ? 'Sessions' : 'Ziel'),
+      menuOpen: !!st.menu, closeMenu: () => { this.focusAfter = this.menuBtn; this.setState({ menu: null }); },
+      menuKey: (ev) => { if (ev.key === 'Escape' && this.state.menu) { ev.stopPropagation(); this.focusAfter = this.menuBtn; this.setState({ menu: null }); } },
+      menu: { isSrc: st.menu === 'src', isSes: st.menu === 'ses', isTgt: st.menu === 'tgt', right: mp.right, top: mp.top, w: st.menu === 'src' ? 240 : 330, aria: st.menu === 'src' ? 'Quellen' : st.menu === 'ses' ? 'Sessions' : 'Ziel' },
+      addFolder: () => {
+        if (st.extra) { this.setState({ menu: null }); this.say('D:\\Import\\Nachtrag ist schon in den Quellen.'); return; }
+        this.setState({ extra: true, checked: { ...st.checked, n: true }, menu: null });
+        this.say('Ordner D:\\Import\\Nachtrag hinzugefügt.');
+      },
+      gapIdx: Math.max(0, GAPS.indexOf(st.gap)), gapText, gapAria: 'mehr als ' + gapWord(st.gap, true) + ' Lücke',
+      setGap: (ev) => this.setState({ gap: GAPS[+ev.target.value] || 90 }),
+      rootPath: root.path, pickRoot: () => this.setRoot(st.root === 'd' ? 'x' : 'd'),
+      bgClick: (e) => { if (!e.target.closest || e.target.closest('[data-box], [data-drop], button, input, label')) return; if (this.state.pin) this.setState({ pin: null }); },
+      draws, paneRole: narrow ? 'tabpanel' : 'region',
+      paneSrc: 'col' + (st.tab === 'src' ? ' on' : ''), paneSes: 'col' + (st.tab === 'ses' ? ' on' : ''), paneTgt: 'col' + (st.tab === 'tgt' ? ' on' : ''),
+      sources, sessions: sessionsV, noSessions: !sessions.length,
+      hasUndated: !!st.checked[UNDATED.src], undatedText: fmt(UNDATED.n) + ' Dateien ohne Datum',
+      tlist, moreOpen: st.more, toggleMore: () => this.setState({ more: !st.more }),
+      noEvents: !root.events.length, noEventsText: 'Noch keine Events in ' + root.path + '.',
+      summary: nEv ? '→ ' + nEv + evWord + ':\u2002' + KINDS.filter((K) => tot[K.k].n).map((K) => fmt(tot[K.k].n) + ' ' + word(K, tot[K.k].n) + ' ' + gbs(tot[K.k].gb)).join(' · ') : 'Noch nichts zugeordnet',
+      summaryShort: nEv ? '→ ' + nEv + evWord + ' · ' + fmt(nFiles) + ' Dateien · ' + gbs(nGb) : 'Noch nichts zugeordnet',
+      hasLoose: loose.length > 0, looseText: loose.length + (loose.length === 1 ? ' Session' : ' Sessions') + ' ohne Ziel',
+      status: st.status, toast: st.toast && !!st.status,
+      // Erst getippte Namen bestätigen; danach mit dem neuen Stand prüfen.
+      runCheck: () => {
+        if (this.commitAll()) { this.setState({}, () => this.v.runCheck()); return; }
+        if (unnamedId) { needName(); return; }
+        this.say(nEv ? 'Prüfung ok: ' + fmt(nFiles) + ' Dateien, ' + gbs(nGb) + ' nach ' + root.path + ' (' + root.free + ').' : 'Noch nichts zugeordnet.');
+      },
+      runCopy: () => {
+        if (this.commitAll()) { this.setState({}, () => this.v.runCopy()); return; }
+        if (unnamedId) { needName(); return; }
+        this.focusClose = true;
+        this.setState({ report: true, pick: null, menu: null, del: '' });
+      },
+      copyDisabled: !nEv, sheet, report, drop, rub,
+      ghost: drag ? { show: true, x: drag.gx, y: drag.gy, title: (dS ? spanOf(dS.start, dS.end) : '') + (target ? ' → ' + target : '') } : { show: false },
+    };
+    this.v = vals;
+    return vals;
+  }
+}
+</script>
+</body>
+</html>
