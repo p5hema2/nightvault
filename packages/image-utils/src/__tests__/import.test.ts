@@ -434,37 +434,30 @@ describe('eventGroups', () => {
     expect(groups.map((g) => g.folder)).toEqual(['/d/2026-10-17 - Drei']);
   });
 
-  it('joins an existing event of the name within the gap of any of its sessions', () => {
-    // The group's later session lies in the existing folder's night; its earlier one does not.
-    // So does a copy stopped part-way: the folder it began holds only the first session's files.
+  it('joins, per session, the existing event of its name within its own gap', () => {
     const night = existing('2026-10-17 - Eins', '2026-10-17 20-00-00-000.jpg');
-    const [group, ...more] = eventGroups(
-      [s1, s3],
-      named({ 1: 'eins', 3: 'EINS' }),
-      [night],
+    const groups = eventGroups([s1, s3], named({ 1: 'eins', 3: 'EINS' }), [night], 90, '/d');
+    // The later session joins the folder of its night; the earlier one joins nothing.
+    expect(groups.map((g) => [g.folder, g.sessions.map((s) => s.index), g.existing])).toEqual([
+      ['/d/2026-10-03 - eins', [1], false],
+      ['/d/2026-10-17 - Eins', [3], true],
+    ]);
+  });
+
+  it('sends two nights of a recurring name each to its own existing folder', () => {
+    const first = existing('2026-10-03 - Überschall', '2026-10-03 20-00-00-000.jpg');
+    const second = existing('2026-10-17 - Überschall', '2026-10-17 20-00-00-000.jpg');
+    const groups = eventGroups(
+      [s1, s2, s3],
+      named({ 1: 'Überschall', 2: 'Überschall', 3: 'Überschall' }),
+      [second, first],
       90,
       '/d',
     );
-    expect(more).toEqual([]);
-    expect(group).toMatchObject({ date: '2026-10-17', event: 'Eins', existing: true });
-    expect(group!.sessions.map((s) => s.index)).toEqual([1, 3]);
-    expect(group!.folder).toBe('/d/2026-10-17 - Eins');
-  });
-
-  it('sends two nights of a recurring name each to its own folder, the rest to the nearest', () => {
-    const first = existing('2026-10-03 - Überschall', '2026-10-03 20-00-00-000.jpg');
-    const second = existing('2026-10-17 - Überschall', '2026-10-17 20-00-00-000.jpg');
-    const name = named({ 1: 'Überschall', 2: 'Überschall', 3: 'Überschall', 4: 'Überschall' });
-    const groups = eventGroups([s1, s2, s3, s4], name, [second, first], 90, '/d');
-    // Session 2 (10-10 21:00) lies an hour nearer the second night than the first.
     expect(groups.map((g) => [g.folder, g.sessions.map((s) => s.index)])).toEqual([
       ['/d/2026-10-03 - Überschall', [1]],
-      ['/d/2026-10-17 - Überschall', [2, 3, 4]],
-    ]);
-    // Without the second night ticked, the first holds them all; ticking it moves no joined one.
-    const alone = eventGroups([s1, s2], name, [second, first], 90, '/d');
-    expect(alone.map((g) => [g.folder, g.sessions.map((s) => s.index)])).toEqual([
-      ['/d/2026-10-03 - Überschall', [1, 2]],
+      ['/d/2026-10-10 - Überschall', [2]],
+      ['/d/2026-10-17 - Überschall', [3]],
     ]);
   });
 

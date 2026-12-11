@@ -24,11 +24,13 @@ a section header and the whole shoot can be renamed to its capture time, in the 
 
 **Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions, each with
 an event name of its own and the event folder it would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`.
-A name that joins no existing event is one new folder, dated by its earliest session (`eventGroups`). A name that
-joins keeps every session in an existing folder: a session joins the one within its own gap, and one that joins
-none goes to the nearest its name joined — so two nights of a recurring `Überschall` on one card each find their
-own folder. It never makes a new folder beside a joined one, on purpose: a copy stopped part-way leaves a folder
-spanning only what it copied, and a new folder per unjoined session would then plan the rest into a third. So a card holding several events is sorted in one pass. *Check* runs the preflight and *Copy* copies the photos and the photo camera's videos
+A session whose name equals an existing event within its OWN gap joins that folder; the sessions of a name that
+join nothing share one new folder, dated by the earliest of them (`eventGroups`). Per session, not per name: two
+nights of a recurring `Überschall` on one card each find their own folder, whatever else is ticked. The price,
+chosen by Martin (2026-12-11, Task-9, over sending such a session to the nearest folder of its name, which files a
+new night silently into an old one): a copy stopped before a name's later session plans that session into a folder
+of its own date next, so the run's report goes with an edit of the ticks or names, not with that re-cut — it is
+what says why. So a card holding several events is sorted in one pass. *Check* runs the preflight and *Copy* copies the photos and the photo camera's videos
 into `DCIM` and a recorder's takes into `Audio`, every file verified by a full MD5 — ONE run over every event folder
 (`ImportRunRequest.events`), so one check, one report with a line per folder, from which each opens in the culler,
 and one delete for all of it. The view plans again only when a folder or its files change, not on every keystroke

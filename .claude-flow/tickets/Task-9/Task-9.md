@@ -14,7 +14,7 @@ depends: [Task-6]
 touches: [packages/image-utils/src/import.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/types/src/ipc.ts]
 created: '2026-12-11T10:19+01:00'
 statusdate: '2026-12-11T22:48+01:00'
-touched: '2026-12-11T22:48+01:00'
+touched: '2026-12-11T22:52+01:00'
 ---
 
 # Task-9 · Several events on one card: an event name per session, all copied in one run without reading the card again
@@ -206,13 +206,28 @@ photos. Files without a date go with the first event folder of the run, listed a
 - Context the operator gave: in the new import screen he drags sessions onto events himself, which always holds; the
   question concerns only a typed name.
 
+### 2026-12-11 — built Option B: per-session join in `eventGroups`; the report kept across a re-cut; all checks green
+
+- `eventGroups` back to round 2's rule (756f276): each session joins the existing folder of its name within its OWN
+  gap; the sessions of a name that join nothing share one new folder, dated by the earliest. Its two tests back to
+  that meaning (a session outside the gap is not pulled into the folder; two `Überschall` nights each their own).
+- Found on the way: the run's report went with any change of the groups, so the very case the answer accepts — a copy
+  stopped before a name's later session, whose relist then plans that session into a folder of its own date — dropped
+  the report that says the copy stopped. The report now goes with an edit of the run's inputs (root, ticked sessions
+  and their names), not with a re-cut by the relist. View test: fails without the fix. The Task-6 view test is back
+  to "session 1 joins nothing of that name, so it gets its own folder and keeps the Gig proposal".
+- Kept from round 3: main creates, copies and records by the resolved paths (link in DCIM, `..` in a target).
+- CLAUDE.md and `docs/nightvault-plan.md` name the rule and the operator's choice.
+- `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build`: green (image-utils 559, desktop
+  484, mock-card 15).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 01401f5f-137e-43a6-a31d-33d07c7f5048 | main | Task-9 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 84 | 182 | 0 | 314,638 | 18,743,209 | 87,890 | 0 | 0 | 0:12:30.648 | 0:16:34.736 | 2026-12-11 11:12:00 | 2026-12-11 11:38:11 |
+| 01401f5f-137e-43a6-a31d-33d07c7f5048 | main | Task-9 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 94 | 202 | 0 | 325,843 | 21,973,011 | 93,199 | 0 | 0 | 0:13:20.471 | 0:18:36.386 | 2026-12-11 11:12:00 | 2026-12-11 11:39:58 |
 | af01839638e9b0059 | reviewer | Review Task-9 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 21 | 42 | 127,736 | 0 | 1,838,697 | 21,639 | 0 | 0 | 0:03:31.877 | 0:03:37.228 | 2026-12-11 11:21:04 | 2026-12-11 11:24:26 |
 | a79e0b226dbd6c91a | security | Security review Task-9 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 16 | 32 | 88,342 | 0 | 1,136,118 | 13,863 | 0 | 0 | 0:02:09.004 | 0:02:15.023 | 2026-12-11 11:21:10 | 2026-12-11 11:23:13 |
 | a0108e1fac93890be | reviewer | Re-review Task-9 round 1 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 13 | 26 | 80,293 | 0 | 847,024 | 16,529 | 0 | 0 | 0:02:49.024 | 0:02:52.183 | 2026-12-11 11:27:04 | 2026-12-11 11:29:43 |
@@ -221,4 +236,5 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 | a8c0211fb83668a4d | security | Security re-check round 2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 73,353 | 0 | 503,756 | 10,717 | 0 | 0 | 0:01:39.831 | 0:01:43.483 | 2026-12-11 11:31:42 | 2026-12-11 11:33:14 |
 | a18d4f50fd64a3262 | reviewer | Final review Task-9 round 3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 75,644 | 0 | 569,473 | 11,286 | 0 | 0 | 0:01:50.798 | 0:01:53.279 | 2026-12-11 11:36:05 | 2026-12-11 11:37:47 |
 | a0d9114de0d75f9bc | security | Security check round 3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 55,232 | 0 | 272,510 | 3,065 | 0 | 0 | 0:00:27.524 | 0:00:32.618 | 2026-12-11 11:36:11 | 2026-12-11 11:36:38 |
-| **Total** |  |  |  |  |  |  |  | 192 | 398 | 666,353 | 314,638 | 26,174,505 | 197,782 | 0 | 0 | 0:30:07.445 | 0:34:54.201 | 2026-12-11 11:12:00 | 2026-12-11 11:38:11 |
+| 6cf22785-86d0-403e-9294-edd59f24ae0b | main | Task-9 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 23 | 46 | 0 | 151,906 | 2,750,234 | 12,152 | 0 | 0 | 0:02:31.027 | 0:03:29.416 | 2026-12-11 21:49:17 | 2026-12-11 21:52:42 |
+| **Total** |  |  |  |  |  |  |  | 225 | 464 | 666,353 | 477,749 | 32,154,541 | 215,243 | 0 | 0 | 0:33:28.295 | 0:40:25.267 | 2026-12-11 11:12:00 | 2026-12-11 21:52:42 |

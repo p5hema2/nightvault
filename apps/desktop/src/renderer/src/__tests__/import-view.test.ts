@@ -273,18 +273,17 @@ describe('ImportView', () => {
     fireEvent.change(view.getByTestId('import-event-name-2'), { target: { value: 'test' } });
     expect(view.getByTestId('import-target').textContent).toContain('2026-11-13 - Test\\Audio');
 
-    // Session 1 lies on the Gig folder's night, so Gig is proposed for it; named alike, it goes
-    // with session 2 into Test, and neither moves.
+    // Session 1 lies on the Gig folder's night. Named alike, it does not move session 2: each
+    // session joins by its own time, and session 1 joins nothing of that name.
     fireEvent.click(view.getByTestId('import-session-1'));
-    expect(view.getByTestId('import-event-proposal-1').textContent).toContain('2026-10-31 - Gig');
     fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'test' } });
     expect(view.getByTestId('import-session-target-2').textContent).toBe(
       '…/2026-11-13 - Test/Audio',
     );
     expect(view.getByTestId('import-session-target-1').textContent).toBe(
-      '…/2026-11-13 - Test/DCIM',
+      '…/2026-10-31 - test/DCIM',
     );
-    expect(view.queryByTestId('import-event-proposal-1')).toBeNull();
+    expect(view.getByTestId('import-event-proposal-1').textContent).toContain('2026-10-31 - Gig');
     expect(view.queryByTestId('import-event-proposal-2')).toBeNull();
   });
 
@@ -478,6 +477,41 @@ describe('ImportView', () => {
     fireEvent.click(view.getByTestId('import-open'));
     expect(onOpenFolder).toHaveBeenCalledWith(eins);
     expect(view.getByTestId('import-delete').textContent).toContain('3 geprüft kopiert');
+  });
+
+  it('keeps the report of a stopped copy when the rest of a name is planned into a new folder', async () => {
+    const view = await openAndRead();
+    for (const index of [1, 3]) {
+      fireEvent.click(view.getByTestId(`import-session-${index}`));
+      fireEvent.change(view.getByTestId(`import-event-name-${index}`), {
+        target: { value: 'Eins' },
+      });
+    }
+    const eins = `${ROOT}\\2026-10-31 - Eins`;
+    expect(view.getByTestId('import-session-target-3').textContent).toBe(
+      '…/2026-10-31 - Eins/DCIM',
+    );
+    await waitFor(() => expect(view.getByTestId('import-check')).toHaveProperty('disabled', false));
+    // The card is pulled after the first session: the folder spans only its night.
+    executeImport.mockImplementationOnce(async () => {
+      events = [existing('2026-10-31 - Eins', 100 * H, 100 * H + 2340)];
+      return { ...ran(2, 0, [eins]), failed: 5, stopped: true };
+    });
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+
+    // Session 3 lies outside that folder's gap now, so it goes to a folder of its own date.
+    await waitFor(() =>
+      expect(view.getByTestId('import-session-target-3').textContent).toBe(
+        '…/2026-11-20 - Eins/DCIM',
+      ),
+    );
+    expect(view.getByTestId('import-session-target-1').textContent).toBe(
+      '…/2026-10-31 - Eins/DCIM',
+    );
+    await waitFor(() => expect(view.getAllByTestId('import-plan-event')).toHaveLength(2));
+    expect(view.getByTestId('import-report').textContent).toContain('abgebrochen');
+    expect(view.getByTestId('import-delete').textContent).toContain('2 geprüft kopiert');
   });
 
   it('copies another session after a copy without reading the card again', async () => {

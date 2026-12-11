@@ -324,7 +324,7 @@ export function ImportView({
   const nameOf = useCallback((s: CardSession): string => names.get(sessionKey(s)) ?? '', [names]);
 
   /**
-   * The event folders of the run (Task-6's rules per name, `eventGroups`). Files without a date go
+   * The event folders of the run (Task-6's rules per session, `eventGroups`). Files without a date go
    * with the first: they are listed in its plan and never copied.
    */
   const computedGroups = useMemo((): RunGroup[] => {
@@ -338,7 +338,7 @@ export function ImportView({
 
   /**
    * The same groups while their folders and files stay the same: a keystroke in another session's
-   * name, or a new list of events after a copy, must not plan again nor drop the run's report.
+   * name, or a new list of events after a copy that leaves them alike, must not plan again.
    */
   const groupsKey = computedGroups.map(groupKey).join('\u0001');
   const groupsRef = useRef<{ key: string; groups: RunGroup[] }>({ key: '', groups: [] });
@@ -413,9 +413,20 @@ export function ImportView({
     };
   }, [groups, planRevision, card]);
 
-  // A check holds for the plan it checked, and a run's report for the import it ran.
+  /**
+   * What the user asked of the run: the root and each ticked session with its name. Not the groups,
+   * which a relist after the copy can re-cut on its own — a copy stopped before a name's later
+   * session plans that session into a folder of its own next, and the report is what says why.
+   */
+  const runInputsKey = [
+    root.trim(),
+    undatedTicked,
+    ...tickedSessions.map((s) => `${sessionKey(s)}\u0002${nameOf(s)}`),
+  ].join('\u0001');
+
+  // A check holds for the plan it checked, and a run's report for the import asked of it.
   useEffect(() => setCheck(null), [plan]);
-  useEffect(() => setRunResult(null), [groups]);
+  useEffect(() => setRunResult(null), [runInputsKey]);
 
   const planRef = useRef(plan);
   planRef.current = plan;
