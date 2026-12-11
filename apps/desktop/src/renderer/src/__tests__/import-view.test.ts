@@ -626,6 +626,67 @@ describe('ImportView', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('reads every source again when the view opens again, and forgets where its files went', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 0, 'Gig');
+    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(sessions(view)).toHaveLength(3));
+    // Another card in the slot may repeat the paths: it takes no target of the last one.
+    expect(view.queryByTestId('import-draft')).toBeNull();
+    expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel');
+  });
+
+  it('drops the read of a drive that is pulled out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      Object.assign(window.api, { listDrives: drives });
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      fireEvent.click(await view.findByLabelText('F: LUMIX'));
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      expect(view.getByTestId('import-source').textContent).toContain('schreibgeschützt');
+      drives.mockResolvedValue([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(view.queryAllByTestId('import-session')).toHaveLength(0));
+      // Plugged in again, it is read anew.
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('locks the copy while a new event has no name, even after a passing check', async () => {
+    const view = await planned();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', false);
+    pick(view, 1, 'new');
+    expect(view.getByTestId('import-unnamed')).toBeTruthy();
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', true);
+  });
+
+  it('shows one box for two new events of one name, as they share one folder', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 1, 'Zwei');
+    await toNewEvent(view, 2, 'Zwei');
+    const drafts = view.getAllByTestId('import-draft');
+    expect(drafts).toHaveLength(2);
+    // A number before the date on the first, none on the second.
+    expect(drafts[0]!.textContent).toMatch(/^12026-11-14 -/);
+    expect(drafts[1]!.textContent).toMatch(/^2026-11-14 -/);
+    expect(drafts[1]!.querySelector('[data-testid="import-draft-hint"]')?.textContent).toBe(
+      'gleicher Name: ein Ordner mit Event 1',
+    );
+    expect(drafts[0]!.querySelector('[data-row="Photo"]')?.textContent).toContain('+1');
+  });
+
   it('forgets the events of a root once another is chosen', async () => {
     events = [existing('2026-10-31 - Gig', 100 * H, 101 * H)];
     const view = await openAndRead();

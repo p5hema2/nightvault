@@ -639,6 +639,8 @@ describe('deviceLabel', () => {
     expect(deviceLabel('Lumix S5D')).toBe('Lumix S5D');
     expect(deviceLabel('Canon EOS R5')).toBe('Canon EOS R5');
     expect(deviceLabel('Unbekannt')).toBe('Unbekannt');
+    expect(deviceLabel('DJI FC3582')).toBe('DJI FC3582');
+    expect(deviceLabel('GoPro HERO11')).toBe('GoPro HERO11');
   });
 });
 

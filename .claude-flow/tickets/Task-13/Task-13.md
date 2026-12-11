@@ -14,7 +14,7 @@ depends: [Task-9, Task-10]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/image-utils/src/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-11T22:24+01:00'
 statusdate: '2026-12-11T23:50+01:00'
-touched: '2026-12-12T00:19+01:00'
+touched: '2026-12-12T00:30+01:00'
 ---
 
 # Task-13 · Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows
@@ -188,11 +188,35 @@ written to probe. Nothing else on the card was touched; the code writes nothing 
 Read-only on Windows is unverified against a write-protected card: the card plugged in was writable
 (`PartRO`/`DiskRO` false); the UAT asks for one.
 
+### 2026-12-12 — review round 1 of 6c0402e: reviewer and security; no external reviewer is set
+
+`external-review.mjs --list` exits 3: none configured, so the reviewer and the security agent only. Fixed:
+
+- **A swapped card kept the last card's read** (reviewer, high): a source was read once and never again, so card B in
+  card A's slot, a reset counter repeating the paths, would have been planned under A's names and its originals
+  deleted after a copy into A's event. Now the view reads every source anew when it opens and drops the read and the
+  targets of a drive that is pulled out; main keeps each medium's size and mtime in `lastRead` and the copy refuses a
+  file that is not what the read found (`import-run.test.ts`, "another card in the slot").
+- **The drive poll** (both): no new listing while one runs, in the view and in main; a failed PowerShell answer is
+  kept like a good one until the letters change; the list only replaces the drives when it changed. PowerShell is
+  started by its full path under `%SystemRoot%` (security: a bare name is looked up in the working directory first).
+- A touch swipe scrolls again (`touch-pan-y`, not `touch-none`); two drafts of one name show one numbered box, the
+  other says "ein Ordner mit Event N"; *Kopieren* is locked while a new event has no valid name; a read's progress no
+  longer throws the plans away; the events' totals are counted anew on each open; `deviceLabel` takes a serial from
+  eight characters, so `DJI FC3582` keeps its model.
+- CLAUDE.md said Task-9's re-cut of a stopped copy still happened; since a copied draft's files point at the folder
+  it made, that re-cut is left only where not one file reached the folder. The paragraph now says so.
+
+Not changed: `lastRead` is not cleared by a swap in main (security, note) — the size-and-mtime check now covers that
+case; that main cannot tell which drive is a card is as before (security, pre-existing).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 766c60e1-24b4-414c-9701-49f2b1305a79 | main | Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 113 | 226 | 0 | 552,310 | 24,165,454 | 157,580 | 0 | 0 | 0:28:56.818 | 0:32:11.651 | 2026-12-11 22:51:15 | 2026-12-11 23:18:54 |
-| **Total** |  |  |  |  |  |  |  | 113 | 226 | 0 | 552,310 | 24,165,454 | 157,580 | 0 | 0 | 0:28:56.818 | 0:32:11.651 | 2026-12-11 22:51:15 | 2026-12-11 23:18:54 |
+| 766c60e1-24b4-414c-9701-49f2b1305a79 | main | Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 144 | 292 | 0 | 598,131 | 32,190,134 | 180,085 | 0 | 0 | 0:32:24.596 | 0:37:06.619 | 2026-12-11 22:51:15 | 2026-12-11 23:30:47 |
+| a9e60615b6a111f82 | reviewer | Review Task-13 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 62 | 166,485 | 0 | 3,632,050 | 34,436 | 0 | 0 | 0:06:55.592 | 0:07:03.430 | 2026-12-11 23:19:31 | 2026-12-11 23:26:11 |
+| a9bdf0088ad9d9d8e | security | Security review Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 24 | 91,625 | 0 | 824,803 | 14,360 | 0 | 0 | 0:02:46.252 | 0:02:49.365 | 2026-12-11 23:19:40 | 2026-12-11 23:22:15 |
+| **Total** |  |  |  |  |  |  |  | 187 | 378 | 258,110 | 598,131 | 36,646,987 | 228,881 | 0 | 0 | 0:42:06.440 | 0:46:59.414 | 2026-12-11 22:51:15 | 2026-12-11 23:30:47 |

@@ -87,7 +87,7 @@ interface Source {
 
 type SourceRead =
   | { reading: true; readId: number; progress: CardReadProgress | null }
-  | { reading: false; result: CardReadResult };
+  | { reading: false; readId: number; result: CardReadResult };
 
 /** A new event of this run: a name, and the files sent to it by `n:<id>`. */
 interface Draft {
@@ -181,13 +181,57 @@ export function ImportView({
 
   /* ------------------------------------------------------------- sources -- */
 
+  /** A listing on its way: the next poll waits for the one before it. */
+  const listingRef = useRef(false);
   const refreshDrives = useCallback(() => {
-    void window.api.listDrives().then(setDrives);
+    if (listingRef.current) return;
+    listingRef.current = true;
+    void window.api
+      .listDrives()
+      .then((next) =>
+        // The same drives again keep their array: nothing below is worked out anew.
+        setDrives((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next)),
+      )
+      .finally(() => {
+        listingRef.current = false;
+      });
+  }, []);
+
+  const readsRef = useRef(reads);
+  readsRef.current = reads;
+  /**
+   * Forget what was read of these sources, and where their files were sent: the card in a slot
+   * may be another one now, and a reset counter repeats the paths — its files must not take the
+   * last card's targets. A ticked one is read again.
+   */
+  const forget = useCallback((paths: readonly string[]) => {
+    const gone = paths.filter((p) => readsRef.current.has(p));
+    if (gone.length === 0) return;
+    const files = gone.flatMap((p) => {
+      const r = readsRef.current.get(p);
+      return r && !r.reading ? r.result.files.map((f) => f.path) : [];
+    });
+    setReads((prev) => {
+      const next = new Map(prev);
+      for (const p of gone) next.delete(p);
+      return next;
+    });
+    if (files.length > 0) {
+      setTargets((prev) => {
+        const next = new Map(prev);
+        for (const f of files) next.delete(f);
+        return next;
+      });
+    }
   }, []);
 
   // On open: drives (and again every few seconds), settings, the progress subscriptions.
   useEffect(() => {
     if (!open) return;
+    // Whatever was plugged in while the view was closed: every source is read anew, every event
+    // counted anew.
+    forget([...readsRef.current.keys()]);
+    setEventTotals(new Map());
     refreshDrives();
     const timer = setInterval(() => {
       if (!busyRef.current) refreshDrives();
@@ -214,7 +258,7 @@ export function ImportView({
       window.api.removeReadCardProgressListener();
       window.api.removeImportProgressListener();
     };
-  }, [open, refreshDrives]);
+  }, [open, refreshDrives, forget]);
 
   const sources = useMemo((): Source[] => {
     const list: Source[] = drives.map((d) => ({
@@ -230,6 +274,10 @@ export function ImportView({
     }
     return list;
   }, [drives, folders]);
+  // A drive pulled out takes its read with it.
+  useEffect(() => {
+    forget([...readsRef.current.keys()].filter((p) => !sources.some((s) => s.path === p)));
+  }, [sources, forget]);
   for (const s of sources) {
     if (!colors.current.has(s.path)) {
       colors.current.set(s.path, SOURCE_COLORS[colors.current.size % SOURCE_COLORS.length]!);
@@ -247,7 +295,7 @@ export function ImportView({
       setReads((prev) => {
         const current = prev.get(next.path);
         if (!current?.reading || current.readId !== readId) return prev;
-        return new Map(prev).set(next.path, { reading: false, result });
+        return new Map(prev).set(next.path, { reading: false, readId, result });
       });
     });
   }, [open, busy, sources, ticked, reads]);
@@ -278,21 +326,41 @@ export function ImportView({
     edited();
   }, [sources, edited]);
 
+  /**
+   * The finished reads, the same map while they stay the same: a read's progress changes `reads`
+   * many times a second, and must neither cut the sessions anew nor throw the plans away.
+   */
+  const readsKey = [...reads]
+    .filter(([, r]) => !r.reading)
+    .map(([p, r]) => `${p}\u0000${r.readId}`)
+    .sort()
+    .join('\u0001');
+  const finishedRef = useRef<{ key: string; map: ReadonlyMap<string, CardReadResult> }>({
+    key: '',
+    map: new Map(),
+  });
+  if (finishedRef.current.key !== readsKey) {
+    const map = new Map<string, CardReadResult>();
+    for (const [p, r] of reads) if (!r.reading) map.set(p, r.result);
+    finishedRef.current = { key: readsKey, map };
+  }
+  const finished = finishedRef.current.map;
+
   /** Every file of the ticked, read sources, each once, with the source it came from. */
   const { files, sourceOf } = useMemo(() => {
     const seen = new Map<string, string>();
     const all: CardFile[] = [];
     for (const s of sources) {
-      const r = reads.get(s.path);
-      if (!ticked.has(s.path) || !r || r.reading) continue;
-      for (const f of r.result.files) {
+      const result = finished.get(s.path);
+      if (!ticked.has(s.path) || !result) continue;
+      for (const f of result.files) {
         if (seen.has(f.path)) continue;
         seen.set(f.path, s.path);
         all.push(f);
       }
     }
     return { files: all, sourceOf: seen };
-  }, [sources, ticked, reads]);
+  }, [sources, ticked, finished]);
 
   const { sessions, undated } = useMemo(
     () => buildSessions(files, gapMinutes),
@@ -381,7 +449,8 @@ export function ImportView({
   const boxOfPart = useMemo(() => {
     const of = new Map<SessionPart, string>();
     for (const g of computedGroups) {
-      for (const p of g.parts) of.set(p, g.existing ? `e:${g.folder}` : p.target);
+      // A new folder is one box: drafts of one name that share it point at the first one's.
+      for (const p of g.parts) of.set(p, g.existing ? `e:${g.folder}` : g.parts[0]!.target);
     }
     for (const p of parts) if (!of.has(p)) of.set(p, p.target);
     return of;
@@ -403,7 +472,7 @@ export function ImportView({
    * both sides of every file already there. A copy (`planRevision`) or another read forgets them.
    */
   const planCacheRef = useRef<{
-    reads: ReadonlyMap<string, SourceRead> | null;
+    reads: ReadonlyMap<string, CardReadResult> | null;
     revision: number;
     plans: Map<string, ImportPlanEntry[]>;
   }>({ reads: null, revision: -1, plans: new Map() });
@@ -411,8 +480,8 @@ export function ImportView({
   useEffect(() => {
     setPlan(null);
     setPlanError(null);
-    if (planCacheRef.current.reads !== reads || planCacheRef.current.revision !== planRevision) {
-      planCacheRef.current = { reads, revision: planRevision, plans: new Map() };
+    if (planCacheRef.current.reads !== finished || planCacheRef.current.revision !== planRevision) {
+      planCacheRef.current = { reads: finished, revision: planRevision, plans: new Map() };
     }
     const cache = planCacheRef.current.plans;
     if (groups.length === 0) return;
@@ -448,7 +517,7 @@ export function ImportView({
       clearTimeout(timer);
       setPlanning(false);
     };
-  }, [groups, planRevision, reads]);
+  }, [groups, planRevision, finished]);
 
   const statusBySrc = useMemo(() => {
     const of = new Map<string, ImportStatus>();
@@ -464,8 +533,8 @@ export function ImportView({
 
   /** The sources of the run: every ticked source that was read. */
   const runSources = useMemo(
-    () => sources.filter((s) => ticked.has(s.path) && reads.get(s.path)?.reading === false),
-    [sources, ticked, reads],
+    () => sources.filter((s) => ticked.has(s.path) && finished.has(s.path)),
+    [sources, ticked, finished],
   );
 
   const planRef = useRef(plan);
@@ -941,7 +1010,7 @@ export function ImportView({
     !reading &&
     unnamed.length === 0 &&
     groups.length > 0;
-  const canCopy = !!check?.ok && !planning && !busy && !reading;
+  const canCopy = !!check?.ok && !planning && !busy && !reading && unnamed.length === 0;
 
   /* -------------------------------------------------------------- boxes -- */
 
@@ -1057,7 +1126,7 @@ export function ImportView({
         onPointerDown={(e) => onPointerDown(e, key)}
         onPointerEnter={enter(box)}
         onPointerLeave={leave}
-        className="relative rounded-[10px] border bg-gray-800 px-3 py-[11px] select-none touch-none"
+        className="relative rounded-[10px] border bg-gray-800 px-3 py-[11px] select-none touch-pan-y"
         style={{
           borderColor: dragging ? '#93c5fd' : lineColor(box),
           opacity: dragging ? 0.55 : 1,
@@ -1158,17 +1227,29 @@ export function ImportView({
     const joined = [
       ...new Set(own.map((p) => boxOfPart.get(p)!).filter((b) => b.startsWith('e:'))),
     ].map((b) => eventByPath.get(b.slice(2))!.name);
+    // Or into the new folder of another draft of the same name: one folder, shown once.
+    const shared = [
+      ...new Set(own.map((p) => boxOfPart.get(p)!).filter((b) => b.startsWith('n:') && b !== box)),
+    ].map((b) => numbers.get(b)?.n);
     const sameName = name !== '' && events.some((e) => sameEventName(e.event, name));
     const hint = problem
       ? { text: problem, tone: 'text-red-400' }
-      : joined.length > 0
+      : shared.length > 0
         ? {
-            text: `geht zu ${joined.join(', ')}: gleicher Name, passt zeitlich`,
+            text: `gleicher Name: ein Ordner mit Event ${shared.join(', ')}`,
             tone: 'text-blue-300',
           }
-        : sameName
-          ? { text: 'Gleicher Name, passt zeitlich nicht: eigener Ordner', tone: 'text-amber-300' }
-          : null;
+        : joined.length > 0
+          ? {
+              text: `geht zu ${joined.join(', ')}: gleicher Name, passt zeitlich`,
+              tone: 'text-blue-300',
+            }
+          : sameName
+            ? {
+                text: 'Gleicher Name, passt zeitlich nicht: eigener Ordner',
+                tone: 'text-amber-300',
+              }
+            : null;
     const suggestions = suggestEventNames(name, events).slice(0, 3);
     const added = addedOf(box);
     const arriving = filesOfBox.get(box) ?? [];

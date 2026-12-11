@@ -18,7 +18,7 @@ export type ImportDestination = 'Photo' | 'Video' | 'Audio';
  * anything, so every file is judged by itself.
  */
 export interface ImportDrive {
-  /** The drive's root: `F:\\`, `/Volumes/LUMIX`. */
+  /** The drive's root: `F:\`, `/Volumes/LUMIX`. */
   path: string;
   /** The volume's label, empty when it has none or the system would not say. */
   label: string;

@@ -117,8 +117,11 @@ export function parseWindowsVolumes(json: string): ImportDrive[] | null {
 
 function powershell(script: string): Promise<string> {
   return new Promise((resolve, reject) => {
+    // By its full path: a bare name is looked up in the working directory first on Windows, which
+    // for a portable copy is wherever the zip was unpacked.
+    const root = process.env.SystemRoot ?? 'C:\\Windows';
     execFile(
-      'powershell.exe',
+      path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       ['-NoProfile', '-NonInteractive', '-Command', script],
       { timeout: 15_000, windowsHide: true },
       (err, stdout) => (err ? reject(err) : resolve(stdout)),
@@ -154,8 +157,9 @@ async function windowsRemovable(): Promise<ImportDrive[]> {
     [...letters]
       .filter((l) => l !== system)
       .map((l) => ({ path: `${l}:\\`, label: '', readOnly: false }));
-  // An unanswered read is asked again on the next call rather than kept.
-  if (parsed) windowsDrives = { letters, drives };
+  // Kept either way, until the letters change: a PowerShell that fails or hangs would otherwise be
+  // started again by every poll of the view.
+  windowsDrives = { letters, drives };
   return drives;
 }
 
@@ -200,8 +204,14 @@ async function posixRemovable(): Promise<ImportDrive[]> {
  * The removable drives plugged in, which the view offers as sources. Every one is listed — a card
  * is never recognised by its label or its folders — and none is opened beyond its root.
  */
-export async function listDrives(): Promise<ImportDrive[]> {
-  return process.platform === 'win32' ? windowsRemovable() : posixRemovable();
+/** A listing still running: a poll that comes before it ends waits for it instead. */
+let listing: Promise<ImportDrive[]> | null = null;
+
+export function listDrives(): Promise<ImportDrive[]> {
+  listing ??= (process.platform === 'win32' ? windowsRemovable() : posixRemovable()).finally(() => {
+    listing = null;
+  });
+  return listing;
 }
 
 /* --------------------------------------------------------------- read a card -- */
@@ -249,6 +259,7 @@ interface Walked {
   folder: string;
   name: string;
   size: number;
+  mtimeMs: number;
 }
 
 async function walkCard(root: string, onFound: (count: number) => void): Promise<Walked[]> {
@@ -276,8 +287,8 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
       files.map(async (e) => {
         const filePath = path.join(dir, e.name);
         try {
-          const { size } = await stat(filePath);
-          return { path: filePath, folder: dir, name: e.name, size };
+          const { size, mtimeMs } = await stat(filePath);
+          return { path: filePath, folder: dir, name: e.name, size, mtimeMs };
         } catch {
           return null; // gone between the listing and the stat
         }
@@ -303,7 +314,13 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
  * the card must never be offered for deletion by a crafted request. Per root, because the view
  * reads several sources and runs them together; a failed read of a root forgets that root.
  */
-const lastRead = new Map<string, ReadonlySet<string>>();
+const lastRead = new Map<string, ReadonlyMap<string, FileFacts>>();
+
+/** A file's size and mtime as a read found them. */
+interface FileFacts {
+  size: number;
+  mtimeMs: number;
+}
 
 /**
  * Whether a copied entry came from the read: one of its media, or a file the planner carries with
@@ -312,7 +329,7 @@ const lastRead = new Map<string, ReadonlySet<string>>();
  * plus a literal dot, for a track of an audio take (`261114_0050_MIX.wav`) the take's stem
  * (`261114_0050.`), for a GoPro clip (`GX010187.MP4`) its proxy's (`GL010187.`).
  */
-function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolean {
+function fromTheRead(entry: ImportPlanEntry, media: ReadonlyMap<string, FileFacts>): boolean {
   if (media.has(entry.src)) return true;
   const owner = entry.companionOf;
   if (owner === undefined || !media.has(owner)) return false;
@@ -371,7 +388,8 @@ export async function readCard(
           'Endung einsortiert und nach ihrer Änderungszeit benannt'
         : undefined;
     const result: CardReadResult = { root, ...classifyCard(records), warning };
-    lastRead.set(root, new Set(result.files.map((f) => f.path)));
+    const facts = new Map(walked.map((f) => [f.path, { size: f.size, mtimeMs: f.mtimeMs }]));
+    lastRead.set(root, new Map(result.files.map((f) => [f.path, facts.get(f.path)!])));
     return result;
   } catch (err) {
     lastRead.delete(root);
@@ -1027,7 +1045,11 @@ export async function executeImport(
   };
   const results: ImportCopyResult[] = [];
   const verified: VerifiedCopy[] = [];
-  const readMedia = new Set(request.sources.flatMap((source) => [...(lastRead.get(source) ?? [])]));
+  const readMedia = new Map(
+    request.sources.flatMap((source) => [
+      ...(lastRead.get(source) ?? new Map<string, FileFacts>()),
+    ]),
+  );
   let inARow = 0;
   let stopped = false;
 
@@ -1060,6 +1082,16 @@ export async function executeImport(
     // The path the check resolved, for the write and for the delete's look at the copy alike.
     const dest = path.resolve(entry.targetPath);
     try {
+      // The plan names a file by what the read found in it. Another card at the same mount point
+      // repeats the paths of a reset counter: its file would be copied under this one's name, into
+      // this one's event, and then pass for read. Size and mtime as read tell the two apart.
+      const read = readMedia.get(entry.src);
+      if (read) {
+        const now = await stat(entry.src);
+        if (now.size !== read.size || now.mtimeMs !== read.mtimeMs) {
+          throw new Error('anders als beim Einlesen — Quelle neu einlesen');
+        }
+      }
       const proof = await copyVerified(entry.src, dest, (bytes) => {
         progress.doneBytes += bytes;
         onProgress({ ...progress });

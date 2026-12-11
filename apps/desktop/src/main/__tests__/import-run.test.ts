@@ -2,7 +2,17 @@
 // Explicit for the same reason as import.test.ts: the mock-card builder needs a file URL.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CardFile, ImportPlanEntry, ImportRunRequest } from '@photo-culler/types';
@@ -335,5 +345,26 @@ describe('the check', () => {
     expect(result.error).toMatch(/Ziele im Event-Ordner/);
     expect(result.results).toEqual([]);
     await expect(stat(event)).rejects.toThrow();
+  });
+});
+
+describe('another card in the slot', () => {
+  it('refuses a file that is not what the read found, and copies the rest', async () => {
+    // A reset counter on another card repeats the path: here, the same path with another mtime.
+    const event = path.join(root, 'swapped', '2026-09-27 - Test');
+    const request = await plan(event);
+    const swapped = request.events[0]!.entries.find((e) => e.status === 'new')!;
+    const { atime, mtime } = await stat(swapped.src);
+    await utimes(swapped.src, atime, new Date(mtime.getTime() + 60_000));
+    try {
+      const result = await run(request);
+      const own = result.results.find((r) => r.src === swapped.src)!;
+      expect(own.status).toBe('failed');
+      expect(own.reason).toContain('anders als beim Einlesen');
+      await expect(stat(swapped.targetPath)).rejects.toThrow();
+      expect(result.copied).toBe(request.events[0]!.entries.length - 1);
+    } finally {
+      await utimes(swapped.src, atime, mtime);
+    }
   });
 });

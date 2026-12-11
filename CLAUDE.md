@@ -29,8 +29,11 @@ measured positions (`lib/flow-arrows.ts`). A session goes to an event by draggin
 after 5 px, a touch after a 320 ms hold; the drop zone is the `[data-drop]` under the pointer) or by its port's
 picker; dropped on *Neues Event* it becomes a draft with a name field. The assignment is kept per FILE
 (`Map<path, target>`), not per session, so a new gap re-cuts the sessions without losing it (`splitByTarget`).
-Each ticked source is read one after the other with `readCard`, and main keeps `lastRead` PER ROOT; a run names
-all its sources (`ImportRunRequest.sources`). The drives come from `listDrives`: on Windows one PowerShell
+Each ticked source is read one after the other with `readCard`, and main keeps `lastRead` PER ROOT, with each
+medium's size and mtime; a run names all its sources (`ImportRunRequest.sources`). A swapped card is the danger here:
+a reset counter repeats the paths, so a stale read would plan card B's files under card A's names. So the view reads
+every source anew each time it opens and drops the read (and the targets) of a drive that is pulled out, and the copy
+refuses a file whose size or mtime is not what the read found. The drives come from `listDrives`: on Windows one PowerShell
 `Get-Volume`/`Get-Disk` read, again only when the set of mounted letters changes (it takes about a second); on
 macOS `/Volumes` but the boot volume, on Linux `/media/<user>` and `/run/media/<user>`. A drive is read-only by its
 partition or disk flag, or `access(W_OK)` returning EROFS — nothing is written to find out. What an event already
@@ -40,12 +43,14 @@ dropped on an existing event goes to that folder as it is; a draft's name goes t
 A session whose name equals an existing event within its OWN gap joins that folder; the sessions of a name that
 join nothing share one folder dated by the earliest of them (`eventGroups`) — new, unless the root already holds
 that date and name, which is then that folder by its path. Per session, not per name: two
-nights of a recurring `Überschall` on one card each find their own folder, whatever else is assigned. The price,
-chosen by Martin (2026-12-11, Task-9, over sending such a session to the nearest folder of its name, which files a
-new night silently into an old one): a copy stopped before a name's later session plans that session into a folder
-of its own date next, so the run's report goes with an edit the USER makes (a tick, the root, the gap, a name or a
-target), not with that re-cut — it is what says why. A copy that made a new event turns that draft's files into
-targets of the folder itself, so the draft does not sit beside the folder it became and the next run adds to it.
+nights of a recurring `Überschall` on one card each find their own folder, whatever else is assigned (Martin,
+2026-12-11, Task-9, over sending such a session to the nearest folder of its name, which files a new night silently
+into an old one). A copy that made a new event turns ALL of that draft's files — those not reached by a stopped
+copy too — into targets of the folder itself: the run planned them into that one folder, so the next run puts them
+there, and the draft does not sit beside the folder it became. Task-9's re-cut of a stopped copy (a later session of
+the name planned into a folder of its own date) is therefore left only where not one file reached the folder. The
+run's report goes with an edit the USER makes (a tick, the root, the gap, a name or a target), not with what the
+view does on its own.
 So cards holding several events are sorted in one pass. *Prüfen* runs the preflight and *Kopieren* copies every photo into `Photo`, every video
 into `Video` and every take into `Audio`, each into the folder of its device, every file verified by a full MD5 — ONE run over every event folder
 (`ImportRunRequest.events`), so one check, one report with a line per folder, from which each opens in the culler,

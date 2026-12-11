@@ -197,13 +197,14 @@ export function deviceFolderName(tags: Readonly<Record<string, string>>): string
 
 /**
  * A device folder's name without its serial number, for the device line of a box: `DJI Osmo
- * Pocket 3 <serial>` gives `DJI Osmo Pocket 3`. A serial is the last word when it is six or more
+ * Pocket 3 <serial>` gives `DJI Osmo Pocket 3`. A serial is the last word when it is eight or more
  * letters and digits with a digit among them; a model name ends otherwise (`Lumix S5D`, `X8`).
  */
 export function deviceLabel(folder: string): string {
   const cut = folder.lastIndexOf(' ');
   const last = folder.slice(cut + 1);
-  return cut > 0 && /^[A-Za-z0-9]{6,}$/.test(last) && /\d/.test(last)
+  // Eight characters at least: a serial is longer than a model word like `FC3582` or `HERO11`.
+  return cut > 0 && /^[A-Za-z0-9]{8,}$/.test(last) && /\d/.test(last)
     ? folder.slice(0, cut)
     : folder;
 }
