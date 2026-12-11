@@ -22,18 +22,29 @@ and not even played: the loupe names the file. Renaming is the second thing that
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
-**Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions and the
-event folder each would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`. *Check* runs the preflight and
-*Copy* copies the photos and the photo camera's videos into `DCIM` and a recorder's takes into `Audio`, every file
-verified by a full MD5, and shows its report, from which the event folder opens in the culler. *Delete originals* in
+**Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions, each with
+an event name of its own and the event folder it would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`.
+A session whose name equals an existing event within its OWN gap joins that folder; the sessions of a name that
+join nothing share one folder dated by the earliest of them (`eventGroups`) — new, unless the root already holds
+that date and name, which is then that folder by its path. Per session, not per name: two
+nights of a recurring `Überschall` on one card each find their own folder, whatever else is ticked. The price,
+chosen by Martin (2026-12-11, Task-9, over sending such a session to the nearest folder of its name, which files a
+new night silently into an old one): a copy stopped before a name's later session plans that session into a folder
+of its own date next, so the run's report goes with an edit of the ticks or names, not with that re-cut — it is
+what says why. So a card holding several events is sorted in one pass. *Check* runs the preflight and *Copy* copies the photos and the photo camera's videos
+into `DCIM` and a recorder's takes into `Audio`, every file verified by a full MD5 — ONE run over every event folder
+(`ImportRunRequest.events`), so one check, one report with a line per folder, from which each opens in the culler,
+and one delete for all of it. The view plans again only when a folder or its files change, not on every keystroke
+in a name: the groups are kept by that value, as the context menu's `visibleOrderKey` is, and each folder's plan is
+cached by it until a copy or a read — a plan hashes 64 kB of both sides of every file already there. *Delete originals* in
 that report, two clicks within 6 s, is the only thing that changes the card: it removes the originals this run copied
 and verified, nothing else. The video-camera import is a later ticket. Its state lives in `ImportView`, never in `usePhotoStore`.
 A second card of the same night is offered the event folder the first one made: `listEvents` reads the root's
 `YYYY-MM-DD - Event` folders and their `DCIM`/`Audio`/`Video` by `readdir` alone, a folder's time span comes from its
 files' capture-time NAMES, and `proposeEvent` offers the folder that lies within the session gap of a ticked session.
-A typed name that equals (case and NFC aside) an event within the gap of a ticked session JOINS it — that folder,
-its own date and spelling — asked of every event of the name, not just the one proposed, so ticking a session nearer
-another folder cannot move it. The date matters: a set begun after midnight would otherwise make a second folder.
+A typed name that equals (case and NFC aside) an event within the gap of THAT session JOINS it — that folder,
+its own date and spelling — asked of every event of the name, not just the one proposed, so ticking another session
+cannot move it. The date matters: a set begun after midnight would otherwise make a second folder.
 The name field offers the existing spellings, all of `Überschall`, `Ueberschall` and `Uberschall` folding to one key.
 
 No server, no accounts, no network calls. All state lives beside the user's photos:

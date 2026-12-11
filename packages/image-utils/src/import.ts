@@ -420,6 +420,88 @@ export function sameEventName(a: string, b: string): boolean {
   return a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
 }
 
+/** One event folder of a run: the ticked sessions that share its name. */
+export interface EventGroup {
+  /** The name as typed in its first session. */
+  name: string;
+  /** The folder's date: the joined event's own, or the earliest session's of a new folder. */
+  date: string;
+  /** The folder's event name: the spelling on disk where it joins or matches a folder, else `name`. */
+  event: string;
+  /** `<root>/YYYY-MM-DD - Event`. */
+  folder: string;
+  /** The folder is already under the root: the import only adds to it. */
+  existing: boolean;
+  /** In time order. */
+  sessions: CardSession[];
+}
+
+/**
+ * The event folders of a run: the ticked `sessions`, each by the name it was given; a session
+ * without a usable name goes nowhere. `sessions` is in time order, and so are the groups, by their
+ * earliest session.
+ *
+ * Task-6's rules, per SESSION: its name JOINS an existing event of that name that lies within the
+ * session's own gap, and the session goes into that folder, under its date and spelling — which a
+ * set begun after midnight does not share. Asked of each session alone, so ticking another one
+ * cannot move it, and two nights of a recurring name (`Überschall`) each find their own folder.
+ * The sessions of a name that join nothing share ONE new folder, dated by the earliest of them; a
+ * folder of that date and name that joins nothing by time (no capture-time names, beyond the gap)
+ * is still taken under its spelling on disk: NTFS keeps an NFC and an NFD name apart.
+ */
+export function eventGroups(
+  sessions: readonly CardSession[],
+  nameOf: (session: CardSession) => string,
+  events: readonly ExistingEvent[],
+  gapMinutes: number,
+  root: string,
+): EventGroup[] {
+  const groups: EventGroup[] = [];
+  const add = (name: string, date: string, event: string, session: CardSession): void => {
+    // By path: NTFS keeps an NFC and an NFD folder of one name apart, and so does this.
+    const group = groups.find((g) => g.folder === eventFolderPath(root, date, event));
+    if (group) {
+      group.sessions.push(session);
+      return;
+    }
+    groups.push({
+      name,
+      date,
+      event,
+      folder: eventFolderPath(root, date, event),
+      existing: events.some((e) => e.date === date && e.event === event),
+      sessions: [session],
+    });
+  };
+
+  const unjoined: { name: string; sessions: CardSession[] }[] = [];
+  for (const session of sessions) {
+    const name = nameOf(session);
+    if (name === '' || eventNameProblem(name) !== null) continue;
+    const joined = proposeEvent(
+      [session],
+      events.filter((e) => sameEventName(e.event, name)),
+      gapMinutes,
+    );
+    if (joined) {
+      add(name, joined.date, joined.event, session);
+      continue;
+    }
+    const group = unjoined.find((g) => sameEventName(g.name, name));
+    if (group) group.sessions.push(session);
+    else unjoined.push({ name, sessions: [session] });
+  }
+  for (const { name, sessions: own } of unjoined) {
+    const date = own[0]!.date;
+    const event =
+      events.find((e) => e.date === date && sameEventName(e.event, name))?.event ?? name;
+    for (const session of own) add(name, date, event, session);
+  }
+
+  for (const g of groups) g.sessions.sort((a, b) => a.index - b.index);
+  return groups.sort((a, b) => a.sessions[0]!.index - b.sessions[0]!.index);
+}
+
 /** At most this many names are offered: the field is a hint, not a browser. */
 const MAX_SUGGESTIONS = 8;
 

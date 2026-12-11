@@ -64,6 +64,7 @@ export type {
   ImportStatus,
   ImportPlanEntry,
   ImportPlanResult,
+  ImportRunEvent,
   ImportRunRequest,
   ImportCheck,
   ImportCheckResult,
