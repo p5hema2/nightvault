@@ -94,7 +94,7 @@ the README says so. `CLAUDE.md`'s Import paragraph and the device-agnostic trap 
 **What to do:**
 
 1. Build a mock card of every device, from the repository root:
-   `pnpm mock-card lumix-s5d <empty dir> --sessions 2,8,11 --with dji-pocket3,dji-osmo360,gopro-hero11,tascam-x8`
+   `pnpm mock-card lumix-s5d <empty dir> --sessions 1,2,8,11 --with dji-pocket3,dji-osmo360,gopro-hero11,tascam-x8`
    (~3200 files: GoPro photos and clips with `.THM`/`.LRV`, the night of 2026-10-31 with the Lumix's photos and
    clips, the Pocket 3's clips and the Osmo 360's `.OSV` with their `.LRF`, the X8's set of 2026-11-14 with its
    `.bin`; every serial made up). Set the *Zielwurzel* to an empty folder.
@@ -196,10 +196,10 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 154 | 318 | 0 | 548,231 | 33,819,258 | 143,780 | 0 | 0 | 0:28:26.054 | 0:34:42.185 | 2026-12-11 22:04:16 | 2026-12-11 22:47:29 |
+| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 155 | 320 | 0 | 549,500 | 34,046,455 | 145,178 | 0 | 0 | 0:28:38.715 | 0:34:56.480 | 2026-12-11 22:04:16 | 2026-12-11 22:47:43 |
 | aa8c8bb3564a2d83a | reviewer | Review Task-10 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 46 | 92 | 146,169 | 0 | 4,801,337 | 34,267 | 0 | 0 | 0:06:51.223 | 0:07:07.794 | 2026-12-11 22:29:35 | 2026-12-11 22:36:23 |
 | a4da06bdcd2941af7 | security | Security review Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 21 | 42 | 116,039 | 0 | 1,789,173 | 15,511 | 0 | 0 | 0:03:08.981 | 0:03:14.794 | 2026-12-11 22:29:42 | 2026-12-11 22:32:40 |
 | a2907d53331f3e045 | reviewer | Re-review Task-10 round 2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 28 | 56 | 95,092 | 0 | 2,149,185 | 20,100 | 0 | 0 | 0:03:47.338 | 0:04:53.688 | 2026-12-11 22:40:33 | 2026-12-11 22:45:14 |
 | ace0818774d6b4dbb | security | Security re-review Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 5 | 10 | 65,873 | 0 | 231,795 | 3,431 | 0 | 0 | 0:00:40.963 | 0:00:42.167 | 2026-12-11 22:40:40 | 2026-12-11 22:41:14 |
 | ae5a4ef89b0a10f3c | reviewer | Re-review Task-10 round 3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 4 | 8 | 57,331 | 0 | 157,723 | 1,978 | 0 | 0 | 0:00:26.681 | 0:00:27.495 | 2026-12-11 22:46:48 | 2026-12-11 22:47:10 |
-| **Total** |  |  |  |  |  |  |  | 258 | 526 | 480,504 | 548,231 | 42,948,471 | 219,067 | 0 | 0 | 0:43:21.240 | 0:51:08.123 | 2026-12-11 22:04:16 | 2026-12-11 22:47:29 |
+| **Total** |  |  |  |  |  |  |  | 259 | 528 | 480,504 | 549,500 | 43,175,668 | 220,465 | 0 | 0 | 0:43:33.901 | 0:51:22.418 | 2026-12-11 22:04:16 | 2026-12-11 22:47:43 |
