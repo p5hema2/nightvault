@@ -335,6 +335,8 @@ describe('deleting the originals', () => {
       const photo = sessions[0]![0]!.path;
       const sidecar = `${photo}.xmp`;
       await writeFile(sidecar, '<x:xmpmeta/>');
+      // Read again: the walk has to have seen the sidecar.
+      await readCard(card, () => undefined);
       const request = await plan(card, path.join(root, 'out', '2026-09-27 - Test'), sessions[0]!);
       expect(request.entries.find((e) => e.src === sidecar)?.companionOf).toBe(photo);
 
@@ -343,6 +345,25 @@ describe('deleting the originals', () => {
       const deleted = await deleteImported(result.runId!);
       expect(deleted).toEqual({ deleted: request.entries.length, kept: 0, failed: [] });
       await expect(stat(sidecar)).rejects.toThrow();
+    },
+    SLOW,
+  );
+
+  it(
+    'copies a sidecar put on the card after the read, and keeps it',
+    async () => {
+      // Another card in the slot may hold it: nothing ties it to the card that was read.
+      const { root, card, sessions } = await freshCard();
+      const photo = sessions[0]![0]!.path;
+      const sidecar = `${photo}.xmp`;
+      await writeFile(sidecar, '<x:xmpmeta/>');
+      const request = await plan(card, path.join(root, 'out', '2026-09-27 - Test'), sessions[0]!);
+
+      const result = await run(request);
+      expect(result.copied).toBe(request.entries.length);
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted).toEqual({ deleted: request.entries.length - 1, kept: 1, failed: [] });
+      expect((await stat(sidecar)).isFile()).toBe(true);
     },
     SLOW,
   );

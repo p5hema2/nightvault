@@ -95,6 +95,9 @@ interface Draft {
   name: string;
 }
 
+/** A file as a read found it: a file at the same path with another size or time is another file. */
+const fileKey = (f: CardFile): string => `${f.size}\u0000${f.stamp ?? ''}`;
+
 /** A session is known by its first file: a new gap renumbers the sessions. */
 const sessionKey = (s: CardSession): string => s.files[0]!.path;
 
@@ -200,29 +203,44 @@ export function ImportView({
   const readsRef = useRef(reads);
   readsRef.current = reads;
   /**
-   * Forget what was read of these sources, and where their files were sent: the card in a slot
-   * may be another one now, and a reset counter repeats the paths — its files must not take the
-   * last card's targets. A ticked one is read again.
+   * What a forgotten read held, by source, as path → size and capture time: the read that follows
+   * keeps a file's target only where the same file is there again.
+   */
+  const previousRef = useRef(new Map<string, ReadonlyMap<string, string>>());
+  /**
+   * Forget what was read of these sources: the card in a slot may be another one now. A ticked one
+   * is read again, and its files keep their targets only where they are the same files — a reset
+   * counter on another card repeats the paths, and its files must not take the last card's targets.
    */
   const forget = useCallback((paths: readonly string[]) => {
     const gone = paths.filter((p) => readsRef.current.has(p));
     if (gone.length === 0) return;
-    const files = gone.flatMap((p) => {
+    for (const p of gone) {
       const r = readsRef.current.get(p);
-      return r && !r.reading ? r.result.files.map((f) => f.path) : [];
-    });
+      if (r && !r.reading) {
+        previousRef.current.set(p, new Map(r.result.files.map((f) => [f.path, fileKey(f)])));
+      }
+    }
     setReads((prev) => {
       const next = new Map(prev);
       for (const p of gone) next.delete(p);
       return next;
     });
-    if (files.length > 0) {
-      setTargets((prev) => {
-        const next = new Map(prev);
-        for (const f of files) next.delete(f);
-        return next;
-      });
-    }
+  }, []);
+
+  /** After a read: drop the targets of the files that are not what the forgotten read held. */
+  const settleTargets = useCallback((source: string, result: CardReadResult) => {
+    const before = previousRef.current.get(source);
+    previousRef.current.delete(source);
+    if (!before) return;
+    const now = new Map(result.files.map((f) => [f.path, fileKey(f)]));
+    const changed = [...before].filter(([p, key]) => now.get(p) !== key).map(([p]) => p);
+    if (changed.length === 0) return;
+    setTargets((prev) => {
+      const next = new Map(prev);
+      for (const p of changed) next.delete(p);
+      return next;
+    });
   }, []);
 
   // On open: drives (and again every few seconds), settings, the progress subscriptions.
@@ -292,13 +310,13 @@ export function ImportView({
     const readId = ++readIdRef.current;
     setReads((prev) => new Map(prev).set(next.path, { reading: true, readId, progress: null }));
     void window.api.readCard(next.path, readId).then((result) => {
-      setReads((prev) => {
-        const current = prev.get(next.path);
-        if (!current?.reading || current.readId !== readId) return prev;
-        return new Map(prev).set(next.path, { reading: false, readId, result });
-      });
+      // A read the view has forgotten since — closed, the drive pulled — lands nowhere.
+      const current = readsRef.current.get(next.path);
+      if (!current?.reading || current.readId !== readId) return;
+      setReads((prev) => new Map(prev).set(next.path, { reading: false, readId, result }));
+      settleTargets(next.path, result);
     });
-  }, [open, busy, sources, ticked, reads]);
+  }, [open, busy, sources, ticked, reads, settleTargets]);
 
   const reading = [...reads.entries()].some(([p, r]) => r.reading && ticked.has(p));
 

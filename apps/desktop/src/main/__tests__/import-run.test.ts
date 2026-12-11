@@ -367,4 +367,20 @@ describe('another card in the slot', () => {
       await utimes(swapped.src, atime, mtime);
     }
   });
+
+  it('does not call a file "already there" that is not what the read found', async () => {
+    const event = path.join(root, 'swapped-there', '2026-09-27 - Test');
+    const request = await plan(event);
+    const first = request.events[0]!.entries[0]!;
+    const there = { ...first, status: 'already-there' as const };
+    const { atime, mtime } = await stat(first.src);
+    await utimes(first.src, atime, new Date(mtime.getTime() + 60_000));
+    try {
+      const result = await run(withEntries(request, [there]));
+      expect(result.results[0]).toMatchObject({ status: 'failed' });
+      expect(result.results[0]!.reason).toContain('anders als beim Einlesen');
+    } finally {
+      await utimes(first.src, atime, mtime);
+    }
+  });
 });

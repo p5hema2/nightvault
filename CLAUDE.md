@@ -29,11 +29,14 @@ measured positions (`lib/flow-arrows.ts`). A session goes to an event by draggin
 after 5 px, a touch after a 320 ms hold; the drop zone is the `[data-drop]` under the pointer) or by its port's
 picker; dropped on *Neues Event* it becomes a draft with a name field. The assignment is kept per FILE
 (`Map<path, target>`), not per session, so a new gap re-cuts the sessions without losing it (`splitByTarget`).
-Each ticked source is read one after the other with `readCard`, and main keeps `lastRead` PER ROOT, with each
-medium's size and mtime; a run names all its sources (`ImportRunRequest.sources`). A swapped card is the danger here:
-a reset counter repeats the paths, so a stale read would plan card B's files under card A's names. So the view reads
-every source anew each time it opens and drops the read (and the targets) of a drive that is pulled out, and the copy
-refuses a file whose size or mtime is not what the read found. The drives come from `listDrives`: on Windows one PowerShell
+Each ticked source is read one after the other with `readCard`, and main keeps `lastRead` PER ROOT (only the
+newest read of a root counts): its media, and the size and mtime of every file the walk saw. A run names all its
+sources (`ImportRunRequest.sources`). A swapped card is the danger here: a reset counter repeats the paths, so a
+stale read would plan card B's files under card A's names. So the view reads every source anew each time it opens,
+and drops the read of a drive that is pulled out; a file keeps its target across that only when the new read finds
+it with the same size and capture time. And the copy refuses any file — a companion too, an *already there* one
+too — whose size or mtime is not what the read found, compared on the very handle it copies from; a file the walk
+never saw is copied but never deleted. The drives come from `listDrives`: on Windows one PowerShell
 `Get-Volume`/`Get-Disk` read, again only when the set of mounted letters changes (it takes about a second); on
 macOS `/Volumes` but the boot volume, on Linux `/media/<user>` and `/run/media/<user>`. A drive is read-only by its
 partition or disk flag, or `access(W_OK)` returning EROFS — nothing is written to find out. What an event already

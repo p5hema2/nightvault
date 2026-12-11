@@ -119,7 +119,8 @@ function powershell(script: string): Promise<string> {
   return new Promise((resolve, reject) => {
     // By its full path: a bare name is looked up in the working directory first on Windows, which
     // for a portable copy is wherever the zip was unpacked.
-    const root = process.env.SystemRoot ?? 'C:\\Windows';
+    const env = process.env.SystemRoot ?? '';
+    const root = path.isAbsolute(env) ? env : 'C:\\Windows';
     execFile(
       path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       ['-NoProfile', '-NonInteractive', '-Command', script],
@@ -142,12 +143,17 @@ async function mountedLetters(): Promise<string[]> {
   return letters.filter((l): l is string => l !== null);
 }
 
-/** The last PowerShell answer, by the letters it was asked for. */
-let windowsDrives: { letters: string; drives: ImportDrive[] } | null = null;
+/** The last PowerShell answer, by the letters it was asked for; `retryAt` for one it did not give. */
+let windowsDrives: { letters: string; drives: ImportDrive[]; retryAt: number } | null = null;
+
+/** A PowerShell that failed or hung is asked again after this long, not on every poll. */
+const RETRY_FAILED_MS = 60_000;
 
 async function windowsRemovable(): Promise<ImportDrive[]> {
   const letters = (await mountedLetters()).join('');
-  if (windowsDrives?.letters === letters) return windowsDrives.drives;
+  if (windowsDrives?.letters === letters && Date.now() < windowsDrives.retryAt) {
+    return windowsDrives.drives;
+  }
   const parsed = await powershell(WINDOWS_VOLUMES).then(parseWindowsVolumes, () => null);
   // Without an answer every letter but the system's is offered, its kind unknown: a source the
   // user ticks is only read, and nothing is ever written to probe it.
@@ -157,9 +163,9 @@ async function windowsRemovable(): Promise<ImportDrive[]> {
     [...letters]
       .filter((l) => l !== system)
       .map((l) => ({ path: `${l}:\\`, label: '', readOnly: false }));
-  // Kept either way, until the letters change: a PowerShell that fails or hangs would otherwise be
-  // started again by every poll of the view.
-  windowsDrives = { letters, drives };
+  // An answer is kept until the letters change; a failure a minute, so a PowerShell that fails or
+  // hangs is not started again by every poll of the view, nor its fallback kept for the session.
+  windowsDrives = { letters, drives, retryAt: parsed ? Infinity : Date.now() + RETRY_FAILED_MS };
   return drives;
 }
 
@@ -308,13 +314,21 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
 }
 
 /**
- * The media the last read of each source found, by root, then by path. A run's copy counts towards
- * the delete only for those of its own sources and their companions (`fromTheRead`): the entries
- * come from the renderer, and nothing else ties a `src` to a card — a `PRIVATE/` file or a file off
- * the card must never be offered for deletion by a crafted request. Per root, because the view
- * reads several sources and runs them together; a failed read of a root forgets that root.
+ * What the last read of each source found, by root: its media, and the size and mtime of every
+ * file it walked. A run's copy counts towards the delete only for the media of its own sources and
+ * their companions (`fromTheRead`), and only for a file the walk saw: the entries come from the
+ * renderer, and nothing else ties a `src` to a card — a `PRIVATE/` file or a file off the card
+ * must never be offered for deletion by a crafted request. Size and mtime tell another card at the
+ * same mount point from this one (`executeImport`). Per root, because the view reads several
+ * sources and runs them together; a failed read of a root forgets that root, and only the newest
+ * read of a root counts.
  */
-const lastRead = new Map<string, ReadonlyMap<string, FileFacts>>();
+const lastRead = new Map<
+  string,
+  { media: ReadonlySet<string>; facts: ReadonlyMap<string, FileFacts> }
+>();
+/** The newest read of each root, by number: an older one ending later changes nothing. */
+const readSerial = new Map<string, number>();
 
 /** A file's size and mtime as a read found them. */
 interface FileFacts {
@@ -329,7 +343,7 @@ interface FileFacts {
  * plus a literal dot, for a track of an audio take (`261114_0050_MIX.wav`) the take's stem
  * (`261114_0050.`), for a GoPro clip (`GX010187.MP4`) its proxy's (`GL010187.`).
  */
-function fromTheRead(entry: ImportPlanEntry, media: ReadonlyMap<string, FileFacts>): boolean {
+function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolean {
   if (media.has(entry.src)) return true;
   const owner = entry.companionOf;
   if (owner === undefined || !media.has(owner)) return false;
@@ -355,6 +369,9 @@ export async function readCard(
   root: string,
   onProgress: (progress: Omit<CardReadProgress, 'readId'>) => void,
 ): Promise<CardReadResult> {
+  const serial = (readSerial.get(root) ?? 0) + 1;
+  readSerial.set(root, serial);
+  const newest = (): boolean => readSerial.get(root) === serial;
   try {
     const walked = await walkCard(root, (done) => onProgress({ phase: 'walking', done, total: 0 }));
 
@@ -388,11 +405,15 @@ export async function readCard(
           'Endung einsortiert und nach ihrer Änderungszeit benannt'
         : undefined;
     const result: CardReadResult = { root, ...classifyCard(records), warning };
-    const facts = new Map(walked.map((f) => [f.path, { size: f.size, mtimeMs: f.mtimeMs }]));
-    lastRead.set(root, new Map(result.files.map((f) => [f.path, facts.get(f.path)!])));
+    if (newest()) {
+      lastRead.set(root, {
+        media: new Set(result.files.map((f) => f.path)),
+        facts: new Map(walked.map((f) => [f.path, { size: f.size, mtimeMs: f.mtimeMs }])),
+      });
+    }
     return result;
   } catch (err) {
-    lastRead.delete(root);
+    if (newest()) lastRead.delete(root);
     return {
       root,
       files: [],
@@ -920,12 +941,15 @@ async function copyVerified(
   src: string,
   dest: string,
   onBytes: (bytes: number) => void,
+  /** Throws to refuse the source as it is now, before the target is created. */
+  accept: (source: FileFacts) => void = () => undefined,
 ): Promise<{ size: number; mtimeMs: number }> {
   const source = await open(src, 'r');
   let target: FileHandle | null = null;
   let created = false;
   try {
-    const { atime, mtime, mtimeMs } = await source.stat();
+    const { atime, mtime, mtimeMs, size: sourceSize } = await source.stat();
+    accept({ size: sourceSize, mtimeMs });
     try {
       target = await open(dest, 'wx');
     } catch (err) {
@@ -1045,11 +1069,17 @@ export async function executeImport(
   };
   const results: ImportCopyResult[] = [];
   const verified: VerifiedCopy[] = [];
-  const readMedia = new Map(
-    request.sources.flatMap((source) => [
-      ...(lastRead.get(source) ?? new Map<string, FileFacts>()),
-    ]),
-  );
+  const reads = request.sources.flatMap((source) => lastRead.get(source) ?? []);
+  const readMedia = new Set(reads.flatMap((r) => [...r.media]));
+  const readFacts = new Map(reads.flatMap((r) => [...r.facts]));
+  // The plan names a file by what the read found in it. Another card at the same mount point
+  // repeats the paths of a reset counter: its file would be copied under this one's name, into
+  // this one's event, and then pass for read. Size and mtime as read tell the two apart.
+  const differs = (src: string, now: FileFacts): boolean => {
+    const read = readFacts.get(src);
+    return !!read && (now.size !== read.size || now.mtimeMs !== read.mtimeMs);
+  };
+  const NOT_AS_READ = 'anders als beim Einlesen — Quelle neu einlesen';
   let inARow = 0;
   let stopped = false;
 
@@ -1061,6 +1091,12 @@ export async function executeImport(
       results.push({ src: entry.src, targetPath: entry.targetPath, eventFolder, status, reason });
     };
     if (entry.status === 'already-there') {
+      // Another card's file at this path was never compared: it is not "already there".
+      const now = await stat(entry.src).catch(() => null);
+      if (now && differs(entry.src, now)) {
+        result('failed', NOT_AS_READ);
+        continue;
+      }
       // The plan may be older than the target: a holder deleted since is no longer there.
       const holder = await stat(path.resolve(entry.targetPath)).catch(() => null);
       if (holder) result('already-there');
@@ -1082,21 +1118,20 @@ export async function executeImport(
     // The path the check resolved, for the write and for the delete's look at the copy alike.
     const dest = path.resolve(entry.targetPath);
     try {
-      // The plan names a file by what the read found in it. Another card at the same mount point
-      // repeats the paths of a reset counter: its file would be copied under this one's name, into
-      // this one's event, and then pass for read. Size and mtime as read tell the two apart.
-      const read = readMedia.get(entry.src);
-      if (read) {
-        const now = await stat(entry.src);
-        if (now.size !== read.size || now.mtimeMs !== read.mtimeMs) {
-          throw new Error('anders als beim Einlesen — Quelle neu einlesen');
-        }
-      }
-      const proof = await copyVerified(entry.src, dest, (bytes) => {
-        progress.doneBytes += bytes;
-        onProgress({ ...progress });
-      });
-      if (fromTheRead(entry, readMedia))
+      // Compared on the handle the copy reads, so nothing can be swapped in between.
+      const proof = await copyVerified(
+        entry.src,
+        dest,
+        (bytes) => {
+          progress.doneBytes += bytes;
+          onProgress({ ...progress });
+        },
+        (now) => {
+          if (differs(entry.src, now)) throw new Error(NOT_AS_READ);
+        },
+      );
+      // A file the walk never saw — a companion put on the card since — is copied, not deleted.
+      if (fromTheRead(entry, readMedia) && readFacts.has(entry.src))
         verified.push({ ...proof, src: entry.src, targetPath: dest });
       result('copied');
       inARow = 0;

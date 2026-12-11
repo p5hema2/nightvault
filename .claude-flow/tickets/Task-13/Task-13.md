@@ -14,7 +14,7 @@ depends: [Task-9, Task-10]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/image-utils/src/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-11T22:24+01:00'
 statusdate: '2026-12-11T23:50+01:00'
-touched: '2026-12-12T00:30+01:00'
+touched: '2026-12-12T00:36+01:00'
 ---
 
 # Task-13 · Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows
@@ -210,13 +210,31 @@ Read-only on Windows is unverified against a write-protected card: the card plug
 Not changed: `lastRead` is not cleared by a swap in main (security, note) — the size-and-mtime check now covers that
 case; that main cannot tell which drive is a card is as before (security, pre-existing).
 
+### 2026-12-12 — review round 2 of 804bd2c: reviewer and security
+
+Fixed:
+
+- **Companions and *already there* skipped the swap check** (both): `lastRead` now holds the size and mtime of every
+  file the walk saw, not only the media; the copy compares them on the handle it reads (`copyVerified`'s `accept`), so
+  no swap fits between check and copy (security); an *already there* entry is compared too, so another card's file is
+  never reported safe; a file the walk never saw is copied but not counted for the delete (`import-delete.test.ts`,
+  "copies a sidecar put on the card after the read, and keeps it").
+- **An older read of a root ending last** overwrote or cleared main's record: only the newest read of a root counts.
+- **Reopening threw every assignment away** (reviewer), against CLAUDE.md's word that a copied draft's files go to its
+  folder next time: a re-read now keeps a file's target when the file at that path has the same size and capture
+  time, and drops it otherwise — the same card keeps its assignments, a swapped one with repeated paths takes none.
+- A failed PowerShell answer is asked again after a minute instead of kept for the session; an empty `SystemRoot`
+  falls back to `C:\Windows`.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 766c60e1-24b4-414c-9701-49f2b1305a79 | main | Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 144 | 292 | 0 | 598,131 | 32,190,134 | 180,085 | 0 | 0 | 0:32:24.596 | 0:37:06.619 | 2026-12-11 22:51:15 | 2026-12-11 23:30:47 |
+| 766c60e1-24b4-414c-9701-49f2b1305a79 | main | Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 160 | 328 | 0 | 623,764 | 36,885,942 | 195,644 | 0 | 0 | 0:34:39.133 | 0:40:18.309 | 2026-12-11 22:51:15 | 2026-12-11 23:36:42 |
 | a9e60615b6a111f82 | reviewer | Review Task-13 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 62 | 166,485 | 0 | 3,632,050 | 34,436 | 0 | 0 | 0:06:55.592 | 0:07:03.430 | 2026-12-11 23:19:31 | 2026-12-11 23:26:11 |
 | a9bdf0088ad9d9d8e | security | Security review Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 12 | 24 | 91,625 | 0 | 824,803 | 14,360 | 0 | 0 | 0:02:46.252 | 0:02:49.365 | 2026-12-11 23:19:40 | 2026-12-11 23:22:15 |
-| **Total** |  |  |  |  |  |  |  | 187 | 378 | 258,110 | 598,131 | 36,646,987 | 228,881 | 0 | 0 | 0:42:06.440 | 0:46:59.414 | 2026-12-11 22:51:15 | 2026-12-11 23:30:47 |
+| a2281b8701eaaa80a | reviewer | Re-review Task-13 fix round | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 30 | 85,908 | 0 | 1,034,107 | 14,320 | 0 | 0 | 0:02:56.037 | 0:03:00.025 | 2026-12-11 23:31:14 | 2026-12-11 23:33:58 |
+| a2706980b9195cc19 | security | Security re-review Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 4 | 8 | 64,139 | 0 | 167,375 | 4,987 | 0 | 0 | 0:00:59.745 | 0:01:00.564 | 2026-12-11 23:31:20 | 2026-12-11 23:32:08 |
+| **Total** |  |  |  |  |  |  |  | 222 | 452 | 408,157 | 623,764 | 42,544,277 | 263,747 | 0 | 0 | 0:48:16.759 | 0:54:11.693 | 2026-12-11 22:51:15 | 2026-12-11 23:36:42 |

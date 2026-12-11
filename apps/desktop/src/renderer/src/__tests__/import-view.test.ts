@@ -626,15 +626,27 @@ describe('ImportView', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('reads every source again when the view opens again, and forgets where its files went', async () => {
+  it('reads every source again when the view opens again, and keeps the targets of the same files', async () => {
     const view = await openAndRead();
     await toNewEvent(view, 0, 'Gig');
-    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
-    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    const reopen = (): void => {
+      view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+      view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    };
+    reopen();
     await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(sessions(view)).toHaveLength(3));
-    // Another card in the slot may repeat the paths: it takes no target of the last one.
-    expect(view.queryByTestId('import-draft')).toBeNull();
+    expect(view.getByTestId('import-draft-name')).toHaveProperty('value', 'Gig');
+    expect(view.getByTestId('import-unassigned').textContent).toBe('2 Sessions ohne Ziel');
+
+    // Another card in the slot, its reset counter repeating the paths: no target of the last one.
+    readCard.mockResolvedValue({
+      ...card,
+      files: card.files.map((f) => ({ ...f, stamp: f.stamp!.replace('2026', '2025') })),
+    });
+    reopen();
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(view.queryByTestId('import-draft')).toBeNull());
     expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel');
   });
 
