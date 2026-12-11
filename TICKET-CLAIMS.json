@@ -1,4 +1,17 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": []
+  "claims": [
+    {
+      "id": "Task-13",
+      "lane": "DESKTOP-BFCGO7I/lane-2",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-11T22:50:56.000Z",
+      "branch": "feat/task-13-import-view-rebuilt-sources-sessions-and",
+      "size": "L",
+      "status": "wip",
+      "pr": "-",
+      "title": "Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows"
+    }
+  ]
 }
