@@ -46,6 +46,7 @@ import {
   checkImport,
   deleteImported,
   executeImport,
+  eventTotals,
   listDrives,
   listEvents,
   planImport,
@@ -920,6 +921,10 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.LIST_EVENTS, async (_event, root: string) => listEvents(root));
+
+  ipcMain.handle(IPC_CHANNELS.EVENT_TOTALS, async (_event, folders: string[]) =>
+    eventTotals(Array.isArray(folders) ? folders.filter((f) => typeof f === 'string') : []),
+  );
 
   ipcMain.handle(IPC_CHANNELS.PLAN_IMPORT, async (_event, request: ImportPlanRequest) =>
     planImport(request),

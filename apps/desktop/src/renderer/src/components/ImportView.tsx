@@ -3,10 +3,9 @@ import type {
   CardFile,
   CardReadProgress,
   CardReadResult,
+  EventTotals,
   ExistingEvent,
-  ImportDestination,
   ImportCheckResult,
-  ImportCopyStatus,
   ImportDeleteResult,
   ImportDrive,
   ImportPlanEntry,
@@ -17,28 +16,58 @@ import type {
 } from '@photo-culler/types';
 import {
   DEFAULT_SESSION_GAP_MINUTES,
-  MAX_SESSION_GAP_MINUTES,
-  MIN_SESSION_GAP_MINUTES,
-  DESTINATIONS,
+  GAP_STEPS,
   buildSessions,
   clampGapMinutes,
-  eventGroups,
   eventNameProblem,
+  gapStepIndex,
   proposeEvent,
+  runGroups,
+  sameEventName,
+  splitByTarget,
   suggestEventNames,
   type CardSession,
-  type EventGroup,
+  type RunGroup,
+  type SessionPart,
+  type TargetSpec,
 } from '@photo-culler/image-utils/import';
+import {
+  EVENT_COLORS,
+  KINDS,
+  SOURCE_COLORS,
+  addTotals,
+  baseName,
+  deviceLine,
+  driveTitle,
+  formatCount,
+  formatGb,
+  gapLabel,
+  kindWord,
+  mainType,
+  noTotals,
+  spanLabel,
+  totalsOf,
+  type Totals,
+} from '../lib/import-format';
+import type { EventLink, SourceLink } from '../lib/flow-arrows';
+import { DeviceLine, HintLine, Pill, Token, TypeRows } from './import/MediaBox';
+import { FlowLayer } from './import/FlowLayer';
+import { RunSheet, type DeleteOffer } from './import/RunSheet';
+import { TargetPicker, type PickerEvent } from './import/TargetPicker';
+import { useSessionDrag } from './import/useSessionDrag';
+
+export { DISARM_MS, MIN_CONFIRM_MS } from './import/RunSheet';
 
 /**
- * The import view: pick a drive or a folder, read it file by file, tick sessions and name each
- * one's event, see where every file would go, check the targets and copy — every event folder of
- * the card in one run. The copy is the main process's: it re-runs the check, never overwrites, and
- * verifies every file by MD5. The card changes only by the report's *Delete originals*, two
- * clicks, and only by what that copy verified.
+ * The import view (`docs/design/import/`): the sources on the left, the sessions formed across
+ * every ticked source in the middle, the target folder's events on the right, and arrows showing
+ * where the files go. A session is dragged onto an event or onto *Neues Event*; *Prüfen* and
+ * *Kopieren* run once over every assignment. The copy is the main process's: it re-runs the check,
+ * never overwrites, and verifies every file by MD5. A card changes only by the report's *Originale
+ * löschen*, two clicks, and only by what that copy verified.
  *
  * Its state is its own and never touches `usePhotoStore`: the culling view's store is keyed by the
- * open folder, and an import reads a card that is usually not that folder at all.
+ * open folder, and an import reads cards that are usually not that folder at all.
  */
 
 interface ImportViewProps {
@@ -48,34 +77,26 @@ interface ImportViewProps {
   onOpenFolder: (folder: string) => void;
 }
 
-const STATUS_LABEL: Record<ImportStatus, string> = {
-  new: 'neu',
-  'already-there': 'schon da',
-  'hash-suffix': 'Hash-Suffix',
-  blocked: 'blockiert',
-  'no-date': 'kein Datum',
-};
-
-const STATUS_CLASS: Record<ImportStatus, string> = {
-  new: 'text-green-400',
-  'already-there': 'text-gray-400',
-  'hash-suffix': 'text-amber-400',
-  blocked: 'text-red-400',
-  'no-date': 'text-red-400',
-};
-
-const NO_EVENTS: { root: string; events: ExistingEvent[] } = { root: '', events: [] };
-
-/**
- * A session's name is kept by its first file, not by its number: a new gap renumbers the sessions,
- * and a name should stay with the photos it was typed for.
- */
-const sessionKey = (session: CardSession): string => session.files[0]!.path;
-
-/** An event folder of the run, with the files it is planned for. */
-interface RunGroup extends EventGroup {
-  files: CardFile[];
+/** A card or folder offered as a source. */
+interface Source {
+  path: string;
+  title: string;
+  folder: boolean;
+  readOnly: boolean;
 }
+
+type SourceRead =
+  | { reading: true; readId: number; progress: CardReadProgress | null }
+  | { reading: false; result: CardReadResult };
+
+/** A new event of this run: a name, and the files sent to it by `n:<id>`. */
+interface Draft {
+  id: string;
+  name: string;
+}
+
+/** A session is known by its first file: a new gap renumbers the sessions. */
+const sessionKey = (s: CardSession): string => s.files[0]!.path;
 
 /** What a group's plan depends on: its folder and its files. */
 const groupKey = (g: RunGroup): string => [g.folder, ...g.files.map((f) => f.path)].join('\u0000');
@@ -83,119 +104,47 @@ const groupKey = (g: RunGroup): string => [g.folder, ...g.files.map((f) => f.pat
 /** Wait this long after the last change before planning: the plan reads the target folder. */
 const PLAN_DEBOUNCE_MS = 300;
 
-function baseName(p: string): string {
-  return p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) + 1);
-}
+/** How often the plugged-in drives are listed again while the view is open. */
+const DRIVE_POLL_MS = 4000;
 
-/** An armed *Delete originals* falls back to its first state after this long. */
-export const DISARM_MS = 6000;
+const NO_EVENTS: { root: string; events: ExistingEvent[] } = { root: '', events: [] };
 
-/**
- * A second click sooner than this after arming is ignored: the two halves of a double-click are
- * not two decisions. A held Enter is stopped at its repeats instead (`DeleteOriginals`).
- */
-export const MIN_CONFIRM_MS = 500;
-
-/** The delete a copy left to offer: main's run id, what it verified, where from. */
-interface DeleteOffer {
-  runId: number;
-  count: number;
-  source: string;
-}
-
-function formatBytes(bytes: number | null): string {
-  if (bytes === null) return '?';
-  const gb = bytes / 1024 ** 3;
-  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${(bytes / 1024 ** 2).toFixed(0)} MB`;
-}
-
-/** `2026-10-31 21-30-00-123` -> `2026-10-31 21:30`. */
-function stampLabel(stamp: string): string {
-  return `${stamp.slice(0, 10)} ${stamp.slice(11, 13)}:${stamp.slice(14, 16)}`;
-}
-
-/** The end of a span: its time alone when it is on the start's day. */
-function spanEnd(start: string, end: string): string {
-  return start.slice(0, 10) === end.slice(0, 10) ? stampLabel(end).slice(11) : stampLabel(end);
-}
-
-function countBy(files: readonly CardFile[]): Record<ImportDestination, number> {
-  const counts: Record<ImportDestination, number> = { Photo: 0, Video: 0, Audio: 0 };
-  for (const f of files) counts[f.destination] += 1;
-  return counts;
-}
-
-/**
- * The device folders `files` go to, `Video/DJI Osmo Pocket 3 <serial>`, each with its number of
- * files, in the order of `DESTINATIONS` and then by name.
- */
-function deviceFolders(files: readonly CardFile[]): { folder: string; n: number }[] {
-  const counts = new Map<string, number>();
-  for (const f of files) {
-    const folder = `${f.destination}/${f.device}`;
-    counts.set(folder, (counts.get(folder) ?? 0) + 1);
-  }
-  const rank = (folder: string): number =>
-    DESTINATIONS.indexOf(folder.slice(0, folder.indexOf('/')) as ImportDestination);
-  return [...counts]
-    .map(([folder, n]) => ({ folder, n }))
-    .sort((a, b) => rank(a.folder) - rank(b.folder) || a.folder.localeCompare(b.folder, 'de'));
-}
-
-/** Each device of `files` with its number of files, `Lumix S5D <serial> 120 · Zoom H6 3`. */
-function devicesLabel(files: readonly CardFile[]): string {
-  const counts = new Map<string, number>();
-  for (const f of files) counts.set(f.device, (counts.get(f.device) ?? 0) + 1);
-  return [...counts]
-    .sort(([a], [b]) => a.localeCompare(b, 'de'))
-    .map(([device, n]) => `${device} ${n}`)
-    .join(' · ');
-}
-
-/**
- * A target folder below its event folder, `Video/DJI Osmo Pocket 3 <serial>/`, with `/`; empty for
- * a file that stays on the card (no date, blocked), whose folder is its own.
- */
-function belowEvent(folder: string, eventFolder: string): string {
-  const separator = folder[eventFolder.length];
-  if (!folder.startsWith(eventFolder) || (separator !== '/' && separator !== '\\')) return '';
-  return `${folder.slice(eventFolder.length + 1).replaceAll('\\', '/')}/`;
-}
-
-function countsLabel(counts: Record<ImportDestination, number>): string {
-  return DESTINATIONS.filter((d) => counts[d] > 0)
-    .map((d) => `${d} ${counts[d]}`)
-    .join(' · ');
-}
+/** A file a plan copies: one it says nothing about yet counts, as it will most likely be new. */
+const arrives = (status: ImportStatus | undefined): boolean =>
+  status === undefined || status === 'new' || status === 'hash-suffix';
 
 export function ImportView({
   open,
   onClose,
   onOpenFolder,
 }: ImportViewProps): React.JSX.Element | null {
-  const [drives, setDrives] = useState<ImportDrive[] | null>(null);
-  const [card, setCard] = useState<CardReadResult | null>(null);
-  const [reading, setReading] = useState<string | null>(null);
-  const [progress, setProgress] = useState<CardReadProgress | null>(null);
+  const [drives, setDrives] = useState<ImportDrive[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [reads, setReads] = useState<ReadonlyMap<string, SourceRead>>(new Map());
   const [gapMinutes, setGapMinutes] = useState(DEFAULT_SESSION_GAP_MINUTES);
-  const [gapText, setGapText] = useState(String(DEFAULT_SESSION_GAP_MINUTES));
-  const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
-  const [undatedTicked, setUndatedTicked] = useState(false);
-  /** Each session's event name, by `sessionKey`. */
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
-  /** The session whose name field was focused last: it alone shows the existing spellings. */
-  const [activeSession, setActiveSession] = useState<string | null>(null);
   const [root, setRoot] = useState('');
-  /**
-   * The event folders under a root — what a second card of a night is offered — with the root they
-   * were read for: a list of the root before counts for nothing under the next.
-   */
+  /** The event folders under a root, with the root they were read for. */
   const [listed, setListed] = useState<{ root: string; events: ExistingEvent[] }>(NO_EVENTS);
-  /** The plan of every event folder of the run, in the order of their earliest sessions. */
+  /** What the shown events hold, by path; forgotten after a copy. */
+  const [eventTotals, setEventTotals] = useState<ReadonlyMap<string, EventTotals>>(new Map());
+  /** Each file's target, `e:<event path>` or `n:<draft id>`, by path. */
+  const [targets, setTargets] = useState<ReadonlyMap<string, string>>(new Map());
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [menu, setMenu] = useState<'src' | 'ses' | 'tgt' | null>(null);
+  const [picker, setPicker] = useState<{
+    session: string;
+    anchor: { x: number; y: number } | null;
+  } | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  /** A short line in the footer: what a drop did not do, a folder already a source. */
+  const [status, setStatus] = useState('');
+
   const [plan, setPlan] = useState<ImportRunEvent[] | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
-  /** Bumped after a copy, so the plan is read again against what is now in the target. */
+  /** Bumped after a copy, so the plan and the events are read again against the target. */
   const [planRevision, setPlanRevision] = useState(0);
   const [check, setCheck] = useState<ImportCheckResult | null>(null);
   const [checking, setChecking] = useState(false);
@@ -205,166 +154,220 @@ export function ImportView({
   const [deleting, setDeleting] = useState(false);
   const [deleteResult, setDeleteResult] = useState<ImportDeleteResult | null>(null);
   /**
-   * Its own state, not part of the run's report: that report goes with any edit of the event or
-   * the ticks, and the delete must not — afterwards every file plans as already there, and those
+   * Its own state, not part of the run's report: that report goes with any edit of the
+   * assignments, and the delete must not — afterwards every file plans as already there, and those
    * are never deleted, so a lost offer could not be got back. Main still holds the run's set.
    */
   const [offer, setOffer] = useState<DeleteOffer | null>(null);
-  /** Originals left the card: what was read is out of date until it is read again. */
-  const [cardChanged, setCardChanged] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  /** Bumped by every change the user makes to the import: the report goes with it. */
+  const [edits, setEdits] = useState(0);
+  const edited = useCallback(() => setEdits((n) => n + 1), []);
   /** A copy or a delete is running in main: the view stays open to show how it ends. */
   const busyRef = useRef(false);
+  const busy = copying || deleting;
 
-  /** The read in flight; a report or a result of any other is stale. */
   const readIdRef = useRef(0);
+  const draftCount = useRef(0);
+  /** A draft just made by a drop: its name field takes the focus once it is rendered. */
+  const focusDraft = useRef<string | null>(null);
+  const draftInputs = useRef(new Map<string, HTMLInputElement>());
+  const ports = useRef(new Map<string, HTMLElement>());
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const bandRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  /** A source keeps its colour while the view is open, ticked or not. */
+  const colors = useRef(new Map<string, string>());
+
+  /* ------------------------------------------------------------- sources -- */
 
   const refreshDrives = useCallback(() => {
-    setDrives(null);
     void window.api.listDrives().then(setDrives);
   }, []);
 
-  // On open: drives, settings, and the progress subscription for the reads to come.
+  // On open: drives (and again every few seconds), settings, the progress subscriptions.
   useEffect(() => {
     if (!open) return;
     refreshDrives();
+    const timer = setInterval(() => {
+      if (!busyRef.current) refreshDrives();
+    }, DRIVE_POLL_MS);
     void window.api.getSession().then((session) => {
       setRoot(session.importRoot);
-      const gap = clampGapMinutes(session.importGapMinutes);
-      setGapMinutes(gap);
-      setGapText(String(gap));
+      setGapMinutes(clampGapMinutes(session.importGapMinutes));
     });
     window.api.onReadCardProgress((p) => {
-      if (p.readId === readIdRef.current) setProgress(p);
+      setReads((prev) => {
+        const entry = [...prev].find(([, r]) => r.reading && r.readId === p.readId);
+        if (!entry) return prev;
+        return new Map(prev).set(entry[0], {
+          ...(entry[1] as SourceRead & { reading: true }),
+          progress: p,
+        });
+      });
     });
     window.api.onImportProgress(setCopyProgress);
     // The target may have changed while the view was closed — a copy, a cull, another import.
     setPlanRevision((r) => r + 1);
     return () => {
+      clearInterval(timer);
       window.api.removeReadCardProgressListener();
       window.api.removeImportProgressListener();
     };
   }, [open, refreshDrives]);
 
-  const gapRef = useRef(gapMinutes);
-  gapRef.current = gapMinutes;
-  const gapTextRef = useRef(gapText);
-  gapTextRef.current = gapText;
-
-  /**
-   * A typed gap counts once the field is left — cutting on every keystroke would cut at 9 on the
-   * way to 90 and drop the ticks. An emptied field keeps the gap it had.
-   */
-  const commitGap = useCallback((text: string) => {
-    if (text.trim() === '') {
-      setGapText(String(gapRef.current));
-      return;
+  const sources = useMemo((): Source[] => {
+    const list: Source[] = drives.map((d) => ({
+      path: d.path,
+      title: driveTitle(d.path, d.label),
+      folder: false,
+      readOnly: d.readOnly,
+    }));
+    for (const f of folders) {
+      if (!list.some((s) => s.path === f)) {
+        list.push({ path: f, title: baseName(f) || f, folder: true, readOnly: false });
+      }
     }
-    const gap = clampGapMinutes(Number(text));
-    setGapMinutes(gap);
-    setGapText(String(gap));
-    void window.api.setSession({ importGapMinutes: gap });
-  }, []);
+    return list;
+  }, [drives, folders]);
+  for (const s of sources) {
+    if (!colors.current.has(s.path)) {
+      colors.current.set(s.path, SOURCE_COLORS[colors.current.size % SOURCE_COLORS.length]!);
+    }
+  }
 
-  /** Escape removes the field without a blur, so a gap still being typed is committed here. */
-  const close = useCallback(() => {
-    // A copy or a delete runs on in main whatever the view does; it stays open to show how it ends.
-    if (busyRef.current) return;
-    if (gapTextRef.current !== String(gapRef.current)) commitGap(gapTextRef.current);
-    onClose();
-  }, [commitGap, onClose]);
-
+  // One read at a time, each ticked source that has none: they share ExifTool's one child.
   useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    };
-    // Capture, like the rename panel, so the grid behind never hears it.
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [open, close]);
-
-  const read = useCallback(async (source: string) => {
+    if (!open || busy || [...reads.values()].some((r) => r.reading)) return;
+    const next = sources.find((s) => ticked.has(s.path) && !reads.has(s.path));
+    if (!next) return;
     const readId = ++readIdRef.current;
-    setReading(source);
-    setProgress(null);
-    setCard(null);
-    setCardChanged(false);
-    setOffer(null);
-    setDeleteResult(null);
-    setPlan(null);
-    setTicked(new Set());
-    setUndatedTicked(false);
-    setNames(new Map());
-    const result = await window.api.readCard(source, readId);
-    if (readId !== readIdRef.current) return;
-    setCard(result);
-    setReading(null);
-  }, []);
+    setReads((prev) => new Map(prev).set(next.path, { reading: true, readId, progress: null }));
+    void window.api.readCard(next.path, readId).then((result) => {
+      setReads((prev) => {
+        const current = prev.get(next.path);
+        if (!current?.reading || current.readId !== readId) return prev;
+        return new Map(prev).set(next.path, { reading: false, result });
+      });
+    });
+  }, [open, busy, sources, ticked, reads]);
 
-  const chooseFolder = useCallback(async () => {
+  const reading = [...reads.entries()].some(([p, r]) => r.reading && ticked.has(p));
+
+  const toggleSource = (path: string): void => {
+    setHover(null);
+    edited();
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+
+  const addFolder = useCallback(async () => {
+    setMenu(null);
     const folder = await window.api.selectFolder();
-    if (folder) void read(folder);
-  }, [read]);
+    if (!folder) return;
+    if (sources.some((s) => s.path === folder)) {
+      setStatus(`${folder} ist schon in den Quellen.`);
+    } else {
+      setFolders((prev) => [...prev, folder]);
+    }
+    setTicked((prev) => new Set(prev).add(folder));
+    edited();
+  }, [sources, edited]);
+
+  /** Every file of the ticked, read sources, each once, with the source it came from. */
+  const { files, sourceOf } = useMemo(() => {
+    const seen = new Map<string, string>();
+    const all: CardFile[] = [];
+    for (const s of sources) {
+      const r = reads.get(s.path);
+      if (!ticked.has(s.path) || !r || r.reading) continue;
+      for (const f of r.result.files) {
+        if (seen.has(f.path)) continue;
+        seen.set(f.path, s.path);
+        all.push(f);
+      }
+    }
+    return { files: all, sourceOf: seen };
+  }, [sources, ticked, reads]);
+
+  const { sessions, undated } = useMemo(
+    () => buildSessions(files, gapMinutes),
+    [files, gapMinutes],
+  );
+
+  const changeGap = (step: number): void => {
+    const gap = GAP_STEPS[step] ?? DEFAULT_SESSION_GAP_MINUTES;
+    setGapMinutes(gap);
+    edited();
+    void window.api.setSession({ importGapMinutes: gap });
+  };
+
+  /* -------------------------------------------------------------- target -- */
 
   const chooseRoot = useCallback(async () => {
+    setMenu(null);
     const folder = await window.api.selectFolder();
     if (!folder) return;
     setRoot(folder);
+    setMoreOpen(false);
+    edited();
     void window.api.setSession({ importRoot: folder });
-  }, []);
-
-  const { sessions, undated } = useMemo(
-    () => buildSessions(card?.files ?? [], gapMinutes),
-    [card, gapMinutes],
-  );
-
-  // A new cut renumbers the sessions, so the ticks no longer name what was ticked.
-  useEffect(() => {
-    setTicked(new Set());
-  }, [sessions]);
+  }, [edited]);
 
   // The root's event folders, again after a copy (planRevision): a new one may be there now.
   useEffect(() => {
     const trimmed = root.trim();
     if (!open || trimmed === '') return;
     let cancelled = false;
-    const timer = setTimeout(() => {
-      void window.api.listEvents(trimmed).then((events) => {
-        if (!cancelled) setListed({ root: trimmed, events });
-      });
-    }, PLAN_DEBOUNCE_MS);
+    void window.api.listEvents(trimmed).then((events) => {
+      if (!cancelled) setListed({ root: trimmed, events });
+    });
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
   }, [open, root, planRevision]);
 
   const events =
     listed.root !== '' && listed.root === root.trim() ? listed.events : NO_EVENTS.events;
-  const tickedSessions = useMemo(
-    () => sessions.filter((s) => ticked.has(s.index)),
-    [sessions, ticked],
+  const eventByPath = useMemo(() => new Map(events.map((e) => [e.path, e])), [events]);
+  const draftById = useMemo(() => new Map(drafts.map((d) => [d.id, d])), [drafts]);
+
+  /** A target that still names something: an event of this root, a draft of this run. */
+  const valid = useCallback(
+    (target: string): boolean =>
+      target.startsWith('e:') ? eventByPath.has(target.slice(2)) : draftById.has(target.slice(2)),
+    [eventByPath, draftById],
   );
-  const nameOf = useCallback((s: CardSession): string => names.get(sessionKey(s)) ?? '', [names]);
+
+  const parts = useMemo(
+    () =>
+      splitByTarget(sessions, (f) => {
+        const t = targets.get(f.path);
+        return t !== undefined && valid(t) ? t : null;
+      }),
+    [sessions, targets, valid],
+  );
+
+  const specOf = useCallback(
+    (target: string): TargetSpec | null =>
+      target.startsWith('e:')
+        ? { folder: target.slice(2) }
+        : { name: draftById.get(target.slice(2))?.name.trim() ?? '' },
+    [draftById],
+  );
+
+  /** The event folders of the run: Task-9's rules for named drafts, a drop's folder as it is. */
+  const computedGroups = useMemo(
+    () => (root.trim() === '' ? [] : runGroups(parts, specOf, events, gapMinutes, root.trim())),
+    [parts, specOf, events, gapMinutes, root],
+  );
 
   /**
-   * The event folders of the run (Task-6's rules per session, `eventGroups`). Files without a date go
-   * with the first: they are listed in its plan and never copied.
-   */
-  const computedGroups = useMemo((): RunGroup[] => {
-    const trimmed = root.trim();
-    if (trimmed === '') return [];
-    return eventGroups(tickedSessions, nameOf, events, gapMinutes, trimmed).map((g, i) => ({
-      ...g,
-      files: [...g.sessions.flatMap((s) => s.files), ...(i === 0 && undatedTicked ? undated : [])],
-    }));
-  }, [root, tickedSessions, nameOf, events, gapMinutes, undated, undatedTicked]);
-
-  /**
-   * The same groups while their folders and files stay the same: a keystroke in another session's
+   * The same groups while their folders and files stay the same: a keystroke in another draft's
    * name, or a new list of events after a copy that leaves them alike, must not plan again.
    */
   const groupsKey = computedGroups.map(groupKey).join('\u0001');
@@ -373,36 +376,43 @@ export function ImportView({
     groupsRef.current = { key: groupsKey, groups: computedGroups };
   }
   const groups = groupsRef.current.groups;
-  /** Which group each ticked session went to, for its row; the live groups, existing included. */
-  const groupOf = useMemo(() => {
-    const of = new Map<number, EventGroup>();
-    for (const g of computedGroups) for (const s of g.sessions) of.set(s.index, g);
-    return of;
-  }, [computedGroups]);
-  /** Ticked, but without a name the import can use: left out of the run. */
-  const unnamed = tickedSessions.filter((s) => !groupOf.has(s.index)).length;
 
-  const setName = useCallback((session: CardSession, name: string) => {
-    setNames((prev) => new Map(prev).set(sessionKey(session), name));
-  }, []);
+  /** The box each part's arrow points at: an existing folder's own, else its draft's. */
+  const boxOfPart = useMemo(() => {
+    const of = new Map<SessionPart, string>();
+    for (const g of computedGroups) {
+      for (const p of g.parts) of.set(p, g.existing ? `e:${g.folder}` : p.target);
+    }
+    for (const p of parts) if (!of.has(p)) of.set(p, p.target);
+    return of;
+  }, [computedGroups, parts]);
+
+  // A draft lives while a file points at it, read or not; one nothing points at goes.
+  useEffect(() => {
+    const used = new Set<string>();
+    for (const t of targets.values()) if (t.startsWith('n:')) used.add(t.slice(2));
+    if (drafts.some((d) => !used.has(d.id)))
+      setDrafts((prev) => prev.filter((d) => used.has(d.id)));
+  }, [targets, drafts]);
+
+  /* ---------------------------------------------------------------- plan -- */
 
   /**
-   * Each folder's plan by `groupKey`, for the card and the target state it was made against: a
-   * name typed in one session plans that folder again, not every folder of the card — each plan
-   * hashes 64 kB of both sides of every file already there. A copy (`planRevision`) or another
-   * read (`card`) forgets them all.
+   * Each folder's plan by `groupKey`, for the reads and the target state it was made against: a
+   * name typed in one draft plans that folder again, not every folder — each plan hashes 64 kB of
+   * both sides of every file already there. A copy (`planRevision`) or another read forgets them.
    */
   const planCacheRef = useRef<{
-    card: CardReadResult | null;
+    reads: ReadonlyMap<string, SourceRead> | null;
     revision: number;
     plans: Map<string, ImportPlanEntry[]>;
-  }>({ card: null, revision: -1, plans: new Map() });
+  }>({ reads: null, revision: -1, plans: new Map() });
 
   useEffect(() => {
     setPlan(null);
     setPlanError(null);
-    if (planCacheRef.current.card !== card || planCacheRef.current.revision !== planRevision) {
-      planCacheRef.current = { card, revision: planRevision, plans: new Map() };
+    if (planCacheRef.current.reads !== reads || planCacheRef.current.revision !== planRevision) {
+      planCacheRef.current = { reads, revision: planRevision, plans: new Map() };
     }
     const cache = planCacheRef.current.plans;
     if (groups.length === 0) return;
@@ -438,50 +448,59 @@ export function ImportView({
       clearTimeout(timer);
       setPlanning(false);
     };
-  }, [groups, planRevision, card]);
+  }, [groups, planRevision, reads]);
 
-  /**
-   * What the user asked of the run: the root and each ticked session with its name. Not the groups,
-   * which a relist after the copy can re-cut on its own — a copy stopped before a name's later
-   * session plans that session into a folder of its own next, and the report is what says why.
-   */
-  const runInputsKey = [
-    root.trim(),
-    undatedTicked,
-    ...tickedSessions.map((s) => `${sessionKey(s)}\u0002${nameOf(s)}`),
-  ].join('\u0001');
+  const statusBySrc = useMemo(() => {
+    const of = new Map<string, ImportStatus>();
+    for (const e of (plan ?? []).flatMap((p) => p.entries)) of.set(e.src, e.status);
+    return of;
+  }, [plan]);
 
-  // A check holds for the plan it checked, and a run's report for the import asked of it.
+  // A check holds for the plan it checked, and a run's report until the user changes the import:
+  // a tick, the root, the gap, a name or a target. Not what the view does on its own — a copy
+  // turning its new events into their folders, a re-read after a delete.
   useEffect(() => setCheck(null), [plan]);
-  useEffect(() => setRunResult(null), [runInputsKey]);
+  useEffect(() => setRunResult(null), [edits]);
+
+  /** The sources of the run: every ticked source that was read. */
+  const runSources = useMemo(
+    () => sources.filter((s) => ticked.has(s.path) && reads.get(s.path)?.reading === false),
+    [sources, ticked, reads],
+  );
 
   const planRef = useRef(plan);
   planRef.current = plan;
 
   const runCheck = useCallback(async () => {
-    if (!plan || !card) return;
+    if (!plan) return;
+    setSheetOpen(true);
     setChecking(true);
     try {
-      const result = await window.api.checkImport({ source: card.root, events: plan });
+      const result = await window.api.checkImport({
+        sources: runSources.map((s) => s.path),
+        events: plan,
+      });
       // A check holds only for the plan it checked; a newer plan waits for its own.
       if (planRef.current === plan) setCheck(result);
     } finally {
       setChecking(false);
     }
-  }, [plan, card]);
+  }, [plan, runSources]);
 
   const runCopy = useCallback(async () => {
-    if (!plan || !card) return;
+    if (!plan) return;
     busyRef.current = true;
+    setSheetOpen(true);
     setCopying(true);
     setCopyProgress(null);
     setRunResult(null);
     // Main forgets the last run's set as this one starts.
     setOffer(null);
     setDeleteResult(null);
+    const sourcePaths = runSources.map((s) => s.path);
     let result: ImportRunResult;
     try {
-      result = await window.api.executeImport({ source: card.root, events: plan });
+      result = await window.api.executeImport({ sources: sourcePaths, events: plan });
     } catch (err) {
       // Main reports every file itself; this is the call failing, with part of the copy maybe done.
       result = {
@@ -497,757 +516,1122 @@ export function ImportView({
       setCopying(false);
       // Planned again either way: what was "new" may be in the target now.
       setPlanRevision((r) => r + 1);
+      setEventTotals(new Map());
     }
-    // Shown even after a clean run, which used to open the culler at once: the report is where
-    // the originals are deleted, and the culler is one click from it.
     setRunResult(result);
+    // A new event the copy made is an event of the target now: its files point at the folder
+    // itself, so the draft does not sit beside it, and a later run adds to that very folder.
+    const made = new Set(
+      result.results
+        .filter((r) => r.status === 'copied' || r.status === 'already-there')
+        .map((r) => r.eventFolder),
+    );
+    const moved = new Map<string, string>();
+    for (const g of groups) {
+      if (!made.has(g.folder)) continue;
+      for (const f of g.files) moved.set(f.path, `e:${g.folder}`);
+    }
+    if (moved.size > 0) setTargets((prev) => new Map([...prev, ...moved]));
     if (result.runId !== undefined && result.copied > 0) {
-      setOffer({ runId: result.runId, count: result.copied, source: card.root });
+      setOffer({
+        runId: result.runId,
+        count: result.copied,
+        sources: sourcePaths,
+        titles: runSources.map((s) => s.title),
+        readOnly: runSources.filter((s) => s.readOnly).map((s) => s.title),
+      });
     }
-  }, [plan, card]);
+  }, [plan, runSources, groups]);
 
-  const runDelete = useCallback(async (runId: number) => {
-    busyRef.current = true;
-    setDeleting(true);
-    let result: ImportDeleteResult;
-    // A call that failed part-way may have deleted some, so it counts as a change of the card.
-    let changed = true;
-    try {
-      result = await window.api.deleteImported(runId);
-      changed = result.deleted > 0;
-    } catch (err) {
-      result = {
-        deleted: 0,
-        kept: 0,
-        failed: [],
-        error: `Löschen abgebrochen: ${err instanceof Error ? err.message : String(err)}`,
-      };
-    } finally {
-      busyRef.current = false;
-      setDeleting(false);
-    }
-    // Main took the set: offered once, whatever came of it.
-    setOffer(null);
-    if (changed) setCardChanged(true);
-    setDeleteResult(result);
-  }, []);
+  const runDelete = useCallback(
+    async (runId: number) => {
+      busyRef.current = true;
+      setDeleting(true);
+      let result: ImportDeleteResult;
+      // A call that failed part-way may have deleted some, so it counts as a change of the card.
+      let changed = true;
+      const runFrom = offer?.sources ?? [];
+      try {
+        result = await window.api.deleteImported(runId);
+        changed = result.deleted > 0;
+      } catch (err) {
+        result = {
+          deleted: 0,
+          kept: 0,
+          failed: [],
+          error: `Löschen abgebrochen: ${err instanceof Error ? err.message : String(err)}`,
+        };
+      } finally {
+        busyRef.current = false;
+        setDeleting(false);
+      }
+      // Main took the set: offered once, whatever came of it.
+      setOffer(null);
+      setDeleteResult(result);
+      // What was read is out of date: those sources are read again, as they are ticked.
+      if (changed) {
+        setReads((prev) => {
+          const next = new Map(prev);
+          for (const s of runFrom) next.delete(s);
+          return next;
+        });
+      }
+    },
+    [offer],
+  );
 
-  const statusCounts = useMemo(() => {
-    const counts = new Map<ImportStatus, number>();
-    for (const e of (plan ?? []).flatMap((p) => p.entries)) {
-      counts.set(e.status, (counts.get(e.status) ?? 0) + 1);
+  /* --------------------------------------------------------- assignments -- */
+
+  const sessionByKey = useMemo(() => new Map(sessions.map((s) => [sessionKey(s), s])), [sessions]);
+
+  /** Send every file of a session to a target: an event's, a new draft's, or none. */
+  const assign = useCallback(
+    (key: string, target: 'none' | 'new' | string) => {
+      const session = sessionByKey.get(key);
+      if (!session) return;
+      let to = target;
+      if (target === 'new') {
+        const id = String(++draftCount.current);
+        setDrafts((prev) => [...prev, { id, name: '' }]);
+        to = `n:${id}`;
+        focusDraft.current = id;
+      }
+      setTargets((prev) => {
+        const next = new Map(prev);
+        for (const f of session.files) {
+          if (to === 'none') next.delete(f.path);
+          else next.set(f.path, to);
+        }
+        return next;
+      });
+      setStatus('');
+      edited();
+    },
+    [sessionByKey, edited],
+  );
+
+  const { drag, onPointerDown, justDropped } = useSessionDrag({
+    scroller: () => scrollerRef.current,
+    topEdge: () => bandRef.current?.getBoundingClientRect().bottom ?? 0,
+    portOf: (session) => ports.current.get(session) ?? null,
+    onDrop: (session, target) => {
+      if (target === null) {
+        setStatus(
+          'Nicht zugeordnet: auf ein Event oder auf „Neues Event“ ziehen und dort loslassen.',
+        );
+      } else if (target === 'more') {
+        const port = ports.current.get(session)?.getBoundingClientRect();
+        setPicker({ session, anchor: port ? { x: port.right, y: port.top } : null });
+      } else {
+        assign(session, target);
+      }
+    },
+  });
+
+  // A draft made by a drop or the picker: its name field, in its title, takes the focus.
+  useEffect(() => {
+    const id = focusDraft.current;
+    if (!id) return;
+    const input = draftInputs.current.get(id);
+    if (input) {
+      focusDraft.current = null;
+      input.focus();
     }
-    return counts;
-  }, [plan]);
+  });
+
+  /* ------------------------------------------------------- what is shown -- */
+
+  /** Each box's arriving files, by the parts pointing at it. */
+  const filesOfBox = useMemo(() => {
+    const of = new Map<string, CardFile[]>();
+    for (const p of parts) {
+      const box = boxOfPart.get(p)!;
+      of.set(box, [...(of.get(box) ?? []), ...p.part.files]);
+    }
+    return of;
+  }, [parts, boxOfPart]);
+
+  /** What a box gains: its arriving files a plan copies. */
+  const addedOf = useCallback(
+    (box: string): Totals =>
+      totalsOf((filesOfBox.get(box) ?? []).filter((f) => arrives(statusBySrc.get(f.path)))),
+    [filesOfBox, statusBySrc],
+  );
+
+  /** Existing events a session without a target fits in time: shown and marked. */
+  const proposed = useMemo(() => {
+    const out = new Set<string>();
+    const placed = new Set(parts.map((p) => sessionKey(p.session)));
+    for (const s of sessions) {
+      if (placed.has(sessionKey(s))) continue;
+      const night = proposeEvent([s], events, gapMinutes);
+      if (night) out.add(night.path);
+    }
+    return out;
+  }, [parts, sessions, events, gapMinutes]);
+
+  /** A draft's date: its new folder's, else that of its earliest file. */
+  const draftDate = useCallback(
+    (id: string): string | null => {
+      const own = computedGroups.find(
+        (g) => !g.existing && g.parts.some((p) => p.target === `n:${id}`),
+      );
+      if (own) return own.date;
+      const dates = parts.filter((p) => p.target === `n:${id}`).map((p) => p.part.date);
+      return dates.length > 0 ? dates.sort()[0]! : null;
+    },
+    [computedGroups, parts],
+  );
+
+  const shownDrafts = drafts.filter((d) => parts.some((p) => p.target === `n:${d.id}`));
+
+  /** The target column's upper list: the run's events and drafts, and what fits, by date. */
+  const mainList = useMemo(() => {
+    const items: { box: string; date: string; existing: boolean }[] = [];
+    for (const e of events) {
+      if (filesOfBox.has(`e:${e.path}`) || proposed.has(e.path)) {
+        items.push({ box: `e:${e.path}`, date: e.date, existing: true });
+      }
+    }
+    for (const d of shownDrafts) {
+      items.push({ box: `n:${d.id}`, date: draftDate(d.id) ?? '9999', existing: false });
+    }
+    return items.sort(
+      (a, b) => a.date.localeCompare(b.date) || Number(b.existing) - Number(a.existing),
+    );
+  }, [events, filesOfBox, proposed, shownDrafts, draftDate]);
+
+  /** The number and colour of each event box files arrive at, and of each draft. */
+  const numbers = useMemo(() => {
+    const of = new Map<string, { n: number; color: string }>();
+    for (const item of mainList) {
+      if (filesOfBox.has(item.box)) {
+        const n = of.size + 1;
+        of.set(item.box, { n, color: EVENT_COLORS[(n - 1) % EVENT_COLORS.length]! });
+      }
+    }
+    return of;
+  }, [mainList, filesOfBox]);
+
+  const others = useMemo(() => {
+    const shown = new Set(mainList.map((i) => i.box));
+    return events
+      .filter((e) => !shown.has(`e:${e.path}`))
+      .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, 'de'));
+  }, [events, mainList]);
+
+  // What the shown events hold: the upper list at once, the folded ones once unfolded.
+  const wantedTotals = useMemo(
+    () => [
+      ...mainList.filter((i) => i.existing).map((i) => i.box.slice(2)),
+      ...(moreOpen ? others.map((e) => e.path) : []),
+    ],
+    [mainList, moreOpen, others],
+  );
+  useEffect(() => {
+    const missing = wantedTotals.filter((p) => !eventTotals.has(p));
+    if (!open || missing.length === 0) return;
+    let cancelled = false;
+    void window.api.eventTotals(missing).then((list) => {
+      if (cancelled) return;
+      setEventTotals((prev) => {
+        const next = new Map(prev);
+        for (const t of list) next.set(t.path, t);
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, wantedTotals, eventTotals]);
+
+  /** Per session: the boxes its files go to, and whether some of them go nowhere. */
+  const sessionTargets = useMemo(() => {
+    const of = new Map<string, { boxes: string[]; loose: boolean }>();
+    for (const s of sessions) of.set(sessionKey(s), { boxes: [], loose: false });
+    for (const p of parts) {
+      const entry = of.get(sessionKey(p.session))!;
+      const box = boxOfPart.get(p)!;
+      if (!entry.boxes.includes(box)) entry.boxes.push(box);
+    }
+    for (const s of sessions) {
+      const placed = parts
+        .filter((p) => p.session === s)
+        .reduce((n, p) => n + p.part.files.length, 0);
+      of.get(sessionKey(s))!.loose = placed < s.files.length;
+    }
+    return of;
+  }, [sessions, parts, boxOfPart]);
+
+  const sourceLinks = useMemo((): SourceLink[] => {
+    const links: SourceLink[] = [];
+    const sourceType = new Map<string, Totals>();
+    for (const f of files) {
+      const src = sourceOf.get(f.path)!;
+      sourceType.set(src, addTotals(sourceType.get(src) ?? noTotals(), totalsOf([f])));
+    }
+    for (const s of sessions) {
+      const bySource = new Map<string, CardFile[]>();
+      for (const f of s.files) {
+        const src = sourceOf.get(f.path)!;
+        bySource.set(src, [...(bySource.get(src) ?? []), f]);
+      }
+      const key = sessionKey(s);
+      const boxes = sessionTargets.get(key)?.boxes ?? [];
+      for (const [src, own] of bySource) {
+        links.push({
+          source: `s:${src}`,
+          session: `x:${key}`,
+          color: colors.current.get(src)!,
+          type: mainType(totalsOf(own)),
+          sourceType: mainType(sourceType.get(src)!),
+          keys: [`s:${src}`, `x:${key}`, ...boxes],
+        });
+      }
+    }
+    return links;
+  }, [files, sessions, sourceOf, sessionTargets]);
+
+  const eventLinks = useMemo((): EventLink[] => {
+    const links: EventLink[] = [];
+    for (const s of sessions) {
+      const key = sessionKey(s);
+      const srcs = [...new Set(s.files.map((f) => `s:${sourceOf.get(f.path)!}`))];
+      for (const box of sessionTargets.get(key)?.boxes ?? []) {
+        const number = numbers.get(box);
+        if (!number) continue;
+        links.push({
+          session: `x:${key}`,
+          event: box,
+          color: number.color,
+          keys: [`x:${key}`, box, ...srcs],
+        });
+      }
+    }
+    return links;
+  }, [sessions, sourceOf, sessionTargets, numbers]);
+
+  const loose = sessions.filter((s) => sessionTargets.get(sessionKey(s))?.loose).length;
+  const unnamed = shownDrafts.filter(
+    (d) => d.name.trim() === '' || eventNameProblem(d.name.trim()) !== null,
+  );
+
+  const runTotals = useMemo(
+    () => totalsOf(groups.flatMap((g) => g.files).filter((f) => arrives(statusBySrc.get(f.path)))),
+    [groups, statusBySrc],
+  );
+
+  // Escape closes what is open on top first, then the view.
+  const close = useCallback(() => {
+    // A copy or a delete runs on in main whatever the view does; it stays open to show how it ends.
+    if (busyRef.current) return;
+    onClose();
+  }, [onClose]);
+  const layers = useRef({ picker, menu, sheetOpen });
+  layers.current = { picker, menu, sheetOpen };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      const { picker: p, menu: m, sheetOpen: s } = layers.current;
+      if (p) setPicker(null);
+      else if (m) setMenu(null);
+      else if (s && !busyRef.current) setSheetOpen(false);
+      else close();
+    };
+    // Capture, like the rename panel, so the grid behind never hears it.
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [open, close]);
 
   if (!open) return null;
 
-  const toggle = (index: number): void =>
-    setTicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      return next;
-    });
+  const highlight = drag ? `x:${drag.session}` : hover;
+  const enter = (key: string) => (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && !drag) setHover(key);
+  };
+  const leave = (e: React.PointerEvent): void => {
+    if (e.pointerType === 'mouse') setHover(null);
+  };
+  /** A box's border: lit when it is hovered or on a path of the hovered box. */
+  const lineColor = (key: string): string => (highlight === key ? '#9ca3af' : '#374151');
+
+  const tickedCount = sources.filter((s) => ticked.has(s.path)).length;
+  const draggedSession = drag ? sessionByKey.get(drag.session) : undefined;
+  const dropTitle = (target: string | null): string => {
+    if (!target) return '';
+    if (target === 'new') return 'Neues Event';
+    if (target === 'more') return 'Weitere im Ziel…';
+    if (target.startsWith('e:')) return eventByPath.get(target.slice(2))?.name ?? '';
+    const d = draftById.get(target.slice(2));
+    return d ? `${draftDate(d.id) ?? ''} - ${d.name || '…'}` : '';
+  };
+
+  /** A drop zone's look while a session is dragged: dashed, and lit under the pointer. */
+  const zone = (target: string): { className: string; over: boolean } => {
+    const over = drag?.over === target;
+    return {
+      over,
+      className: over
+        ? 'border-blue-300 bg-blue-950 ring-[3px] ring-blue-400/45'
+        : drag
+          ? 'border-dashed border-blue-500'
+          : '',
+    };
+  };
+
+  const pickerSession = picker ? sessionByKey.get(picker.session) : undefined;
+  const pickerEvents = (s: CardSession): PickerEvent[] => {
+    const own = sessionTargets.get(sessionKey(s));
+    const current = (box: string): boolean =>
+      !!own && !own.loose && own.boxes.length === 1 && own.boxes[0] === box;
+    const fits = new Set(
+      events
+        .filter((e) => e.first !== null && e.last !== null)
+        .filter((e) => proposeEvent([s], [e], gapMinutes) !== null)
+        .map((e) => e.path),
+    );
+    const numbered: PickerEvent[] = mainList
+      .filter((i) => numbers.has(i.box))
+      .map((i) => {
+        const n = numbers.get(i.box)!;
+        const title = i.existing
+          ? eventByPath.get(i.box.slice(2))!.name
+          : `${draftDate(i.box.slice(2)) ?? ''} - ${draftById.get(i.box.slice(2))?.name || '…'}`;
+        return {
+          target: i.box,
+          title,
+          color: n.color,
+          number: n.n,
+          fits: i.existing && fits.has(i.box.slice(2)),
+          current: current(i.box),
+        };
+      });
+    const rest = events
+      .filter((e) => !numbers.has(`e:${e.path}`))
+      .sort(
+        (a, b) =>
+          Number(fits.has(b.path)) - Number(fits.has(a.path)) ||
+          Math.abs((a.first ?? Infinity) - s.first) - Math.abs((b.first ?? Infinity) - s.first) ||
+          b.date.localeCompare(a.date),
+      )
+      .map((e) => ({
+        target: `e:${e.path}`,
+        title: e.name,
+        fits: fits.has(e.path),
+        current: current(`e:${e.path}`),
+      }));
+    return [...numbered, ...rest];
+  };
+
+  const gapText = gapLabel(gapMinutes);
+  const heads = [
+    { id: 'src' as const, title: 'Quellen', info: `${tickedCount} von ${sources.length}` },
+    { id: 'ses' as const, title: 'Sessions', info: `${sessions.length} · Lücke ${gapText}` },
+    { id: 'tgt' as const, title: 'Ziel', info: baseName(root.trim()) || 'kein Zielordner' },
+  ];
+
+  const canCheck =
+    !!plan &&
+    !planning &&
+    !checking &&
+    !busy &&
+    !reading &&
+    unnamed.length === 0 &&
+    groups.length > 0;
+  const canCopy = !!check?.ok && !planning && !busy && !reading;
+
+  /* -------------------------------------------------------------- boxes -- */
+
+  const sourceBox = (s: Source): React.JSX.Element => {
+    const r = reads.get(s.path);
+    const color = colors.current.get(s.path)!;
+    const own = r && !r.reading ? r.result : null;
+    const ownFiles = own?.files ?? [];
+    if (!ticked.has(s.path)) {
+      const devices = deviceLine(ownFiles.map((f) => f.device));
+      return (
+        <label
+          key={s.path}
+          className="relative flex items-center gap-2 min-h-[52px] px-3 rounded-[10px] border border-gray-700 bg-gray-800 text-gray-400 cursor-pointer"
+          data-testid="import-source-off"
+        >
+          <input
+            type="checkbox"
+            checked={false}
+            onChange={() => toggleSource(s.path)}
+            className="w-5 h-5 accent-blue-500 flex-none"
+            aria-label={s.title}
+          />
+          <span aria-hidden="true" className="w-[18px] flex-none" />
+          <span className={`truncate ${s.folder ? 'font-mono' : ''}`} title={s.path}>
+            {s.title}
+            {devices && ` · ${devices}`}
+          </span>
+        </label>
+      );
+    }
+    const key = `s:${s.path}`;
+    return (
+      <div
+        key={s.path}
+        data-box={key}
+        data-testid="import-source"
+        onPointerEnter={enter(key)}
+        onPointerLeave={leave}
+        className="relative rounded-[10px] border bg-gray-800 px-3 py-[11px] select-none"
+        style={{ borderColor: lineColor(key) }}
+      >
+        <label className="h-7 flex items-center gap-2 min-w-0 font-semibold cursor-pointer">
+          <input
+            type="checkbox"
+            checked
+            onChange={() => toggleSource(s.path)}
+            className="w-5 h-5 accent-blue-500 flex-none"
+            aria-label={s.title}
+          />
+          <Token color={color} />
+          <span className={`truncate ${s.folder ? 'font-mono' : ''}`} title={s.path}>
+            {s.title}
+          </span>
+        </label>
+        <DeviceLine text={deviceLine(ownFiles.map((f) => f.device))} />
+        <TypeRows totals={totalsOf(ownFiles)} />
+        {(s.readOnly ||
+          r?.reading ||
+          own?.error ||
+          own?.warning ||
+          (own?.skipped.length ?? 0) > 0) && (
+          <HintLine>
+            {s.readOnly && <Pill tone="amber">schreibgeschützt</Pill>}
+            {r?.reading && (
+              <span className="text-gray-400" data-testid="import-source-reading">
+                {r.progress?.phase === 'tags'
+                  ? `lese Tags: ${r.progress.done} von ${r.progress.total}`
+                  : `durchsuche: ${r.progress?.done ?? 0} Dateien`}
+              </span>
+            )}
+            {own?.error && <span className="text-red-400">{own.error}</span>}
+            {own?.warning && (
+              <span className="text-amber-300" data-testid="import-warning">
+                {own.warning}
+              </span>
+            )}
+            {own && own.skipped.length > 0 && (
+              <span
+                className="text-gray-400"
+                title={own.skipped
+                  .slice(0, 30)
+                  .map((k) => `${baseName(k.path)}: ${k.reason}`)
+                  .join('\n')}
+                data-testid="import-skipped"
+              >
+                {own.skipped.length} nicht importiert
+              </span>
+            )}
+          </HintLine>
+        )}
+      </div>
+    );
+  };
+
+  const sessionBox = (s: CardSession): React.JSX.Element => {
+    const key = sessionKey(s);
+    const box = `x:${key}`;
+    const own = sessionTargets.get(key)!;
+    const first = own.boxes.find((b) => numbers.has(b));
+    const firstColor = first ? numbers.get(first)!.color : null;
+    const title = spanLabel(s.start, s.end);
+    const dragging = drag?.session === key;
+    const names = own.boxes.map((b) => dropTitle(b)).join(', ');
+    const portLabel = firstColor
+      ? `Ziel von ${title}: ${names}. Ändern`
+      : `Ziel für ${title} wählen`;
+    return (
+      <div
+        key={key}
+        data-box={box}
+        data-testid="import-session"
+        onPointerDown={(e) => onPointerDown(e, key)}
+        onPointerEnter={enter(box)}
+        onPointerLeave={leave}
+        className="relative rounded-[10px] border bg-gray-800 px-3 py-[11px] select-none touch-none"
+        style={{
+          borderColor: dragging ? '#93c5fd' : lineColor(box),
+          opacity: dragging ? 0.55 : 1,
+          cursor: drag ? 'grabbing' : 'grab',
+        }}
+      >
+        <div className="h-7 flex items-center gap-2 min-w-0 font-semibold">
+          <span className="truncate" data-testid="import-session-title">
+            {title}
+          </span>
+        </div>
+        <DeviceLine text={deviceLine(s.files.map((f) => f.device))} />
+        <TypeRows
+          totals={totalsOf(s.files)}
+          port={
+            <button
+              type="button"
+              ref={(el) => {
+                if (el) ports.current.set(key, el);
+                else ports.current.delete(key);
+              }}
+              onClick={(e) => {
+                if (justDropped()) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                setPicker({ session: key, anchor: { x: r.right, y: r.top } });
+              }}
+              aria-label={portLabel}
+              title={portLabel}
+              data-testid="import-port"
+              data-assigned={firstColor ? 'true' : 'false'}
+              className="absolute -right-[35px] -top-[11px] w-11 h-11 p-0 border-0 rounded-full bg-transparent flex items-center justify-center"
+            >
+              <span
+                className="rounded-full"
+                style={{
+                  width: firstColor ? 12 : 14,
+                  height: firstColor ? 12 : 14,
+                  border: `2px solid ${firstColor ?? '#9ca3af'}`,
+                  background: firstColor ?? '#1f2937',
+                  boxShadow: '0 0 0 3px #111827',
+                }}
+              />
+            </button>
+          }
+        />
+        {(s.isolated || s.small) && (
+          <HintLine>
+            {s.isolated ? <Pill tone="gray">isoliert</Pill> : <Pill tone="amber">klein</Pill>}
+          </HintLine>
+        )}
+      </div>
+    );
+  };
+
+  const existingBox = (e: ExistingEvent, upper: boolean): React.JSX.Element => {
+    const box = `e:${e.path}`;
+    const number = numbers.get(box);
+    const base = eventTotals.get(e.path);
+    const added = addedOf(box);
+    const arriving = filesOfBox.get(box) ?? [];
+    const z = zone(box);
+    return (
+      <article
+        key={box}
+        data-box={box}
+        data-drop={box}
+        data-testid="import-event"
+        aria-label={e.name}
+        onPointerEnter={enter(box)}
+        onPointerLeave={leave}
+        className={`relative rounded-[10px] border bg-gray-800 px-3 py-[11px] select-none ${z.className}`}
+        style={z.className ? undefined : { borderColor: lineColor(box) }}
+      >
+        <div className="h-7 flex items-center gap-2 min-w-0 font-semibold">
+          {number && <Token color={number.color} label={String(number.n)} />}
+          <span className="font-mono truncate">{e.name}</span>
+        </div>
+        <DeviceLine
+          text={deviceLine([...(base?.devices ?? []), ...arriving.map((f) => f.device)])}
+        />
+        <TypeRows totals={addTotals(base?.totals ?? noTotals(), added)} added={added} />
+        {upper && proposed.has(e.path) && arriving.length === 0 && (
+          <HintLine>
+            <Pill tone="outline">passt zeitlich</Pill>
+          </HintLine>
+        )}
+      </article>
+    );
+  };
+
+  const draftBox = (d: Draft): React.JSX.Element => {
+    const box = `n:${d.id}`;
+    const number = numbers.get(box);
+    const name = d.name.trim();
+    const problem = name === '' ? null : eventNameProblem(name);
+    const own = parts.filter((p) => p.target === box);
+    // Where its parts went: a folder already on disk takes those within its gap (Task-9).
+    const joined = [
+      ...new Set(own.map((p) => boxOfPart.get(p)!).filter((b) => b.startsWith('e:'))),
+    ].map((b) => eventByPath.get(b.slice(2))!.name);
+    const sameName = name !== '' && events.some((e) => sameEventName(e.event, name));
+    const hint = problem
+      ? { text: problem, tone: 'text-red-400' }
+      : joined.length > 0
+        ? {
+            text: `geht zu ${joined.join(', ')}: gleicher Name, passt zeitlich`,
+            tone: 'text-blue-300',
+          }
+        : sameName
+          ? { text: 'Gleicher Name, passt zeitlich nicht: eigener Ordner', tone: 'text-amber-300' }
+          : null;
+    const suggestions = suggestEventNames(name, events).slice(0, 3);
+    const added = addedOf(box);
+    const arriving = filesOfBox.get(box) ?? [];
+    const date = draftDate(d.id) ?? 'JJJJ-MM-TT';
+    const z = zone(box);
+    return (
+      <article
+        key={box}
+        data-box={box}
+        data-drop={box}
+        data-testid="import-draft"
+        aria-label={`Neues Event ${date}`}
+        onPointerEnter={enter(box)}
+        onPointerLeave={leave}
+        className={`relative rounded-[10px] border bg-gray-800 px-3 py-[11px] select-none ${z.className}`}
+        style={z.className ? undefined : { borderColor: lineColor(box) }}
+      >
+        <div className="h-7 flex items-center gap-2 min-w-0 font-semibold">
+          {number && <Token color={number.color} label={String(number.n)} />}
+          <span className="font-mono flex-none whitespace-nowrap">{date} -</span>
+          <input
+            ref={(el) => {
+              if (el) draftInputs.current.set(d.id, el);
+              else draftInputs.current.delete(d.id);
+            }}
+            type="text"
+            value={d.name}
+            onChange={(ev) => {
+              const value = ev.target.value;
+              edited();
+              setDrafts((prev) => prev.map((x) => (x.id === d.id ? { ...x, name: value } : x)));
+            }}
+            onKeyDown={(ev) => {
+              if (ev.key === 'Enter') ev.currentTarget.blur();
+            }}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="Name…"
+            aria-label={`Name für das neue Event ${date}`}
+            aria-invalid={problem !== null}
+            data-testid="import-draft-name"
+            className={`min-w-0 flex-1 h-7 px-2 rounded-md font-mono text-[13px] bg-gray-900 border ${
+              problem ? 'border-red-400' : 'border-gray-600'
+            }`}
+          />
+        </div>
+        <DeviceLine text={deviceLine(arriving.map((f) => f.device))} />
+        <TypeRows totals={added} added={added} />
+        <HintLine>
+          <Pill tone="blue">neu</Pill>
+          {hint && (
+            <span className={`${hint.tone} break-words`} data-testid="import-draft-hint">
+              {hint.text}
+            </span>
+          )}
+          {suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => {
+                edited();
+                setDrafts((prev) => prev.map((x) => (x.id === d.id ? { ...x, name: s } : x)));
+              }}
+              className="px-2 py-0.5 rounded border border-gray-600 hover:bg-gray-700"
+              data-testid="import-draft-suggestion"
+            >
+              {s}
+            </button>
+          ))}
+        </HintLine>
+      </article>
+    );
+  };
+
+  const newZone = zone('new');
+  const moreZone = zone('more');
+  const columns = 'grid grid-cols-3 gap-x-[50px] lg:gap-x-[60px] xl:gap-x-[72px]';
 
   return (
     <div
-      className="fixed inset-0 z-40 flex flex-col bg-gray-900 text-white"
+      className="fixed inset-0 z-40 flex flex-col bg-gray-900 text-gray-100 text-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Import"
       data-testid="import-view"
     >
-      <header className="flex items-center gap-3 px-4 py-2 bg-gray-800 border-b border-gray-700">
-        <h2 className="text-sm font-semibold">Import</h2>
-        <span className="text-xs text-gray-500">
-          Karte einlesen, Sessions wählen, prüfen, kopieren — Originale löschen ist ein eigener
-          Schritt
-        </span>
-        <button
-          type="button"
-          onClick={close}
-          disabled={copying || deleting}
-          className="ml-auto px-2 py-1 text-xs text-gray-400 hover:text-white hover:bg-gray-700 rounded disabled:opacity-50"
-          data-testid="import-close"
-        >
-          Schließen
-        </button>
-      </header>
-
-      <div className="flex-1 min-h-0 grid grid-cols-[300px_minmax(0,1fr)_minmax(0,1.2fr)]">
-        {/* ------------------------------------------------------------- source */}
-        <section
-          inert={copying || deleting}
-          className={`border-r border-gray-700 p-3 overflow-y-auto text-xs space-y-3 ${copying || deleting ? 'opacity-50' : ''}`}
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Laufwerke</h3>
-            <button
-              type="button"
-              onClick={refreshDrives}
-              className="text-gray-500 hover:text-white"
-              title="Laufwerke neu einlesen"
-            >
-              &#x21BB;
-            </button>
-          </div>
-          {drives === null ? (
-            <p className="text-gray-500">suche…</p>
-          ) : drives.length === 0 ? (
-            <p className="text-gray-500">keine Laufwerke gefunden</p>
-          ) : (
-            <ul className="space-y-1" data-testid="import-drives">
-              {drives.map((d) => (
-                <li key={d.path}>
-                  <button
-                    type="button"
-                    onClick={() => void read(d.path)}
-                    disabled={reading !== null}
-                    className="w-full text-left px-2 py-1.5 rounded bg-gray-800 hover:bg-gray-700 disabled:opacity-50"
-                  >
-                    <span className="font-mono">{d.path}</span>
-                    {d.hasDcim && <Chip>DCIM</Chip>}
-                    {d.hasSound && <Chip>SOUND</Chip>}
-                    <span className="block text-gray-500">
-                      {formatBytes(d.freeBytes)} frei von {formatBytes(d.totalBytes)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <button
-            type="button"
-            onClick={() => void chooseFolder()}
-            disabled={reading !== null}
-            className="w-full px-2 py-1.5 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-50 font-medium"
-            data-testid="import-choose-folder"
-          >
-            Ordner wählen…
-          </button>
-
-          {reading !== null && (
-            <div data-testid="import-progress">
-              <p className="text-gray-400 break-all">{reading}</p>
-              <p className="text-gray-500">
-                {progress?.phase === 'tags'
-                  ? `lese Tags: ${progress.done} von ${progress.total}`
-                  : `durchsuche: ${progress?.done ?? 0} Dateien`}
-              </p>
-              {progress?.phase === 'tags' && progress.total > 0 && (
-                <div className="h-1 bg-gray-700 rounded mt-1">
-                  <div
-                    className="h-1 bg-blue-500 rounded"
-                    style={{ width: `${(100 * progress.done) / progress.total}%` }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {card && (
-            <div className="space-y-1" data-testid="import-card">
-              <p className="text-gray-300 break-all font-mono">{card.root}</p>
-              {cardChanged && (
-                <p className="text-amber-400" data-testid="import-card-changed">
-                  Originale gelöscht — neu einlesen, um den Stand der Karte zu sehen
-                </p>
-              )}
-              {card.error ? (
-                <p className="text-red-400">{card.error}</p>
-              ) : (
-                <>
-                  {card.warning && (
-                    <p className="text-amber-400" data-testid="import-warning">
-                      {card.warning}
-                    </p>
-                  )}
-                  <p>
-                    {card.files.length} Mediendateien
-                    {card.files.length > 0 && <> · {countsLabel(countBy(card.files))}</>}
-                  </p>
-                  {card.skipped.length > 0 && (
-                    <details>
-                      <summary className="cursor-pointer text-gray-400">
-                        {card.skipped.length} nicht importiert
-                      </summary>
-                      <ul className="mt-1 space-y-0.5" data-testid="import-skipped">
-                        {card.skipped.map((s) => (
-                          <li key={s.path} className="text-gray-500">
-                            <span className="font-mono text-gray-400">{baseName(s.path)}</span>:{' '}
-                            {s.reason}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* ----------------------------------------------------------- sessions */}
-        <section
-          inert={copying || deleting}
-          className={`border-r border-gray-700 flex flex-col min-h-0 ${copying || deleting ? 'opacity-50' : ''}`}
-        >
-          <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-700 text-xs">
-            <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Sessions</h3>
-            <label className="ml-auto flex items-center gap-1 text-gray-400">
-              Lücke
-              <input
-                type="number"
-                min={MIN_SESSION_GAP_MINUTES}
-                max={MAX_SESSION_GAP_MINUTES}
-                value={gapText}
-                onChange={(e) => setGapText(e.target.value)}
-                onBlur={(e) => commitGap(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitGap(e.currentTarget.value);
-                }}
-                className="w-16 px-1 py-0.5 bg-gray-800 border border-gray-600 rounded text-right"
-                data-testid="import-gap"
-              />
-              min
-            </label>
-          </div>
-          <ul
-            className="flex-1 overflow-y-auto p-2 space-y-1 text-xs"
-            data-testid="import-sessions"
-          >
-            {sessions.map((s) => (
-              <SessionRow
-                key={s.index}
-                session={s}
-                ticked={ticked.has(s.index)}
-                onToggle={() => toggle(s.index)}
-                name={nameOf(s)}
-                onName={(name) => setName(s, name)}
-                onFocus={() => setActiveSession(sessionKey(s))}
-                active={activeSession === sessionKey(s)}
-                group={groupOf.get(s.index) ?? null}
-                events={events}
-                gapMinutes={gapMinutes}
-              />
-            ))}
-            {undated.length > 0 && (
-              <li>
-                <label className="flex items-start gap-2 px-2 py-1.5 rounded bg-gray-800 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={undatedTicked}
-                    onChange={() => setUndatedTicked((v) => !v)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    ohne Datum <span className="text-gray-300">{undated.length} Dateien</span>
-                    <span className="block text-gray-500">
-                      mit dem ersten Event-Ordner gelistet, ohne Datum nie kopiert
-                    </span>
-                  </span>
-                </label>
-              </li>
-            )}
-            {card && !card.error && sessions.length === 0 && undated.length === 0 && (
-              <li className="text-gray-500 px-2">keine Mediendateien</li>
-            )}
-          </ul>
-        </section>
-
-        {/* ------------------------------------------------------- target, plan */}
-        <section className="flex flex-col min-h-0 text-xs">
-          <div className="p-3 space-y-2 border-b border-gray-700">
-            <label className="block">
-              <span className="text-gray-400">Zielwurzel</span>
-              <span className="flex gap-1 mt-0.5">
-                <input
-                  type="text"
-                  value={root}
-                  disabled={copying || deleting}
-                  onChange={(e) => {
-                    // Saved as typed: Escape closes the view without a blur.
-                    setRoot(e.target.value);
-                    void window.api.setSession({ importRoot: e.target.value.trim() });
-                  }}
-                  className="flex-1 px-2 py-1 bg-gray-800 border border-gray-600 rounded font-mono"
-                  data-testid="import-root"
-                />
+      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        {/* --------------------------------------------------------- the band */}
+        <div ref={bandRef} className="sticky top-0 z-20 bg-gray-900 border-b border-gray-700">
+          <div className={`mx-auto max-w-[1200px] px-5 ${columns}`}>
+            {heads.map((h) => (
+              <div key={h.id} className="relative h-14 flex items-center gap-2 min-w-0">
+                <h2 className="m-0 flex-none text-[13px] leading-5 font-bold tracking-wider uppercase text-gray-200">
+                  {h.title}
+                </h2>
+                <span
+                  className="flex-1 min-w-0 truncate text-[13px] text-gray-400"
+                  data-testid={`import-head-${h.id}`}
+                >
+                  · {h.info}
+                </span>
                 <button
                   type="button"
-                  onClick={() => void chooseRoot()}
-                  disabled={copying || deleting}
-                  className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+                  onClick={() => setMenu(menu === h.id ? null : h.id)}
+                  aria-label={`Menü ${h.title}`}
+                  aria-haspopup="true"
+                  aria-expanded={menu === h.id}
+                  disabled={busy}
+                  data-testid={`import-menu-${h.id}`}
+                  className={`w-11 h-11 flex-none flex items-center justify-center rounded-lg border disabled:opacity-50 ${
+                    menu === h.id
+                      ? 'border-blue-500 bg-blue-900'
+                      : 'border-transparent hover:bg-gray-800'
+                  }`}
                 >
-                  Wählen…
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 7h16M4 12h16M4 17h16" />
+                  </svg>
                 </button>
-              </span>
-            </label>
-            <div data-testid="import-target" className="space-y-1.5">
-              {groups.length === 0 ? (
-                <p className="text-gray-500">
-                  Sessions ankreuzen und benennen: gleiche Namen kommen in einen Event-Ordner
-                </p>
-              ) : (
-                computedGroups.map((g) => (
-                  <div key={g.folder} data-testid="import-target-group">
-                    {g.existing && (
-                      <p className="text-gray-400" data-testid="import-target-existing">
-                        bestehender Ordner: es kommt nur dazu, nichts dort wird überschrieben
-                      </p>
-                    )}
-                    <p className="font-mono">{g.folder}</p>
-                    <ul className="font-mono space-y-0.5 pl-3" data-testid="import-target-devices">
-                      {deviceFolders(g.files).map(({ folder, n }) => (
-                        <li key={folder}>
-                          {folder}/<span className="ml-2 font-sans text-gray-400">{n} Dateien</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="px-3 py-2 border-b border-gray-700 flex items-center gap-3">
-            <h3 className="text-gray-400 uppercase tracking-wider text-[10px]">Plan</h3>
-            {planning && <span className="text-gray-500">plane…</span>}
-            {[...statusCounts].map(([status, n]) => (
-              <span key={status} className={STATUS_CLASS[status]}>
-                {n} {STATUS_LABEL[status]}
-              </span>
+                {menu === h.id && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      aria-hidden="true"
+                      onClick={() => setMenu(null)}
+                    />
+                    <div
+                      role="group"
+                      aria-label={h.title}
+                      className="absolute right-0 top-[52px] z-20 w-[330px] max-w-[calc(100vw-24px)] flex flex-col gap-2 p-3 rounded-[10px] border border-gray-600 bg-gray-800 shadow-2xl"
+                    >
+                      {h.id === 'src' && (
+                        <button
+                          type="button"
+                          onClick={() => void addFolder()}
+                          className="h-11 px-3.5 flex items-center gap-2 rounded-lg border border-gray-600 hover:bg-gray-700 text-left"
+                          data-testid="import-add-folder"
+                        >
+                          Ordner hinzufügen…
+                        </button>
+                      )}
+                      {h.id === 'ses' && (
+                        <>
+                          <label htmlFor="import-gap" className="text-gray-300">
+                            Neue Session nach Lücke von
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-gray-400 flex-none">1 min</span>
+                            <input
+                              id="import-gap"
+                              type="range"
+                              min={0}
+                              max={GAP_STEPS.length - 1}
+                              step={1}
+                              value={gapStepIndex(gapMinutes)}
+                              onChange={(e) => changeGap(Number(e.target.value))}
+                              aria-valuetext={`mehr als ${gapLabel(gapMinutes, true)} Lücke`}
+                              className="flex-1 min-w-0 h-11 accent-blue-500"
+                              data-testid="import-gap"
+                            />
+                            <span className="text-xs text-gray-400 flex-none">24 h</span>
+                          </div>
+                          <output
+                            htmlFor="import-gap"
+                            className="text-center font-semibold tabular-nums"
+                          >
+                            {gapText}
+                          </output>
+                        </>
+                      )}
+                      {h.id === 'tgt' && (
+                        <>
+                          <span className="text-gray-300">Zielordner</span>
+                          <div className="flex items-center gap-2">
+                            <span className="flex-1 min-w-0 truncate font-mono font-semibold">
+                              {root.trim() || '–'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void chooseRoot()}
+                              className="h-11 px-3.5 rounded-lg border border-gray-600 hover:bg-gray-700"
+                              data-testid="import-choose-root"
+                            >
+                              Ändern…
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
             ))}
-            {unnamed > 0 && (
-              <span className="text-amber-400" data-testid="import-unnamed">
-                {unnamed} angekreuzt ohne Eventnamen: nicht dabei
+          </div>
+        </div>
+
+        {/* ------------------------------------------------------ the columns */}
+        <div
+          ref={contentRef}
+          className={`relative mx-auto max-w-[1200px] px-5 pt-4 pb-8 items-start ${columns}`}
+        >
+          <FlowLayer
+            container={contentRef}
+            sourceLinks={sourceLinks}
+            eventLinks={eventLinks}
+            highlight={highlight}
+          />
+
+          <section
+            aria-label="Quellen"
+            inert={busy}
+            className="flex flex-col gap-4 min-w-0"
+            data-testid="import-sources"
+          >
+            {sources.map(sourceBox)}
+            {sources.length === 0 && (
+              <p className="m-0 text-gray-400">
+                Keine Wechseldatenträger gefunden. Einen Ordner fügt ☰ hinzu.
+              </p>
+            )}
+          </section>
+
+          <section
+            aria-label="Sessions"
+            inert={busy}
+            className="flex flex-col gap-4 min-w-0"
+            data-testid="import-sessions"
+          >
+            {sessions.map(sessionBox)}
+            {undated.length > 0 && (
+              <div
+                className="relative rounded-[10px] border border-dashed border-gray-700 px-3 py-[11px]"
+                data-testid="import-undated"
+              >
+                <div className="font-semibold">
+                  {formatCount(undated.length)} Dateien ohne Datum
+                </div>
+                <div className="text-xs text-gray-400">werden nicht kopiert</div>
+              </div>
+            )}
+            {tickedCount === 0 && <p className="m-0 text-gray-400">Keine Quelle angekreuzt.</p>}
+            {tickedCount > 0 && !reading && sessions.length === 0 && undated.length === 0 && (
+              <p className="m-0 text-gray-400">Keine Mediendateien.</p>
+            )}
+          </section>
+
+          <section
+            aria-label="Ziel"
+            inert={busy}
+            className="flex flex-col gap-4 min-w-0"
+            data-testid="import-targets"
+          >
+            {mainList.map((item) =>
+              item.existing
+                ? existingBox(eventByPath.get(item.box.slice(2))!, true)
+                : draftBox(draftById.get(item.box.slice(2))!),
+            )}
+            <div
+              data-drop="new"
+              data-testid="import-new-event"
+              className={`relative rounded-[10px] border-2 border-dashed px-[11px] py-2.5 ${
+                newZone.className || 'border-gray-600'
+              }`}
+            >
+              <div
+                className={`h-7 flex items-center gap-2 font-semibold ${newZone.over ? 'text-blue-100' : 'text-gray-200'}`}
+              >
+                <span aria-hidden="true">+</span>
+                <span className="truncate">
+                  {newZone.over && draggedSession
+                    ? `Neues Event ${draggedSession.date}`
+                    : 'Neues Event'}
+                </span>
+              </div>
+              <div className="pl-5 text-xs text-gray-400">
+                {newZone.over ? 'Loslassen legt es an' : 'Session hierher ziehen'}
+              </div>
+            </div>
+            {others.length > 0 && (
+              <button
+                type="button"
+                data-drop="more"
+                onClick={() => setMoreOpen((v) => !v)}
+                aria-expanded={moreOpen}
+                data-testid="import-more"
+                className={`min-h-[44px] flex items-center justify-between gap-2 px-3 rounded-[10px] border text-left text-gray-300 ${
+                  moreZone.className || 'border-gray-700'
+                }`}
+              >
+                <span>Weitere im Ziel ({others.length})</span>
+                <span aria-hidden="true">{moreOpen ? '▴' : '▾'}</span>
+              </button>
+            )}
+            {moreOpen && others.map((e) => existingBox(e, false))}
+            {root.trim() === '' && (
+              <p className="m-0 text-xs text-gray-400">Den Zielordner wählt ☰ dieser Spalte.</p>
+            )}
+            {root.trim() !== '' && events.length === 0 && (
+              <p className="m-0 text-xs text-gray-400">Noch keine Events in {root.trim()}.</p>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {/* --------------------------------------------------------------- footer */}
+      <footer className="flex-none bg-gray-800 border-t border-gray-700">
+        <div className="mx-auto max-w-[1200px] px-5 min-h-16 py-2 flex items-center gap-4">
+          <div className="flex-1 min-w-0 flex flex-col">
+            <span className="font-semibold truncate" data-testid="import-summary">
+              {groups.length > 0
+                ? `→ ${groups.length} ${groups.length === 1 ? 'Event' : 'Events'}: ` +
+                  (KINDS.filter((k) => runTotals[k.type].files > 0)
+                    .map(
+                      (k) =>
+                        `${formatCount(runTotals[k.type].files)} ${kindWord(k, runTotals[k.type].files)} ${formatGb(runTotals[k.type].bytes)}`,
+                    )
+                    .join(' · ') || 'nichts Neues')
+                : 'Noch nichts zugeordnet'}
+            </span>
+            {loose > 0 && (
+              <span className="text-xs text-gray-400" data-testid="import-unassigned">
+                {loose} {loose === 1 ? 'Session' : 'Sessions'} ohne Ziel
               </span>
             )}
-            <span className="ml-auto flex gap-2">
-              <button
-                type="button"
-                onClick={() => void runCheck()}
-                disabled={!plan || planning || checking || copying || deleting || cardChanged}
-                title={cardChanged ? 'Erst die Karte neu einlesen' : undefined}
-                className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
-                data-testid="import-check"
-              >
-                {checking ? 'prüfe…' : 'Prüfen'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void runCopy()}
-                disabled={!check?.ok || planning || copying || deleting || cardChanged}
-                title={
-                  check?.ok
-                    ? undefined
-                    : 'Erst prüfen: Kopieren startet nur nach bestandener Prüfung'
-                }
-                className="px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-50 font-medium"
-                data-testid="import-copy"
-              >
-                Kopieren
-              </button>
-            </span>
+            {unnamed.length > 0 && (
+              <span className="text-xs text-amber-300" data-testid="import-unnamed">
+                {unnamed.length === 1
+                  ? 'Ein neues Event braucht'
+                  : `${unnamed.length} neue Events brauchen`}{' '}
+                einen gültigen Namen
+              </span>
+            )}
+            {planning && <span className="text-xs text-gray-400">plane…</span>}
+            {planError && <span className="text-xs text-red-400">{planError}</span>}
+            {status && (
+              <span className="text-xs text-blue-200" role="status" data-testid="import-status">
+                {status}
+              </span>
+            )}
           </div>
-          {planError && <p className="px-3 py-1 text-red-400">{planError}</p>}
-          {check && !copying && <CheckList check={check} />}
-          {copying && <CopyProgress progress={copyProgress} />}
-          {runResult && <RunReport result={runResult} onOpen={onOpenFolder} deleting={deleting} />}
-          {(offer || deleteResult) && (
-            <div
-              className="px-3 py-2 border-b border-gray-700 space-y-1"
-              data-testid="import-delete-panel"
-            >
-              {deleteResult && <DeleteReport result={deleteResult} />}
-              {offer && (
-                <>
-                  <p className="text-gray-500">
-                    Löscht nur, was dieser Lauf geprüft kopiert hat; Nicht-Ausgewähltes, nicht
-                    Unterstütztes und PRIVATE/ bleiben. Vor dem Bewerten löschen: eine danach
-                    geänderte Kopie hält ihr Original auf der Karte.
-                  </p>
-                  <DeleteOriginals
-                    offer={offer}
-                    deleting={deleting}
-                    onDelete={() => void runDelete(offer.runId)}
-                  />
-                </>
-              )}
-            </div>
-          )}
-          <div className="flex-1 overflow-y-auto px-3 py-1" data-testid="import-plan">
-            <table className="w-full">
-              {(plan ?? []).map((p) => (
-                <tbody key={p.eventFolder} data-testid="import-plan-event">
-                  {plan!.length > 1 && (
-                    <tr>
-                      <td colSpan={5} className="pt-2 pb-0.5 font-mono text-gray-300">
-                        {baseName(p.eventFolder)}
-                      </td>
-                    </tr>
-                  )}
-                  {p.entries.map((e) => (
-                    <tr key={e.src} className="[content-visibility:auto]">
-                      <td className="font-mono text-gray-400 pr-2 whitespace-nowrap">
-                        {e.companionOf ? '↳ ' : ''}
-                        {e.srcName}
-                      </td>
-                      <td className="text-gray-600 pr-2">→</td>
-                      <td className="font-mono text-gray-400 pr-2 whitespace-nowrap">
-                        {belowEvent(e.targetFolder, p.eventFolder)}
-                      </td>
-                      <td className="font-mono pr-2 break-all">
-                        {e.targetName}
-                        {e.reason && <span className="block text-gray-500">{e.reason}</span>}
-                      </td>
-                      <td className={`whitespace-nowrap ${STATUS_CLASS[e.status]}`}>
-                        {STATUS_LABEL[e.status]}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              ))}
-            </table>
-          </div>
-        </section>
-      </div>
-    </div>
-  );
-}
-
-function CheckList({ check }: { check: ImportCheckResult }): React.JSX.Element {
-  return (
-    <div className="px-3 py-2 border-b border-gray-700" data-testid="import-checks">
-      <ul className="space-y-0.5">
-        {check.checks.map((c, i) => (
-          <li key={`${i}-${c.name}`} className={c.ok ? 'text-gray-400' : 'text-red-400'}>
-            {c.ok ? '✓' : '✗'} {c.name}
-            {c.detail && <span className="text-gray-500"> — {c.detail}</span>}
-          </li>
-        ))}
-      </ul>
-      <p className={`mt-1 ${check.ok ? 'text-green-400' : 'text-red-400'}`}>
-        {check.ok
-          ? `${check.copyFiles} Dateien, ${formatBytes(check.copyBytes)} zu kopieren`
-          : 'Kopieren ist gesperrt, bis die Prüfung besteht'}
-      </p>
-    </div>
-  );
-}
-
-function CopyProgress({ progress }: { progress: ImportProgress | null }): React.JSX.Element {
-  const share = progress && progress.totalBytes > 0 ? progress.doneBytes / progress.totalBytes : 0;
-  return (
-    <div className="px-3 py-2 border-b border-gray-700" data-testid="import-copy-progress">
-      <p className="text-gray-300">
-        {progress
-          ? `kopiere ${progress.doneFiles} von ${progress.totalFiles} Dateien · ` +
-            `${formatBytes(progress.doneBytes)} von ${formatBytes(progress.totalBytes)}`
-          : 'prüfe das Ziel…'}
-        {progress?.current && (
-          <span className="ml-2 font-mono text-gray-500">{progress.current}</span>
-        )}
-      </p>
-      <div className="h-1 bg-gray-700 rounded mt-1">
-        <div className="h-1 bg-blue-500 rounded" style={{ width: `${100 * share}%` }} />
-      </div>
-    </div>
-  );
-}
-
-/** The run's report: what it did in total, then per event folder, each one to open. */
-function RunReport({
-  result,
-  onOpen,
-  deleting,
-}: {
-  result: ImportRunResult;
-  onOpen: (folder: string) => void;
-  deleting: boolean;
-}): React.JSX.Element {
-  const problems = result.results.filter((r) => r.status === 'failed');
-  const notReached = result.results.filter((r) => r.status === 'not-reached').length;
-  const folders = [...new Set(result.results.map((r) => r.eventFolder))];
-  const count = (folder: string, status: ImportCopyStatus): number =>
-    result.results.filter((r) => r.eventFolder === folder && r.status === status).length;
-  return (
-    <div className="px-3 py-2 border-b border-gray-700 space-y-1" data-testid="import-report">
-      {result.error ? (
-        <p className="text-red-400">{result.error}</p>
-      ) : (
-        <p>
-          <span className="text-green-400">{result.copied} kopiert und geprüft</span>
-          <span className="text-gray-400"> · {result.alreadyThere} schon da</span>
-          {result.failed > 0 && <span className="text-red-400"> · {result.failed} Fehler</span>}
-          {notReached > 0 && <span className="text-gray-400"> · {notReached} nicht erreicht</span>}
-        </p>
-      )}
-      {result.stopped && (
-        <p className="text-red-400">
-          abgebrochen nach zu vielen Fehlern in Folge — Karte abgezogen oder Ziel voll?
-        </p>
-      )}
-      {folders.length > 0 && (
-        <ul className="space-y-1" data-testid="import-report-events">
-          {folders.map((folder) => {
-            const [copied, there, failed] = (['copied', 'already-there', 'failed'] as const).map(
-              (status) => count(folder, status),
-            ) as [number, number, number];
-            return (
-              <li key={folder} className="flex items-center gap-2">
-                <span className="font-mono text-gray-300">{baseName(folder)}</span>
-                <span className="text-gray-400">
-                  {copied} kopiert · {there} schon da
-                  {failed > 0 && <span className="text-red-400"> · {failed} Fehler</span>}
-                </span>
-                {copied + there > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onOpen(folder)}
-                    disabled={deleting}
-                    className="ml-auto px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
-                    data-testid="import-open"
-                  >
-                    Im Culler öffnen
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {problems.length > 0 && (
-        <ul className="max-h-32 overflow-y-auto space-y-0.5">
-          {problems.map((r) => (
-            <li key={r.src} className="text-gray-500">
-              <span className="font-mono text-gray-400">{baseName(r.src)}</span>: {r.reason}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/**
- * One session: its tick, its event name — with the folder this night already has, offered, and
- * the existing spellings while its field is the one in use — and where its files go.
- */
-function SessionRow({
-  session,
-  ticked,
-  onToggle,
-  name,
-  onName,
-  onFocus,
-  active,
-  group,
-  events,
-  gapMinutes,
-}: {
-  session: CardSession;
-  ticked: boolean;
-  onToggle: () => void;
-  name: string;
-  onName: (name: string) => void;
-  onFocus: () => void;
-  active: boolean;
-  /** The event folder it goes to; null while it is not ticked or has no usable name. */
-  group: EventGroup | null;
-  events: readonly ExistingEvent[];
-  gapMinutes: number;
-}): React.JSX.Element {
-  const s = session;
-  const counts = countBy(s.files);
-  const problem = name === '' ? null : eventNameProblem(name);
-  /**
-   * An event folder this night already has, from another card — unless the session goes there: a
-   * folder its name merely shares a date with leaves it shown, the hint of a misnamed session.
-   */
-  const proposal = useMemo(() => {
-    const night = proposeEvent([s], events, gapMinutes);
-    return night && night.date === group?.date && night.event === group.event ? null : night;
-  }, [group, s, events, gapMinutes]);
-  const suggestions = useMemo(
-    () => (active ? suggestEventNames(name, events) : []),
-    [active, name, events],
-  );
-  return (
-    <li className="px-2 py-1.5 rounded bg-gray-800 space-y-1">
-      <label className="flex items-start gap-2 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={ticked}
-          onChange={onToggle}
-          className="mt-0.5"
-          data-testid={`import-session-${s.index}`}
-        />
-        <span className="flex-1">
-          <span className="font-mono">
-            {stampLabel(s.start)} → {spanEnd(s.start, s.end)}
-          </span>
-          <span className="ml-2 text-gray-300" data-testid="import-session-count">
-            {s.files.length} Dateien
-          </span>
-          {s.small && <Chip>klein</Chip>}
-          {s.isolated && <Chip>isoliert</Chip>}
-          <span className="block text-gray-500">{countsLabel(counts)}</span>
-          <span className="block text-gray-500" data-testid={`import-session-devices-${s.index}`}>
-            {devicesLabel(s.files)}
-          </span>
-        </span>
-      </label>
-      <div className="pl-5 space-y-1">
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => onName(e.target.value)}
-          onFocus={onFocus}
-          placeholder="Eventname, z. B. Überschall"
-          aria-label={`Eventname der Session ${s.index}`}
-          className="w-full px-2 py-0.5 bg-gray-900 border border-gray-600 rounded"
-          data-testid={`import-event-name-${s.index}`}
-        />
-        {problem && (
-          <p className="text-red-400" data-testid={`import-event-problem-${s.index}`}>
-            {problem}
-          </p>
-        )}
-        {proposal && (
-          <p className="flex items-center gap-2" data-testid={`import-event-proposal-${s.index}`}>
-            <span className="text-gray-400">Zur selben Zeit:</span>
-            <span className="font-mono">{proposal.name}</span>
+          <div className="flex-none flex gap-2">
             <button
               type="button"
-              onClick={() => onName(proposal.event)}
-              className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-700"
-              data-testid={`import-event-accept-${s.index}`}
+              onClick={close}
+              disabled={busy}
+              className="h-11 px-3.5 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 disabled:opacity-50"
+              data-testid="import-close"
             >
-              Übernehmen
+              Schließen
             </button>
-          </p>
-        )}
-        {suggestions.length > 0 && (
-          <p className="flex flex-wrap items-center gap-1" data-testid="import-event-suggestions">
-            <span className="text-gray-400">Bestehende Namen:</span>
-            {suggestions.map((suggestion) => (
+            {!sheetOpen && (runResult || offer || deleteResult) && (
               <button
-                key={suggestion}
                 type="button"
-                onClick={() => onName(suggestion)}
-                className="px-1.5 py-0.5 rounded bg-gray-700 hover:bg-gray-600"
+                onClick={() => setSheetOpen(true)}
+                className="h-11 px-3.5 rounded-lg border border-gray-600 hover:bg-gray-700"
+                data-testid="import-show-report"
               >
-                {suggestion}
+                Bericht
               </button>
-            ))}
-          </p>
-        )}
-        {ticked && (
-          <p
-            className={`font-mono break-all ${group ? 'text-gray-300' : 'text-gray-500'}`}
-            data-testid={`import-session-target-${s.index}`}
-          >
-            {group
-              ? DESTINATIONS.filter((d) => counts[d] > 0)
-                  .map((d) => `…/${baseName(group.folder)}/${d}`)
-                  .join(' · ')
-              : 'Eventnamen eingeben'}
-          </p>
-        )}
-      </div>
-    </li>
-  );
-}
+            )}
+            <button
+              type="button"
+              onClick={() => void runCheck()}
+              disabled={!canCheck}
+              className="h-11 px-3.5 rounded-lg border border-gray-600 hover:bg-gray-700 disabled:opacity-50"
+              data-testid="import-check"
+            >
+              {checking ? 'prüfe…' : 'Prüfen'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void runCopy()}
+              disabled={!canCopy}
+              title={
+                check?.ok ? undefined : 'Erst prüfen: Kopieren startet nur nach bestandener Prüfung'
+              }
+              className="h-11 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:text-gray-400 font-semibold"
+              data-testid="import-copy"
+            >
+              Kopieren
+            </button>
+          </div>
+        </div>
+      </footer>
 
-/**
- * Two clicks, the second within `DISARM_MS` and no sooner than `MIN_CONFIRM_MS`: the delete is
- * permanent, and an armed button left standing would turn any later stray click into it. The
- * armed label names the source, because a folder can be read as well as a card.
- */
-function DeleteOriginals({
-  offer,
-  deleting,
-  onDelete,
-}: {
-  offer: DeleteOffer;
-  deleting: boolean;
-  onDelete: () => void;
-}): React.JSX.Element {
-  const [armed, setArmed] = useState(false);
-  const armedAt = useRef(0);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), DISARM_MS);
-    return () => clearTimeout(timer);
-  }, [armed]);
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        if (!armed) {
-          armedAt.current = Date.now();
-          setArmed(true);
-          return;
-        }
-        if (Date.now() - armedAt.current < MIN_CONFIRM_MS) return;
-        setArmed(false);
-        onDelete();
-      }}
-      // Enter clicks a button on every repeat of a held key; only a fresh press counts.
-      onKeyDown={(event) => {
-        if (event.repeat) event.preventDefault();
-      }}
-      disabled={deleting}
-      className={`px-2 py-1 rounded disabled:opacity-50 ${
-        armed ? 'bg-red-600 hover:bg-red-700 font-medium' : 'bg-gray-700 hover:bg-gray-600'
-      }`}
-      data-testid="import-delete"
-    >
-      {deleting
-        ? 'lösche…'
-        : armed
-          ? `Wirklich ${offer.count} Originale endgültig aus ${offer.source} löschen? Nochmal klicken`
-          : `Originale löschen (${offer.count} geprüft kopiert)`}
-    </button>
-  );
-}
-
-function DeleteReport({ result }: { result: ImportDeleteResult }): React.JSX.Element {
-  return (
-    <div className="space-y-1" data-testid="import-delete-report">
-      {result.error ? (
-        <p className="text-red-400">{result.error}</p>
-      ) : (
-        <p>
-          <span className="text-green-400">{result.deleted} Originale gelöscht</span>
-          <span className="text-gray-400">
-            {' '}
-            · {result.kept} behalten (schon da oder nicht kopiert)
-          </span>
-          {result.failed.length > 0 && (
-            <span className="text-red-400"> · {result.failed.length} nicht gelöscht</span>
-          )}
-        </p>
+      {sheetOpen && (
+        <RunSheet
+          check={check}
+          copying={copying}
+          copyProgress={copyProgress}
+          runResult={runResult}
+          offer={offer}
+          deleting={deleting}
+          deleteResult={deleteResult}
+          canCopy={canCopy}
+          onCopy={() => void runCopy()}
+          onDelete={(runId) => void runDelete(runId)}
+          onOpenFolder={onOpenFolder}
+          onClose={() => setSheetOpen(false)}
+        />
       )}
-      {result.failed.length > 0 && (
-        <ul className="max-h-32 overflow-y-auto space-y-0.5">
-          {result.failed.map((f) => (
-            <li key={f.src} className="text-gray-500">
-              <span className="font-mono text-gray-400">{baseName(f.src)}</span>: {f.reason}
-            </li>
-          ))}
-        </ul>
+
+      {picker && pickerSession && (
+        <TargetPicker
+          title={`Ziel für ${spanLabel(pickerSession.start, pickerSession.end)}`}
+          subtitle={`${deviceLine(pickerSession.files.map((f) => f.device))} · ${formatCount(pickerSession.files.length)} Dateien`}
+          newDate={pickerSession.date}
+          unassigned={(sessionTargets.get(picker.session)?.boxes.length ?? 0) === 0}
+          events={pickerEvents(pickerSession)}
+          anchor={picker.anchor}
+          onPick={(target) => {
+            assign(picker.session, target);
+            setPicker(null);
+          }}
+          onClose={() => setPicker(null)}
+        />
+      )}
+
+      {drag &&
+        drag.sx !== null &&
+        drag.sy !== null &&
+        Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 12 && (
+          <svg
+            aria-hidden="true"
+            className="fixed inset-0 w-full h-full z-[45] pointer-events-none"
+          >
+            <line
+              x1={drag.sx}
+              y1={drag.sy}
+              x2={drag.x}
+              y2={drag.y}
+              stroke="#93c5fd"
+              strokeWidth={2}
+              strokeDasharray="6 5"
+            />
+            <path
+              d="M-9 -5L0 0L-9 5Z"
+              fill="#93c5fd"
+              transform={`translate(${drag.x} ${drag.y}) rotate(${(Math.atan2(drag.y - drag.sy, drag.x - drag.sx) * 180) / Math.PI})`}
+            />
+          </svg>
+        )}
+      {drag && draggedSession && (
+        <div
+          aria-hidden="true"
+          className="fixed left-0 top-0 z-50 pointer-events-none max-w-[320px] px-2.5 py-1.5 rounded-lg border border-blue-400 bg-blue-900 text-blue-50 text-[13px] font-semibold shadow-xl"
+          style={{
+            transform: `translate(${drag.x + 330 > window.innerWidth ? drag.x - 326 : drag.x + 18}px, ${Math.min(drag.y + 16, window.innerHeight - 60)}px)`,
+          }}
+        >
+          {spanLabel(draggedSession.start, draggedSession.end)}
+          {drag.over && ` → ${dropTitle(drag.over)}`}
+        </div>
       )}
     </div>
-  );
-}
-
-function Chip({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <span className="ml-1.5 px-1 py-px rounded bg-gray-700 text-gray-300 text-[10px]">
-      {children}
-    </span>
   );
 }

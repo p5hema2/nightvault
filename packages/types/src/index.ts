@@ -56,6 +56,8 @@ export type {
   ImportDestination,
   ImportDrive,
   ExistingEvent,
+  EventTotals,
+  TypeTotal,
   CardFile,
   CardSkip,
   CardReadResult,

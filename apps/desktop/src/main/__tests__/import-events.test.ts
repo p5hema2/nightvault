@@ -40,7 +40,10 @@ afterAll(async () => {
 async function importInto(source: string, eventFolder: string, files: CardFile[]) {
   const plan = await planImport({ eventFolder, files });
   expect(plan.error).toBeUndefined();
-  const request: ImportRunRequest = { source, events: [{ eventFolder, entries: plan.entries! }] };
+  const request: ImportRunRequest = {
+    sources: [source],
+    events: [{ eventFolder, entries: plan.entries! }],
+  };
   expect((await checkImport(request)).ok).toBe(true);
   return executeImport(request, () => undefined);
 }

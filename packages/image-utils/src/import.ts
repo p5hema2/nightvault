@@ -195,6 +195,19 @@ export function deviceFolderName(tags: Readonly<Record<string, string>>): string
   return validateComponent(folder) === null ? folder : UNKNOWN_DEVICE;
 }
 
+/**
+ * A device folder's name without its serial number, for the device line of a box: `DJI Osmo
+ * Pocket 3 <serial>` gives `DJI Osmo Pocket 3`. A serial is the last word when it is six or more
+ * letters and digits with a digit among them; a model name ends otherwise (`Lumix S5D`, `X8`).
+ */
+export function deviceLabel(folder: string): string {
+  const cut = folder.lastIndexOf(' ');
+  const last = folder.slice(cut + 1);
+  return cut > 0 && /^[A-Za-z0-9]{6,}$/.test(last) && /\d/.test(last)
+    ? folder.slice(0, cut)
+    : folder;
+}
+
 function trimmedTags(tags: Readonly<Record<string, string>>): Record<string, string> {
   return Object.fromEntries(Object.entries(tags).map(([k, v]) => [k, v.trim()]));
 }
@@ -360,6 +373,23 @@ function pairedDevices(files: CardFile[]): CardFile[] {
 export const DEFAULT_SESSION_GAP_MINUTES = 90;
 export const MIN_SESSION_GAP_MINUTES = 1;
 export const MAX_SESSION_GAP_MINUTES = 1440;
+
+/**
+ * The steps of the gap slider, 1 min to 24 h: fine where a night splits, coarse beyond, 90 min in
+ * the middle (`docs/design/import/BRIEF-3.md`).
+ */
+export const GAP_STEPS: readonly number[] = [
+  1, 2, 5, 10, 15, 20, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240, 300, 360, 480, 720, 1440,
+];
+
+/** The slider step nearest a gap: one saved before the slider may lie between two steps. */
+export function gapStepIndex(minutes: number): number {
+  let best = 0;
+  GAP_STEPS.forEach((step, i) => {
+    if (Math.abs(step - minutes) < Math.abs(GAP_STEPS[best]! - minutes)) best = i;
+  });
+  return best;
+}
 
 /** A gap the user typed, made whole and kept within 1–1440 minutes; nonsense gives the default. */
 export function clampGapMinutes(minutes: number): number {
@@ -646,6 +676,144 @@ export function eventGroups(
 
   for (const g of groups) g.sessions.sort((a, b) => a.index - b.index);
   return groups.sort((a, b) => a.sessions[0]!.index - b.sessions[0]!.index);
+}
+
+/* ------------------------------------------------------------- assignments -- */
+
+/** The files of one session that were given one target: what a drop moves, and an arrow shows. */
+export interface SessionPart {
+  /** The session it is cut from. */
+  session: CardSession;
+  /** The target every file of it was given, as the caller keys targets. */
+  target: string;
+  /** Its files as a session of their own: their first, last and date, the session's index. */
+  part: CardSession;
+}
+
+/**
+ * Cut each session into its parts by the target each file was given; a file without one is in no
+ * part. Targets belong to files, not to sessions, so a new gap that cuts the sessions again keeps
+ * every file where it was sent, and a session joined from two keeps both targets.
+ */
+export function splitByTarget(
+  sessions: readonly CardSession[],
+  targetOf: (file: CardFile) => string | null,
+): SessionPart[] {
+  const parts: SessionPart[] = [];
+  for (const session of sessions) {
+    const byTarget = new Map<string, CardFile[]>();
+    for (const file of session.files) {
+      const target = targetOf(file);
+      if (target === null) continue;
+      const files = byTarget.get(target) ?? [];
+      files.push(file);
+      byTarget.set(target, files);
+    }
+    for (const [target, files] of byTarget) {
+      const whole = files.length === session.files.length;
+      parts.push({ session, target, part: whole ? session : subSession(session, files) });
+    }
+  }
+  return parts;
+}
+
+function subSession(session: CardSession, files: CardFile[]): CardSession {
+  const head = files[0]!;
+  const tail = files[files.length - 1]!;
+  return {
+    ...session,
+    files,
+    first: head.epoch!,
+    last: tail.epoch!,
+    start: head.stamp!,
+    end: tail.stamp!,
+    date: head.stamp!.slice(0, 10),
+  };
+}
+
+/** Where a target sends its files: an existing event folder by its path, or a new event by name. */
+export type TargetSpec = { folder: string } | { name: string };
+
+/** One event folder of a run, with the parts and files it gets. */
+export interface RunGroup extends EventGroup {
+  parts: SessionPart[];
+  /** In time order. */
+  files: CardFile[];
+}
+
+/**
+ * The event folders of a run, from the parts the user sent somewhere, in the order of their
+ * earliest part.
+ *
+ * A part dropped on an existing event goes into that folder; an event of another root, or gone
+ * since, is no target. The parts of new events go through `eventGroups` under their names —
+ * Task-9's rules: a part within the gap of an existing event of its name joins that folder, the
+ * rest of a name shares one new folder dated by its earliest part, and a part without a usable
+ * name goes nowhere. A folder already on disk is keyed by its own path either way, so a drop onto
+ * it and a name that joins it make one folder.
+ */
+export function runGroups(
+  parts: readonly SessionPart[],
+  specOf: (target: string) => TargetSpec | null,
+  events: readonly ExistingEvent[],
+  gapMinutes: number,
+  root: string,
+): RunGroup[] {
+  const groups = new Map<string, RunGroup>();
+  const add = (group: EventGroup, part: SessionPart): void => {
+    const known = groups.get(group.folder);
+    if (known) known.parts.push(part);
+    else groups.set(group.folder, { ...group, sessions: [], parts: [part], files: [] });
+  };
+
+  const named: SessionPart[] = [];
+  const names = new Map<CardSession, string>();
+  for (const part of parts) {
+    const spec = specOf(part.target);
+    if (spec === null) continue;
+    if ('name' in spec) {
+      named.push(part);
+      names.set(part.part, spec.name);
+      continue;
+    }
+    const event = events.find((e) => e.path === spec.folder);
+    if (!event) continue;
+    add(
+      {
+        name: event.event,
+        date: event.date,
+        event: event.event,
+        folder: event.path,
+        existing: true,
+        sessions: [],
+      },
+      part,
+    );
+  }
+
+  const partOf = new Map(named.map((p) => [p.part, p]));
+  for (const group of eventGroups(
+    named.map((p) => p.part),
+    (s) => names.get(s) ?? '',
+    events,
+    gapMinutes,
+    root,
+  )) {
+    const onDisk = events.find((e) => e.date === group.date && e.event === group.event);
+    const folder = onDisk?.path ?? group.folder;
+    for (const s of group.sessions) add({ ...group, folder }, partOf.get(s)!);
+  }
+
+  const byTime = (a: CardFile, b: CardFile): number =>
+    a.epoch! - b.epoch! || a.ms - b.ms || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const out = [...groups.values()];
+  for (const g of out) {
+    g.parts.sort((a, b) => a.session.index - b.session.index || a.part.first - b.part.first);
+    g.sessions = g.parts.map((p) => p.part);
+    g.files = g.parts.flatMap((p) => p.part.files).sort(byTime);
+  }
+  const earliest = (g: RunGroup): number => g.files[0]?.epoch ?? 0;
+  return out.sort((a, b) => earliest(a) - earliest(b) || (a.folder < b.folder ? -1 : 1));
 }
 
 /** At most this many names are offered: the field is a hint, not a browser. */

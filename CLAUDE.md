@@ -22,28 +22,44 @@ and not even played: the loupe names the file. Renaming is the second thing that
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
-**Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions, each with
-an event name of its own and the event folder it would go to, `<root>/YYYY-MM-DD - Event/{Photo,Video,Audio}/<device>`.
+**Import** (File → Import…, the toolbar's *Import*) is three columns (`docs/design/import/`, Task-13): the SOURCES
+on the left — every removable drive plugged in, and any folder added by ☰ —, the SESSIONS formed across every ticked
+source in the middle, the target root's EVENTS on the right, and SVG arrows between them, computed from the boxes'
+measured positions (`lib/flow-arrows.ts`). A session goes to an event by dragging it there (Pointer Events: a mouse
+after 5 px, a touch after a 320 ms hold; the drop zone is the `[data-drop]` under the pointer) or by its port's
+picker; dropped on *Neues Event* it becomes a draft with a name field. The assignment is kept per FILE
+(`Map<path, target>`), not per session, so a new gap re-cuts the sessions without losing it (`splitByTarget`).
+Each ticked source is read one after the other with `readCard`, and main keeps `lastRead` PER ROOT; a run names
+all its sources (`ImportRunRequest.sources`). The drives come from `listDrives`: on Windows one PowerShell
+`Get-Volume`/`Get-Disk` read, again only when the set of mounted letters changes (it takes about a second); on
+macOS `/Volumes` but the boot volume, on Linux `/media/<user>` and `/run/media/<user>`. A drive is read-only by its
+partition or disk flag, or `access(W_OK)` returning EROFS — nothing is written to find out. What an event already
+holds per type comes from `EVENT_TOTALS`, a `readdir` walk asked only for the events shown.
+The event folder of a session is `<root>/YYYY-MM-DD - Event/{Photo,Video,Audio}/<device>`, by `runGroups`: a session
+dropped on an existing event goes to that folder as it is; a draft's name goes through Task-9's rules.
 A session whose name equals an existing event within its OWN gap joins that folder; the sessions of a name that
 join nothing share one folder dated by the earliest of them (`eventGroups`) — new, unless the root already holds
 that date and name, which is then that folder by its path. Per session, not per name: two
-nights of a recurring `Überschall` on one card each find their own folder, whatever else is ticked. The price,
+nights of a recurring `Überschall` on one card each find their own folder, whatever else is assigned. The price,
 chosen by Martin (2026-12-11, Task-9, over sending such a session to the nearest folder of its name, which files a
 new night silently into an old one): a copy stopped before a name's later session plans that session into a folder
-of its own date next, so the run's report goes with an edit of the ticks or names, not with that re-cut — it is
-what says why. So a card holding several events is sorted in one pass. *Check* runs the preflight and *Copy* copies every photo into `Photo`, every video
+of its own date next, so the run's report goes with an edit the USER makes (a tick, the root, the gap, a name or a
+target), not with that re-cut — it is what says why. A copy that made a new event turns that draft's files into
+targets of the folder itself, so the draft does not sit beside the folder it became and the next run adds to it.
+So cards holding several events are sorted in one pass. *Prüfen* runs the preflight and *Kopieren* copies every photo into `Photo`, every video
 into `Video` and every take into `Audio`, each into the folder of its device, every file verified by a full MD5 — ONE run over every event folder
 (`ImportRunRequest.events`), so one check, one report with a line per folder, from which each opens in the culler,
 and one delete for all of it. The view plans again only when a folder or its files change, not on every keystroke
 in a name: the groups are kept by that value, as the context menu's `visibleOrderKey` is, and each folder's plan is
-cached by it until a copy or a read — a plan hashes 64 kB of both sides of every file already there. *Delete originals* in
-that report, two clicks within 6 s, is the only thing that changes the card: it removes the originals this run copied
+cached by it until a copy or a read — a plan hashes 64 kB of both sides of every file already there. *Originale löschen* in
+that report, two clicks within 6 s, is the only thing that changes a card: it removes the originals this run copied
 and verified, nothing else. Its state lives in `ImportView`, never in `usePhotoStore`.
-A second card of the same night is offered the event folder the first one made: `listEvents` reads the root's
+A second card of the same night is shown the event folder the first one made: `listEvents` reads the root's
 `YYYY-MM-DD - Event` folders, their `Photo`/`Video`/`Audio` and the device folders in those by `readdir` alone, a folder's time span comes from its
-files' capture-time NAMES, and `proposeEvent` offers the folder that lies within the session gap of a ticked session.
+files' capture-time NAMES, and an event that lies within the session gap of a session without a target (`proposeEvent`)
+stands in the upper list marked *passt zeitlich*; the rest are folded under *Weitere im Ziel*.
 A typed name that equals (case and NFC aside) an event within the gap of THAT session JOINS it — that folder,
-its own date and spelling — asked of every event of the name, not just the one proposed, so ticking another session
+its own date and spelling — asked of every event of the name, so assigning another session
 cannot move it. The date matters: a set begun after midnight would otherwise make a second folder.
 The name field offers the existing spellings, all of `Überschall`, `Ueberschall` and `Uberschall` folding to one key.
 
@@ -440,7 +456,7 @@ culled since the plan is reported, not counted.
 LAST run — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
 call, gone on restart. The renderer only passes the id it was given; `runId` on `ImportRunResult` is what ties the
 two. The run's entries do come from the renderer, so a copy counts towards the delete only when its `src` is one of the
-media the LAST `readCard` of that same root found (`lastRead`), or a companion the planner carries with one by its
+media the LAST `readCard` of one of the run's sources found (`lastRead`, kept per root), or a companion the planner carries with one by its
 rule — same folder, the medium's stem plus a dot, or a GoPro clip's proxy stem (`fromTheRead`): a crafted entry for a
 `PRIVATE/` file or a file off the card is copied, never deleted. An `already-there` entry is never deleted, because `contentKey` matched it on size plus
 64 kB only (see the copy trap above). Right before each `unlink` the copy must exist, the original and the copy must
@@ -451,11 +467,11 @@ the same size is not caught; the read-back has just proven every byte, so a full
 worth reading a 30 GB event again. The
 original's AppleDouble `._` twin goes with it. Before this step a clean copy opened the culler on its own; it now
 stays on its report, because that report is where the delete is offered, and the culler is one click from it. The
-offer is NOT part of that report, which goes with any edit of the event or the ticks: a lost offer could never come
+offer is NOT part of that report, which goes with any edit of the assignments: a lost offer could never come
 back, since a second run plans every file as already there. A second click sooner than 500 ms after arming is ignored,
 so a double-click is not two decisions, and a repeated Enter keydown is swallowed, so a held key is not either. Rating a copy before deleting changes its size, so its original
-stays — safe, and the report says so; the panel asks to delete first. After a delete the card that was read is stale,
-so *Check* and *Copy* stay locked until it is read again.
+stays — safe, and the report says so; the panel asks to delete first. After a delete what was read of the run's
+sources is stale, so they are read again before anything else is planned, checked or copied.
 
 **`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
 `.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project

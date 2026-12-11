@@ -10,8 +10,10 @@
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { constants as fsConstants, createReadStream } from 'node:fs';
 import {
+  access,
   mkdir,
   open,
   readdir,
@@ -25,7 +27,9 @@ import {
 import type {
   CardReadProgress,
   CardReadResult,
+  EventTotals,
   ExistingEvent,
+  ImportDestination,
   ImportCheck,
   ImportCheckResult,
   ImportCopyResult,
@@ -44,6 +48,7 @@ import type {
 import {
   DESTINATIONS,
   DJI_RECORD_BYTES,
+  PHOTO_EXTENSIONS,
   captureSpan,
   classifyCard,
   destinationFolder,
@@ -57,7 +62,12 @@ import {
   targetFolder,
   type CardRecord,
 } from '@photo-culler/image-utils/import';
-import { isAudioFile, isImageFile, isVideoFile } from '@photo-culler/image-utils/media';
+import {
+  extensionOf,
+  isAudioFile,
+  isImageFile,
+  isVideoFile,
+} from '@photo-culler/image-utils/media';
 import { proxyStem, splitTake } from '@photo-culler/image-utils/rename';
 import {
   WINDOWS_MAX_TARGET_PATH,
@@ -70,58 +80,128 @@ import {
 /* ------------------------------------------------------------------- drives -- */
 
 /**
- * Where drives are mounted. Every drive is listed — a card is never recognised by its label or
- * its folders, only hinted at.
- *
- * Windows: C: to Z:. A: and B: are left out because probing a floppy controller with no disk can
- * stall for seconds, and no card mounts there.
+ * Windows' removable volumes, with their label and whether the partition or the disk is read-only
+ * (a card's write-protect switch), as JSON. One PowerShell run of the Storage cmdlets: ~1.5 s, so
+ * `listDrives` runs it only when the set of mounted letters has changed. Reads only.
  */
-async function driveRoots(): Promise<string[]> {
-  if (process.platform === 'win32') {
-    return [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter) => `${letter}:\\`);
+const WINDOWS_VOLUMES = [
+  "$ErrorActionPreference = 'SilentlyContinue'",
+  "$v = @(Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 'Removable' } | ForEach-Object {",
+  '  $p = Get-Partition -DriveLetter $_.DriveLetter',
+  '  $d = if ($p) { $p | Get-Disk }',
+  '  [pscustomobject]@{ Letter = [string]$_.DriveLetter; Label = [string]$_.FileSystemLabel;',
+  '    ReadOnly = [bool]($p.IsReadOnly -or $d.IsReadOnly) } })',
+  'ConvertTo-Json -InputObject $v -Compress',
+].join('\n');
+
+/** PowerShell's answer as drives; null when it is not the JSON `WINDOWS_VOLUMES` prints. */
+export function parseWindowsVolumes(json: string): ImportDrive[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return null;
   }
-  const user = os.userInfo().username;
-  const parents =
-    process.platform === 'darwin' ? ['/Volumes'] : [`/media/${user}`, `/run/media/${user}`, '/mnt'];
-  const roots: string[] = [];
-  for (const parent of parents) {
-    try {
-      for (const entry of await readdir(parent, { withFileTypes: true })) {
-        if (entry.isDirectory() || entry.isSymbolicLink())
-          roots.push(path.join(parent, entry.name));
-      }
-    } catch {
-      // Not on this system.
-    }
+  if (!Array.isArray(parsed)) return null;
+  const drives: ImportDrive[] = [];
+  for (const v of parsed as { Letter?: unknown; Label?: unknown; ReadOnly?: unknown }[]) {
+    if (typeof v?.Letter !== 'string' || !/^[A-Za-z]$/.test(v.Letter)) continue;
+    drives.push({
+      path: `${v.Letter.toUpperCase()}:\\`,
+      label: typeof v.Label === 'string' ? v.Label : '',
+      readOnly: v.ReadOnly === true,
+    });
   }
-  return roots;
+  return drives.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-export async function listDrives(): Promise<ImportDrive[]> {
-  const drives = await Promise.all(
-    (await driveRoots()).map(async (root): Promise<ImportDrive | null> => {
-      let info;
-      try {
-        info = await statfs(root);
-      } catch {
-        return null; // no such drive, or no medium in it
-      }
-      let names: string[] = [];
-      try {
-        names = (await readdir(root)).map((name) => name.toLowerCase());
-      } catch {
-        // Mounted but unreadable: listed, without hints.
-      }
-      return {
-        path: root,
-        freeBytes: info.bavail * info.bsize,
-        totalBytes: info.blocks * info.bsize,
-        hasDcim: names.includes('dcim'),
-        hasSound: names.includes('sound'),
-      };
-    }),
+function powershell(script: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { timeout: 15_000, windowsHide: true },
+      (err, stdout) => (err ? reject(err) : resolve(stdout)),
+    );
+  });
+}
+
+/** The letters with a medium in them, C: to Z:; A: and B: would stall on a floppy controller. */
+async function mountedLetters(): Promise<string[]> {
+  const letters = await Promise.all(
+    [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(async (l) =>
+      statfs(`${l}:\\`).then(
+        () => l,
+        () => null,
+      ),
+    ),
   );
-  return drives.filter((d): d is ImportDrive => d !== null);
+  return letters.filter((l): l is string => l !== null);
+}
+
+/** The last PowerShell answer, by the letters it was asked for. */
+let windowsDrives: { letters: string; drives: ImportDrive[] } | null = null;
+
+async function windowsRemovable(): Promise<ImportDrive[]> {
+  const letters = (await mountedLetters()).join('');
+  if (windowsDrives?.letters === letters) return windowsDrives.drives;
+  const parsed = await powershell(WINDOWS_VOLUMES).then(parseWindowsVolumes, () => null);
+  // Without an answer every letter but the system's is offered, its kind unknown: a source the
+  // user ticks is only read, and nothing is ever written to probe it.
+  const system = (process.env.SystemDrive ?? 'C:').slice(0, 1).toUpperCase();
+  const drives =
+    parsed ??
+    [...letters]
+      .filter((l) => l !== system)
+      .map((l) => ({ path: `${l}:\\`, label: '', readOnly: false }));
+  // An unanswered read is asked again on the next call rather than kept.
+  if (parsed) windowsDrives = { letters, drives };
+  return drives;
+}
+
+/**
+ * Where macOS and Linux mount removable media: `/Volumes` without the boot volume, which is a link
+ * to `/`; `/media/<user>` and `/run/media/<user>`, where udisks mounts a card.
+ */
+async function posixRemovable(): Promise<ImportDrive[]> {
+  const user = os.userInfo().username;
+  const parents =
+    process.platform === 'darwin' ? ['/Volumes'] : [`/media/${user}`, `/run/media/${user}`];
+  const rootDev = await stat('/').then(
+    (s) => s.dev,
+    () => null,
+  );
+  const drives: ImportDrive[] = [];
+  for (const parent of parents) {
+    let entries;
+    try {
+      entries = await readdir(parent, { withFileTypes: true });
+    } catch {
+      continue; // not on this system
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      const root = path.join(parent, entry.name);
+      const info = await stat(root).catch(() => null);
+      // The boot volume, and an empty mount point, lie on the root's own device.
+      if (!info?.isDirectory() || info.dev === rootDev) continue;
+      // A read-only mount answers EROFS; the check writes nothing.
+      const readOnly = await access(root, fsConstants.W_OK).then(
+        () => false,
+        (err: NodeJS.ErrnoException) => err.code === 'EROFS',
+      );
+      drives.push({ path: root, label: entry.name, readOnly });
+    }
+  }
+  return drives;
+}
+
+/**
+ * The removable drives plugged in, which the view offers as sources. Every one is listed — a card
+ * is never recognised by its label or its folders — and none is opened beyond its root.
+ */
+export async function listDrives(): Promise<ImportDrive[]> {
+  return process.platform === 'win32' ? windowsRemovable() : posixRemovable();
 }
 
 /* --------------------------------------------------------------- read a card -- */
@@ -217,12 +297,13 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
 }
 
 /**
- * The media the last card read found, by path. A run's copy counts towards the delete only for
- * these and their companions (`fromTheRead`): the entries come from the renderer, and nothing else
- * ties a `src` to the card — a `PRIVATE/` file or a file off the card must never be offered for
- * deletion by a crafted request.
+ * The media the last read of each source found, by root, then by path. A run's copy counts towards
+ * the delete only for those of its own sources and their companions (`fromTheRead`): the entries
+ * come from the renderer, and nothing else ties a `src` to a card — a `PRIVATE/` file or a file off
+ * the card must never be offered for deletion by a crafted request. Per root, because the view
+ * reads several sources and runs them together; a failed read of a root forgets that root.
  */
-let lastRead: { root: string; media: ReadonlySet<string> } | null = null;
+const lastRead = new Map<string, ReadonlySet<string>>();
 
 /**
  * Whether a copied entry came from the read: one of its media, or a file the planner carries with
@@ -290,10 +371,10 @@ export async function readCard(
           'Endung einsortiert und nach ihrer Änderungszeit benannt'
         : undefined;
     const result: CardReadResult = { root, ...classifyCard(records), warning };
-    lastRead = { root, media: new Set(result.files.map((f) => f.path)) };
+    lastRead.set(root, new Set(result.files.map((f) => f.path)));
     return result;
   } catch (err) {
-    lastRead = null;
+    lastRead.delete(root);
     return {
       root,
       files: [],
@@ -361,6 +442,68 @@ export async function listEvents(root: string): Promise<ExistingEvent[]> {
   return events
     .filter((e): e is ExistingEvent => e !== null)
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** The type an existing event's file counts as, by its extension; null for anything else. */
+function typeOf(name: string): ImportDestination | null {
+  if (PHOTO_EXTENSIONS.has(extensionOf(name))) return 'Photo';
+  if (isVideoFile(name)) return 'Video';
+  return isAudioFile(name) ? 'Audio' : null;
+}
+
+/**
+ * What one event folder holds: every medium below it counted and sized by type, by its extension
+ * — an old layout's `DCIM/` and `SOUND/` count as much as `Photo/` — and the device folders of
+ * its `Photo/`, `Video/` and `Audio/`. Hidden folders are skipped (`.photo-culler-thumbs` holds
+ * `.webp` files), and so is a companion: a RAW counts as a photo, as on the card, an XMP not.
+ * One stat per medium, which is why the view asks only for the events it shows.
+ */
+async function totalsOf(folder: string): Promise<EventTotals> {
+  const totals: EventTotals['totals'] = {
+    Photo: { files: 0, bytes: 0 },
+    Video: { files: 0, bytes: 0 },
+    Audio: { files: 0, bytes: 0 },
+  };
+  let visited = 0;
+  const walk = async (dir: string): Promise<void> => {
+    if (++visited > MAX_DIRECTORIES) return;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    await Promise.all(
+      entries.map(async (e) => {
+        if (e.name.startsWith('.')) return;
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) return walk(full);
+        const type = e.isFile() ? typeOf(e.name) : null;
+        if (!type) return;
+        const size = await stat(full).then(
+          (s) => s.size,
+          () => null,
+        );
+        if (size === null) return;
+        totals[type].files += 1;
+        totals[type].bytes += size;
+      }),
+    );
+  };
+  await walk(folder);
+
+  const devices = new Set<string>();
+  for (const d of DESTINATIONS) {
+    const entries = await readdir(path.join(folder, d), { withFileTypes: true }).catch(() => []);
+    for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.')) devices.add(e.name);
+  }
+  return {
+    path: folder,
+    totals,
+    devices: [...devices].sort((a, b) => a.localeCompare(b, 'de')),
+  };
+}
+
+/** What each event folder holds, by type, for its box. Reads only; one folder after the other. */
+export async function eventTotals(folders: readonly string[]): Promise<EventTotals[]> {
+  const out: EventTotals[] = [];
+  for (const folder of folders) out.push(await totalsOf(folder));
+  return out;
 }
 
 /* --------------------------------------------------------------------- plan -- */
@@ -540,7 +683,7 @@ interface Preflight extends ImportCheckResult {
  * `platform` is a parameter so the MAX_PATH budget can be tested off Windows.
  */
 async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): Promise<Preflight> {
-  const { source, events } = request;
+  const { sources, events } = request;
   const checks: ImportCheck[] = [];
   const add = (name: string, problem: string | null, detail?: string): void => {
     checks.push(
@@ -593,9 +736,16 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
   const copies = events.flatMap((e) => e.entries.filter(writes));
   // The entry, not its path: an empty `targetPath` is falsy and would pass for none.
   const stray = events.map(strayIn).find((e) => e !== undefined);
-  const foreign = copies.find((e) => !below(e.src, source));
+  const foreign = copies.find((e) => !sources.some((source) => below(e.src, source)));
   add('Ziele im Event-Ordner', stray ? `${stray.targetPath} liegt nicht darin` : null);
-  add('Quellen auf der Karte', foreign ? `${foreign.src} liegt nicht in ${source}` : null);
+  add(
+    'Quellen auf der Karte',
+    sources.length === 0
+      ? 'keine Quelle'
+      : foreign
+        ? `${foreign.src} liegt in keiner Quelle (${sources.join(', ')})`
+        : null,
+  );
 
   // Probed, measured and tested for containment at the deepest folder that exists on the way to
   // each destination and each device folder written into — that is the device folder itself on a
@@ -619,22 +769,27 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
     anchors.join(', ') || undefined,
   );
 
-  let targetInSource = false;
-  for (const a of anchors) if (await isInside(a, source)) targetInSource = true;
+  let targetInSource: string | null = null;
+  for (const source of sources) {
+    for (const a of anchors)
+      if (targetInSource === null && (await isInside(a, source))) targetInSource = source;
+  }
   let sourceInTarget: string | null = null;
-  for (const e of events) {
-    if (sourceInTarget === null && (await isInside(source, e.eventFolder))) {
-      sourceInTarget = e.eventFolder;
+  for (const source of sources) {
+    for (const e of events) {
+      if (sourceInTarget === null && (await isInside(source, e.eventFolder))) {
+        sourceInTarget = `${source} liegt in ${e.eventFolder}`;
+      }
     }
   }
-  add('Ziel liegt nicht in der Quelle', targetInSource ? `ein Ziel läge in ${source}` : null);
   add(
-    'Quelle liegt nicht im Ziel',
-    sourceInTarget !== null ? `${source} liegt in ${sourceInTarget}` : null,
+    'Ziel liegt nicht in der Quelle',
+    targetInSource !== null ? `ein Ziel läge in ${targetInSource}` : null,
   );
+  add('Quelle liegt nicht im Ziel', sourceInTarget);
   // Probed only outside the card: nothing is written onto a card, not even a probe that is
   // removed again, and a target inside it is refused anyway.
-  if (anchors.length > 0 && !targetInSource && sourceInTarget === null) {
+  if (anchors.length > 0 && targetInSource === null && sourceInTarget === null) {
     for (const a of anchors) add('Schreibprobe', await writeProbe(a), a);
   }
 
@@ -814,7 +969,7 @@ interface VerifiedCopy {
  */
 let lastRun: {
   id: number;
-  source: string;
+  sources: string[];
   eventFolders: string[];
   verified: VerifiedCopy[];
   /** The run's entries that are not in `verified`. */
@@ -872,7 +1027,7 @@ export async function executeImport(
   };
   const results: ImportCopyResult[] = [];
   const verified: VerifiedCopy[] = [];
-  const readMedia = lastRead?.root === request.source ? lastRead.media : new Set<string>();
+  const readMedia = new Set(request.sources.flatMap((source) => [...(lastRead.get(source) ?? [])]));
   let inARow = 0;
   let stopped = false;
 
@@ -931,7 +1086,7 @@ export async function executeImport(
   const runId = ++runCount;
   lastRun = {
     id: runId,
-    source: request.source,
+    sources: request.sources,
     eventFolders: request.events.map((e) => e.eventFolder),
     verified,
     kept: entries.length - verified.length,
@@ -976,14 +1131,16 @@ export async function deleteImported(runId: number): Promise<ImportDeleteResult>
   }
   lastRun = null;
   // Checked before copying, and again: deleting from inside a target would delete the copies.
-  for (const eventFolder of run.eventFolders) {
-    if (await isInside(run.source, eventFolder)) {
-      return {
-        deleted: 0,
-        kept: run.kept + run.verified.length,
-        failed: [],
-        error: `${run.source} liegt in ${eventFolder} — nichts gelöscht`,
-      };
+  for (const source of run.sources) {
+    for (const eventFolder of run.eventFolders) {
+      if (await isInside(source, eventFolder)) {
+        return {
+          deleted: 0,
+          kept: run.kept + run.verified.length,
+          failed: [],
+          error: `${source} liegt in ${eventFolder} — nichts gelöscht`,
+        };
+      }
     }
   }
 

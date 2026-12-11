@@ -57,7 +57,7 @@ const single = (
   source: string,
   eventFolder: string,
   entries: ImportPlanEntry[],
-): ImportRunRequest => ({ source, events: [{ eventFolder, entries }] });
+): ImportRunRequest => ({ sources: [source], events: [{ eventFolder, entries }] });
 
 async function plan(eventFolder: string): Promise<ImportRunRequest> {
   const result = await planImport({ eventFolder, files });
@@ -67,7 +67,7 @@ async function plan(eventFolder: string): Promise<ImportRunRequest> {
 
 /** The request with its one event's entries replaced. */
 const withEntries = (request: ImportRunRequest, entries: ImportPlanEntry[]): ImportRunRequest =>
-  single(request.source, request.events[0]!.eventFolder, entries);
+  single(request.sources[0]!, request.events[0]!.eventFolder, entries);
 
 const run = (request: ImportRunRequest) => executeImport(request, () => undefined);
 
@@ -225,7 +225,7 @@ describe('the check', () => {
 
     const event = path.join(root, 'around', '2026-09-27 - Test');
     await mkdir(path.join(event, 'card'), { recursive: true });
-    const around = { ...(await plan(event)), source: path.join(event, 'card') };
+    const around = { ...(await plan(event)), sources: [path.join(event, 'card')] };
     // Its files are not under the source given here either; that is a refusal of its own.
     expect(await failing(around)).toContain('Quelle liegt nicht im Ziel');
   });

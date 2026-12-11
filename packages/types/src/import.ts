@@ -12,19 +12,18 @@
 export type ImportDestination = 'Photo' | 'Video' | 'Audio';
 
 /**
- * A mounted drive the import can read from.
+ * A removable drive plugged in, which the import offers as a source.
  *
- * The hints say what sits at its root and nothing more: a card is never identified by its label
- * or by these folders, because cards are swapped between devices and one card can hold anything.
+ * Nothing here identifies a card: cards are swapped between devices and one card can hold
+ * anything, so every file is judged by itself.
  */
 export interface ImportDrive {
-  /** The drive's root: `F:\`, `/Volumes/LUMIX`. */
+  /** The drive's root: `F:\\`, `/Volumes/LUMIX`. */
   path: string;
-  /** Null when the file system would not say. */
-  freeBytes: number | null;
-  totalBytes: number | null;
-  hasDcim: boolean;
-  hasSound: boolean;
+  /** The volume's label, empty when it has none or the system would not say. */
+  label: string;
+  /** Mounted read-only or write-protected: its originals cannot be deleted. */
+  readOnly: boolean;
 }
 
 /** One media file of a card, classified on its own. */
@@ -144,10 +143,29 @@ export interface ImportRunEvent {
   entries: ImportPlanEntry[];
 }
 
+/** What an existing event folder holds of one file type. */
+export interface TypeTotal {
+  files: number;
+  bytes: number;
+}
+
+/** What an existing event folder holds, by file type, for its box in the import view. */
+export interface EventTotals {
+  /** The folder's full path, as `ExistingEvent.path`. */
+  path: string;
+  /** Media by type anywhere in the folder, by extension: an old layout (`DCIM/`, `SOUND/`) counts too. */
+  totals: Record<ImportDestination, TypeTotal>;
+  /** The device folders below its `Photo/`, `Video/` and `Audio/`, by name, each once. */
+  devices: string[];
+}
+
 /** The plan the user saw, to check or to carry out unchanged: one run over every event folder. */
 export interface ImportRunRequest {
-  /** The card or folder that was read: no target may lie inside it, nor it inside a target. */
-  source: string;
+  /**
+   * The cards and folders that were read: every copied file lies in one of them, no target lies
+   * inside any of them, and none of them inside a target.
+   */
+  sources: string[];
   events: ImportRunEvent[];
 }
 

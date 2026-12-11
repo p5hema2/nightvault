@@ -4,6 +4,11 @@ import {
   classifyCard,
   clampGapMinutes,
   deviceFolderName,
+  deviceLabel,
+  GAP_STEPS,
+  gapStepIndex,
+  runGroups,
+  splitByTarget,
   destinationFolder,
   djiSerial,
   entersDirectory,
@@ -615,6 +620,128 @@ describe('eventGroups', () => {
 });
 
 /* --------------------------------------------------------------------- plan -- */
+
+describe('the gap slider', () => {
+  it('steps from 1 min to 24 h with 90 min among them, and finds the nearest step', () => {
+    expect(GAP_STEPS[0]).toBe(1);
+    expect(GAP_STEPS[GAP_STEPS.length - 1]).toBe(1440);
+    expect(GAP_STEPS[gapStepIndex(90)]).toBe(90);
+    expect(GAP_STEPS[gapStepIndex(100)]).toBe(105);
+    expect(GAP_STEPS[gapStepIndex(5000)]).toBe(1440);
+  });
+});
+
+describe('deviceLabel', () => {
+  it('drops a serial number and keeps a model name', () => {
+    expect(deviceLabel('Lumix S5D MOCKS5D0001')).toBe('Lumix S5D');
+    expect(deviceLabel('DJI Osmo Pocket 3 MOCKP30001')).toBe('DJI Osmo Pocket 3');
+    expect(deviceLabel('Portacapture X8')).toBe('Portacapture X8');
+    expect(deviceLabel('Lumix S5D')).toBe('Lumix S5D');
+    expect(deviceLabel('Canon EOS R5')).toBe('Canon EOS R5');
+    expect(deviceLabel('Unbekannt')).toBe('Unbekannt');
+  });
+});
+
+describe('assignments', () => {
+  // Two sessions at 90 min, one at 180: three photos of a night, a fourth two hours later.
+  const files = photos(
+    '2026:10:03 21:00:00',
+    '2026:10:03 22:00:00',
+    '2026:10:03 23:00:00',
+    '2026:10:04 01:00:00',
+  );
+  const [f1, f2, f3, f4] = files as [CardFile, CardFile, CardFile, CardFile];
+  const targets = (map: Record<string, string>) => (f: CardFile) => map[f.path] ?? null;
+
+  it('cuts a session into a part per target, and leaves a file without one out', () => {
+    const { sessions } = buildSessions(files, 90);
+    const parts = splitByTarget(
+      sessions,
+      targets({ [f1.path]: 'a', [f2.path]: 'b', [f3.path]: 'a', [f4.path]: 'b' }),
+    );
+    expect(parts.map((p) => [p.session.index, p.target, p.part.files.length])).toEqual([
+      [1, 'a', 2],
+      [1, 'b', 1],
+      [2, 'b', 1],
+    ]);
+    // A part is a session of its own files: its first and last are theirs.
+    expect(parts[1]!.part.first).toBe(f2.epoch);
+    expect(parts[1]!.part.last).toBe(f2.epoch);
+    // A whole session stays the very session.
+    expect(splitByTarget(sessions, () => 'a')[0]!.part).toBe(sessions[0]);
+  });
+
+  it('keeps each file’s target when a new gap cuts the sessions again', () => {
+    const map = { [f1.path]: 'a', [f2.path]: 'a', [f3.path]: 'a', [f4.path]: 'b' };
+    const wide = splitByTarget(buildSessions(files, 180).sessions, targets(map));
+    expect(wide.map((p) => [p.session.index, p.target, p.part.files.length])).toEqual([
+      [1, 'a', 3],
+      [1, 'b', 1],
+    ]);
+  });
+
+  it('sends a drop on an existing event to its folder, and a new event by its name', () => {
+    const night = existing('2026-10-03 - Tiefgang', '2026-10-03 20-00-00-000.jpg');
+    const parts = splitByTarget(
+      buildSessions(files, 90).sessions,
+      targets({ [f1.path]: 'e', [f2.path]: 'e', [f3.path]: 'e', [f4.path]: 'n' }),
+    );
+    const groups = runGroups(
+      parts,
+      (t) => (t === 'e' ? { folder: night.path } : { name: 'Zwei' }),
+      [night],
+      90,
+      'D:\\Aufnahmen',
+    );
+    expect(groups.map((g) => [g.folder, g.existing, g.files.length])).toEqual([
+      [night.path, true, 3],
+      ['D:\\Aufnahmen\\2026-10-04 - Zwei', false, 1],
+    ]);
+  });
+
+  it('joins a named part within the gap of an existing event of its name, under the folder’s path', () => {
+    const night = existing('2026-10-03 - Tiefgang', '2026-10-03 20-00-00-000.jpg');
+    const parts = splitByTarget(buildSessions(files, 90).sessions, () => 'n');
+    const groups = runGroups(parts, () => ({ name: 'tiefgang' }), [night], 90, 'D:\\Aufnahmen');
+    // The night joins the folder; the part two hours on, beyond its gap, gets one of its own date.
+    expect(groups.map((g) => [g.folder, g.existing, g.files.length])).toEqual([
+      [night.path, true, 3],
+      ['D:\\Aufnahmen\\2026-10-04 - tiefgang', false, 1],
+    ]);
+  });
+
+  it('makes one folder of a drop on an event and a name that joins it', () => {
+    const night = existing('2026-10-03 - Tiefgang', '2026-10-03 20-00-00-000.jpg');
+    const parts = splitByTarget(
+      buildSessions(files, 90).sessions,
+      targets({ [f1.path]: 'e', [f2.path]: 'n', [f3.path]: 'n' }),
+    );
+    const groups = runGroups(
+      parts,
+      (t) => (t === 'e' ? { folder: night.path } : { name: 'Tiefgang' }),
+      [night],
+      90,
+      'D:\\Aufnahmen',
+    );
+    expect(groups.map((g) => [g.folder, g.files.map((f) => f.name)])).toEqual([
+      [night.path, [f1.name, f2.name, f3.name]],
+    ]);
+  });
+
+  it('leaves out an unnamed new event and an event no longer under the root', () => {
+    const parts = splitByTarget(buildSessions(files, 90).sessions, (f) =>
+      f === f4 ? 'gone' : 'n',
+    );
+    const groups = runGroups(
+      parts,
+      (t) => (t === 'gone' ? { folder: 'K:\\Archiv\\2026-10-10 - Alt' } : { name: '' }),
+      [],
+      90,
+      'D:\\Aufnahmen',
+    );
+    expect(groups).toEqual([]);
+  });
+});
 
 describe('planImport', () => {
   const event = '/d/2026-10-31 - Gig';

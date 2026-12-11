@@ -62,6 +62,11 @@ export function getSession(): SessionConfig {
 
 export function updateSession(partial: Partial<SessionConfig>): void {
   const current = getSession();
-  const merged = { ...current, ...partial };
-  sessionStore.set(merged);
+  const merged: Partial<SessionConfig> = { ...current, ...partial };
+  // electron-store refuses `undefined`, and `lastFolderPath` is unset until a folder was opened:
+  // left in, it failed every write of a fresh profile — the import's root and gap included.
+  for (const key of Object.keys(merged) as (keyof SessionConfig)[]) {
+    if (merged[key] === undefined) delete merged[key];
+  }
+  sessionStore.set(merged as SessionConfig);
 }

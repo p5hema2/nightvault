@@ -11,6 +11,7 @@ import type {
 import type {
   CardReadProgress,
   CardReadResult,
+  EventTotals,
   ImportDrive,
   ExistingEvent,
   ImportPlanRequest,
@@ -55,7 +56,7 @@ export const IPC_CHANNELS = {
   DELETE_FOLDER: 'fs:delete-folder',
   /** Count what a folder holds, for the delete confirmation. */
   STAT_FOLDER: 'fs:stat-folder',
-  /** The mounted drives an import can read from. */
+  /** The removable drives plugged in, which an import can read from. */
   LIST_DRIVES: 'import:list-drives',
   /** Read a card file by file and classify it. Writes nothing. */
   READ_CARD: 'import:read-card',
@@ -63,6 +64,8 @@ export const IPC_CHANNELS = {
   READ_CARD_PROGRESS: 'import:read-card-progress',
   /** The event folders under the import root, with their capture-time spans. Reads only. */
   LIST_EVENTS: 'import:list-events',
+  /** What event folders hold, counted and sized by file type. Reads only. */
+  EVENT_TOTALS: 'import:event-totals',
   /** The plan of an import into one event folder. Writes nothing. */
   PLAN_IMPORT: 'import:plan',
   /** The preflight of a copy: space, write probe, nesting, MAX_PATH, counter names. Writes nothing. */
@@ -475,8 +478,8 @@ export interface ElectronAPI {
   deleteFolder: (folderPath: string, root: string) => Promise<FolderOpResult>;
   statFolder: (folderPath: string) => Promise<FolderStats>;
   /**
-   * Every mounted drive, with its free space and whether `DCIM/` or `SOUND/` sits at its root.
-   * A hint for the user, never an identification: the import judges each file by itself.
+   * The removable drives plugged in, each with its label and whether it is read-only. Offered as
+   * sources, never identified: the import judges each file by itself.
    */
   listDrives: () => Promise<ImportDrive[]>;
   /**
@@ -493,6 +496,8 @@ export interface ElectronAPI {
    * names in its `Photo/`, `Video/`, `Audio/` and their device folders. `readdir` only; an unreadable root gives none.
    */
   listEvents: (root: string) => Promise<ExistingEvent[]>;
+  /** What each of `folders` holds, counted and sized by file type. Reads only. */
+  eventTotals: (folders: string[]) => Promise<EventTotals[]>;
   /** What importing files into an event folder would do. Reads only; nothing is written. */
   planImport: (request: ImportPlanRequest) => Promise<ImportPlanResult>;
   /** The preflight of a copy into every event folder of the run. Writes only probe files it removes. */

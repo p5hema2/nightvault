@@ -14,7 +14,7 @@ depends: [Task-9, Task-10]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/image-utils/src/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-11T22:24+01:00'
 statusdate: '2026-12-11T23:50+01:00'
-touched: '2026-12-11T23:50+01:00'
+touched: '2026-12-12T00:19+01:00'
 ---
 
 # Task-13 · Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows
@@ -136,8 +136,63 @@ the wrong box or left behind on scroll or resize; a run per event; a typed name 
 
 ## Work log
 
+### 2026-12-11 — analysed: Task-4, -6, -9 and -10 at `uat` on origin/main; no question open
+
+The project has no code agent (`agents.mjs`: "no agent for: code"), so the session builds every part itself. The
+design source is `docs/design/import/` (`Main.dc.html`, `BRIEF-3.md`). Technical decisions, by the architecture goal:
+
+- **Assignment by file, not by session:** a drop gives every file of the session its target (`Map<path, target>`), so a
+  new gap that re-cuts the sessions keeps each file's target, as the draft keeps it per block. A session holding files
+  of several targets shows an arrow to each.
+- **Joining stays Task-9's `eventGroups`, live:** a new event's parts go through `eventGroups` under its typed name on
+  every render, so a part within the gap of an existing event of that name points at that event at once, and the rest
+  shares one new folder dated by the earliest. The draft's "Enter commits the join" is not built: the arrows always
+  show where the files go, and nothing hidden happens at *Prüfen*.
+- **Several sources:** the renderer reads each ticked source with the existing `readCard`, one after the other, and
+  merges the files for `buildSessions`; main keeps the last read PER ROOT (`lastRead` a map), and `ImportRunRequest`
+  carries `sources[]`, so the preflight and the delete hold every copy to one of the sources read.
+- **Removable drives:** Windows by one PowerShell `Get-Volume`/`Get-Partition`/`Get-Disk` read (DriveType Removable,
+  label, read-only), run only when the set of mounted letters changes; macOS `/Volumes` without the boot volume, Linux
+  `/media/<user>` and `/run/media/<user>`; read-only there by `access(W_OK)` = `EROFS`. Nothing is written to probe.
+- **Event totals:** a new read-only channel `EVENT_TOTALS` counts and sizes the media of the event folders shown (the
+  involved ones; the folded ones only once unfolded), by extension over the whole folder, old layout included.
+- **The source dot carries no letter**, so it cannot collide with a drive letter (the draft's known gap).
+- **Undated files** are one note and never part of the run; the old "tick undated" option goes.
+
+### 2026-12-12 — built: the three columns, drag and drop, the arrows; driven in the app against mock cards
+
+Built by the session (no code agent). Main: `listDrives` per platform (Windows: `parseWindowsVolumes` over one
+PowerShell read, cached by the set of mounted letters), `lastRead` per root, `ImportRunRequest.sources[]` in the
+preflight, the copy and the delete, and `EVENT_TOTALS`. `image-utils`: `GAP_STEPS`, `deviceLabel`, `splitByTarget`,
+`runGroups`. Renderer: `ImportView` rebuilt with `components/import/` (`MediaBox`, `TargetPicker`, `RunSheet`,
+`useSessionDrag`, `FlowLayer`) and `lib/flow-arrows.ts`, `lib/import-format.ts`.
+
+Run in the Electron app (Playwright, WSLg) against `pnpm mock-card` copies of the Lumix (3 sessions), the X8 and the
+GoPro in the scratchpad: three sources read one after the other, eight sessions across them, two dragged onto
+*Neues Event* and one dropped on the draft, named, *Prüfen* → *Kopieren* → 18 files in `Photo`/`Video` per device →
+*Originale löschen* removed exactly those 18 from the mock folders. Found and fixed on the way:
+
+- After a copy the drafts stood beside the folders they had become; a copied draft's files now point at the folder
+  itself. The run's report now goes with an edit the user makes (a counter), not with that.
+- A draft whose files all join an existing event took a number and an arrow of its own; numbers go to boxes files
+  arrive at.
+- A folder source showed its whole path, truncated to the useless start; it shows its name, the path as a tooltip.
+- Pre-existing, outside the view: `updateSession` failed every write of a fresh profile, because electron-store refuses
+  the `undefined` of a `lastFolderPath` never set — the import's root and gap were not saved there. It now leaves unset
+  fields out (`store.test.ts`).
+
+A mistake of the session, reported as it is: while checking how read-only is detected, it created and at once removed
+an empty file `.probe-test` on the LUMIX card plugged in as `F:` (`touch` + `rm`), before deciding that nothing may be
+written to probe. Nothing else on the card was touched; the code writes nothing to a source to probe it.
+
+Read-only on Windows is unverified against a write-protected card: the card plugged in was writable
+(`PartRO`/`DiskRO` false); the UAT asks for one.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 766c60e1-24b4-414c-9701-49f2b1305a79 | main | Task-13 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 113 | 226 | 0 | 552,310 | 24,165,454 | 157,580 | 0 | 0 | 0:28:56.818 | 0:32:11.651 | 2026-12-11 22:51:15 | 2026-12-11 23:18:54 |
+| **Total** |  |  |  |  |  |  |  | 113 | 226 | 0 | 552,310 | 24,165,454 | 157,580 | 0 | 0 | 0:28:56.818 | 0:32:11.651 | 2026-12-11 22:51:15 | 2026-12-11 23:18:54 |
