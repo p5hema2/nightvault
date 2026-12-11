@@ -292,7 +292,8 @@ describe('the check', () => {
     ]);
     // A file goes into a device folder, never into a destination itself or below a device folder.
     const photo = path.join(request.events[0]!.eventFolder, 'Photo');
-    for (const folder of [photo, path.join(entry!.targetFolder, 'deeper')]) {
+    const hidden = path.join(photo, '.photo-culler-thumbs');
+    for (const folder of [photo, hidden, path.join(entry!.targetFolder, 'deeper')]) {
       const misplaced = {
         ...entry!,
         targetFolder: folder,

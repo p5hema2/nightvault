@@ -267,24 +267,23 @@ export async function readCard(
       onProgress: (done, total) => onProgress({ phase: 'tags', done, total }),
     });
 
-    const records: CardRecord[] = await Promise.all(
-      walked.map(async (f) => {
-        const own = tags.get(f.path) ?? {};
-        // A DJI clip carries its serial in DJI's record alone; the Osmo 360's `.OSV` too, not only
-        // its `.LRF`.
-        const dji =
-          isVideoFile(f.name) && !own.SerialNumber && /^(DJI|Osmo)\b/i.test(own.Encoder ?? '')
-            ? await readDjiSerial(f.path)
-            : null;
-        return {
-          path: f.path,
-          folder: f.folder,
-          name: f.name,
-          size: f.size,
-          tags: dji ? { ...own, SerialNumber: dji } : own,
-        };
-      }),
-    );
+    const records: CardRecord[] = [];
+    for (const f of walked) {
+      const own = tags.get(f.path) ?? {};
+      // A DJI clip carries its serial in DJI's record alone; the Osmo 360's `.OSV` too, not only
+      // its `.LRF`. One clip at a time: 64 kB each, and no card's worth of open files at once.
+      const dji =
+        isVideoFile(f.name) && !own.SerialNumber && /^(DJI|Osmo)\b/i.test(own.Encoder ?? '')
+          ? await readDjiSerial(f.path)
+          : null;
+      records.push({
+        path: f.path,
+        folder: f.folder,
+        name: f.name,
+        size: f.size,
+        tags: dji ? { ...own, SerialNumber: dji } : own,
+      });
+    }
     const warning =
       unread.length > 0
         ? `ExifTool hat ${unread.length} Dateien nicht gelesen: sie sind nur nach ihrer ` +
@@ -583,6 +582,8 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
       return (
         !folders.has(path.dirname(device)) ||
         eventNameProblem(path.basename(device)) !== null ||
+        // Hidden is the culler's own (`.photo-culler-thumbs`) and never shown: no device folder.
+        path.basename(device).startsWith('.') ||
         path.resolve(e.targetFolder) !== device ||
         path.basename(e.targetPath) !== e.targetName ||
         eventNameProblem(e.targetName) !== null

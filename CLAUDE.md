@@ -341,13 +341,22 @@ a device folder needed that the ladder does not give:
 - **A DJI camera's serial is in no tag ExifTool reads.** It sits in DJI's own protobuf record near the start of the
   file (`dvtm_*.proto`, field 5); `readCard` reads the first 64 kB of a DJI clip and `djiSerial` decodes it. The
   mocks carry the same record with a made-up serial — **a real serial never goes into `fixtures/` or a test**.
-- **DJI and GoPro clips write their QuickTime dates in UTC** and say so nowhere. `videoDatesToLocal` in `naming.ts`
+- **A DJI or GoPro clip's dates sit BEHIND the frames.** The camera writes `mdat` before `moov`, and the Perl's
+  `-fast2` stops at the first `mdat`: such a clip came back with no date, no `Encoder`, no `Model`. The ladder read
+  passes `-fast` instead, which seeks past `mdat` by its size (0.75 s on a 17 GB clip); a Lumix folder reads
+  byte-identically under both. The mocks lay out `mdat` first for exactly these cameras, or a test cannot see it.
+- **The Pocket 3, Osmo 360 and HERO11 write their QuickTime dates in UTC** and say so nowhere — only the models
+  checked; older GoPros and DJI's drones are said to write local time. `videoDatesToLocal` in `naming.ts`
   turns them into the machine's local wall clock, and it runs inside the rename's `readCaptureTags`, not in the
   import, so an imported clip and a clip renamed in place are named alike. A Lumix clip is untouched: its EXIF rung
   above the QuickTime ones is already local.
 - **A GoPro clip's proxy has another stem**: `GL010187.LRV` beside `GX010187.MP4`. `proxyStem` adds it to a video's
   stems in a capture-time plan (rename and import, not a move, which keeps each name), and `fromTheRead` accepts it,
-  so it travels and is deleted with its clip. DJI's `.LRF` and GoPro's `.THM` share the stem and need nothing. The tags come through the
+  so it travels and is deleted with its clip. DJI's `.LRF` and GoPro's `.THM` share the stem and need nothing.
+- **A device folder is never hidden** (`folderText` strips a leading dot, and `strayIn` refuses one): the culler
+  skips hidden folders, and one named `.photo-culler-thumbs` would be emptied by the thumbnail vacuum. A file naming
+  no device takes the device of a medium of its folder, stem and type that does (`pairedDevices`), so a JPEG exifr
+  could not read stays with its RAW. The tags come through the
 rename's own `readCaptureTags` (exifr for the stills it knows, ExifTool for RAW, HEIC, video and audio), and
 a file ExifTool gave nothing for is reported as a warning, not sorted silently by its name. The plan is the rename planner's
 own allocation (`planCaptureNames`), so an imported file is named exactly as an in-place rename names it, and its
@@ -394,7 +403,7 @@ database. A `Private` folder anywhere else is an ordinary folder.
 - **The delete's `fromTheRead` accepts a non-media file of the audio owner's take stem** — wider
   than the planner, which forms a take only under the conditions above, but only a copy verified by
   MD5 is ever deleted. It refuses any companion that is card media itself, and the import's plan
-  drops every medium it was not asked to plan (a `Video` clip, a file of an unticked session) from
+  drops every medium it was not asked to plan (a file of an unticked session) from
   the source listings, so such a file never travels as a companion into the wrong folder.
 
 **The import's copy is the third thing that writes a user's files, and it verifies every one.** `copyVerified` in
@@ -590,7 +599,8 @@ rung DIRECTLY above its plain sibling (the original shell script had those swapp
 milliseconds), and anything outside 1990-2100 is refused rather than named — exiftool prints
 `0000:00:00 00:00:00` for an empty tag and a reset camera clock reports 1970.
 
-**The extension is lower-cased, and that is the one place this DIVERGES from the Perl.** The Perl
+**The extension is lower-cased, and that is where the NAMING diverges from the Perl.** (The import's reader parts
+from it too, by `-fast` and the UTC video clocks — the import trap above.) The Perl
 reattaches `$m->{ext}` verbatim (`rename-by-date.pl:466`; its `lc` on line 454 is only the
 case-insensitive `%taken` lookup, the same thing `ns` does here), so a card full of `.JPG` stays
 shouting. Requested, and it costs nothing the contract covers — the 937-input differential pins the

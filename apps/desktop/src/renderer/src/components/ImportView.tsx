@@ -152,9 +152,14 @@ function devicesLabel(files: readonly CardFile[]): string {
     .join(' · ');
 }
 
-/** A target folder below its event folder, `Video/DJI Osmo Pocket 3 <serial>`, with `/`. */
+/**
+ * A target folder below its event folder, `Video/DJI Osmo Pocket 3 <serial>/`, with `/`; empty for
+ * a file that stays on the card (no date, blocked), whose folder is its own.
+ */
 function belowEvent(folder: string, eventFolder: string): string {
-  return folder.slice(eventFolder.length + 1).replaceAll('\\', '/');
+  const separator = folder[eventFolder.length];
+  if (!folder.startsWith(eventFolder) || (separator !== '/' && separator !== '\\')) return '';
+  return `${folder.slice(eventFolder.length + 1).replaceAll('\\', '/')}/`;
 }
 
 function countsLabel(counts: Record<ImportDestination, number>): string {
@@ -891,7 +896,7 @@ export function ImportView({
                       </td>
                       <td className="text-gray-600 pr-2">→</td>
                       <td className="font-mono text-gray-400 pr-2 whitespace-nowrap">
-                        {belowEvent(e.targetFolder, p.eventFolder)}/
+                        {belowEvent(e.targetFolder, p.eventFolder)}
                       </td>
                       <td className="font-mono pr-2 break-all">
                         {e.targetName}

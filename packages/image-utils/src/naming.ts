@@ -241,10 +241,10 @@ export function nameFromTags(tags: TimestampTags & BwfTags): StampSource | null 
  * a GoPro clip carries `Model` (`HERO11 Black`) and no `Make`.
  */
 export function videoClockIsUtc(tags: Readonly<Record<string, string | undefined>>): boolean {
+  // Only the models checked: older GoPros and DJI's drones are said to write local time there.
   return (
-    /^(DJI|Osmo)\b/i.test(tags.Encoder?.trim() ?? '') ||
-    /^GoPro$/i.test(tags.Make?.trim() ?? '') ||
-    /^HERO\d/i.test(tags.Model?.trim() ?? '')
+    /^(DJI OsmoPocket3|Osmo 360)$/i.test(tags.Encoder?.trim() ?? '') ||
+    /^HERO11 Black$/i.test(tags.Model?.trim() ?? '')
   );
 }
 

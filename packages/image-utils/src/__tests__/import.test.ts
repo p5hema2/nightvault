@@ -310,6 +310,9 @@ describe('deviceFolderName', () => {
     expect(deviceFolderName({ SerialNumber: '0123', MIMEType: 'video/mp4' })).toBe('Unbekannt');
     expect(deviceFolderName({ Make: 'A/B', Model: 'C:D?  ' })).toBe('A B C D');
     expect(deviceFolderName({ Encoder: 'CON' })).toBe('Unbekannt');
+    // Never hidden, never the culler's own cache folder.
+    expect(deviceFolderName({ Model: '.photo-culler-thumbs' })).toBe('photo-culler-thumbs');
+    expect(deviceFolderName({ Originator: ' .. ', SerialNumber: '.x' })).toBe('Unbekannt');
   });
 
   it('gives every classified file its device folder', () => {
@@ -318,6 +321,19 @@ describe('deviceFolderName', () => {
       record('/c/DCIM/CLIP.MOV', {}),
     ]);
     expect(files.map((f) => f.device)).toEqual(['Lumix S5D MOCKLUMIX01', 'Unbekannt']);
+  });
+
+  it('keeps a pair together when one of its files names no device', () => {
+    const { files } = classifyCard([
+      record('/c/DCIM/P1.JPG', {}),
+      record('/c/DCIM/P1.RW2', { ...LUMIX, SerialNumber: 'MOCKLUMIX01' }),
+      record('/c/DCIM/P2.JPG', {}),
+    ]);
+    expect(files.map((f) => f.device)).toEqual([
+      'Lumix S5D MOCKLUMIX01',
+      'Lumix S5D MOCKLUMIX01',
+      'Unbekannt',
+    ]);
   });
 });
 

@@ -349,12 +349,21 @@ export function mp4(tags: Tags, note: string, serial?: string): Buffer {
   const dji = tags.Encoder !== undefined;
   const gopro = !dji && /^HERO\d/i.test(String(tags.Model ?? ''));
   const udta = dji ? djiItems(tags) : gopro ? goproGpmf(tags, serial) : pana(tags, serial);
-  return Buffer.concat([
-    box('ftyp', ascii('mp42'), u32be(0), ascii('mp42isom')),
-    box('moov', mvhd, box('trak', tkhd, box('mdia', mdhd, hdlr, minf)), box('udta', udta)),
-    box('free', ascii(note)),
-    box('mdat', dji && serial !== undefined ? djiRecord(tags, serial) : Buffer.alloc(0)),
-  ]);
+  const moov = box(
+    'moov',
+    mvhd,
+    box('trak', tkhd, box('mdia', mdhd, hdlr, minf)),
+    box('udta', udta),
+  );
+  const mdat = box('mdat', dji && serial !== undefined ? djiRecord(tags, serial) : Buffer.alloc(0));
+  const ftyp = box('ftyp', ascii('mp42'), u32be(0), ascii('mp42isom'));
+  // As the cameras lay them out: a Lumix writes `moov` first, a DJI or GoPro camera `mdat` first,
+  // with `moov` after the frames — where ExifTool's `-fast2` no longer looks.
+  return Buffer.concat(
+    dji || gopro
+      ? [ftyp, mdat, box('free', ascii(note)), moov]
+      : [ftyp, moov, box('free', ascii(note)), mdat],
+  );
 }
 
 // ---------------------------------------------------------------------------------------------

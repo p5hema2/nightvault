@@ -14,7 +14,7 @@ depends: [Task-6, Task-9]
 touches: [packages/image-utils/src/import.ts, packages/image-utils/src/media.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/mock-card]
 created: '2026-12-11T11:54+01:00'
 statusdate: '2026-12-11T23:03+01:00'
-touched: '2026-12-11T23:29+01:00'
+touched: '2026-12-11T23:40+01:00'
 ---
 
 # Task-10 · Import sorted by type and device: Photo, Video and Audio, each with a folder per device named by model and serial number
@@ -147,11 +147,31 @@ every device on one card for the UAT.
   489, mock-card 18). No real serial anywhere in the repository (checked by grep against the ones read).
 - Docs: CLAUDE.md's Import paragraph and the import trap, `fixtures/cards/README.md`, `docs/nightvault-plan.md`.
 
+### 2026-12-11 — reviewed 29d4ac7: security 1 finding, reviewer 7; fixed in round 1
+
+No external reviewer is configured (`external-review.mjs --list`: exit 3), so two internal reviews.
+
+- security, medium: a device folder could begin with a dot, so a crafted tag could name `.photo-culler-thumbs`,
+  whose vacuum empties it after a delete of the originals. `folderText` strips a leading dot, `strayIn` refuses one.
+- reviewer, high: the ladder read's `-fast2` (the Perl's) stops at the first `mdat`, and a real DJI or GoPro clip
+  writes `mdat` before `moov`: no date, no device, no UTC fix on a real card, while the mocks (moov first) passed.
+  The read passes `-fast` now (measured: 0.75 s against 0.09 s on a 17 GB clip, a Lumix folder byte-identical), and
+  the mocks lay out `mdat` first for these cameras, which failed the tests before the fix.
+- reviewer: a JPEG naming no device beside its RAW that does takes its device (`pairedDevices`); the UTC rule is
+  narrowed to the models checked (Pocket 3, Osmo 360, HERO11 Black); the plan table shows no folder for a file that
+  stays on the card; the DJI records are read one at a time; CLAUDE.md and the reader's comment corrected.
+- reviewer, answered "not needed": AVCHD clips are now copied and so offered for delete — the delete rule is
+  unchanged (only what the run copied and verified), and copying every video is this ticket's criterion. A clip
+  copied once to `Unbekannt` (ExifTool failed) and later with tags is copied again: the read warns about such files.
+- Gate green: image-utils 574, desktop 489, mock-card 18.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 119 | 238 | 0 | 498,791 | 26,747,359 | 120,138 | 0 | 0 | 0:23:54.128 | 0:27:37.604 | 2026-12-11 22:04:16 | 2026-12-11 22:28:51 |
-| **Total** |  |  |  |  |  |  |  | 119 | 238 | 0 | 498,791 | 26,747,359 | 120,138 | 0 | 0 | 0:23:54.128 | 0:27:37.604 | 2026-12-11 22:04:16 | 2026-12-11 22:28:51 |
+| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 142 | 288 | 0 | 530,245 | 31,191,647 | 134,896 | 0 | 0 | 0:26:42.352 | 0:32:24.084 | 2026-12-11 22:04:16 | 2026-12-11 22:39:22 |
+| aa8c8bb3564a2d83a | reviewer | Review Task-10 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 46 | 92 | 146,169 | 0 | 4,801,337 | 34,267 | 0 | 0 | 0:06:51.223 | 0:07:07.794 | 2026-12-11 22:29:35 | 2026-12-11 22:36:23 |
+| a4da06bdcd2941af7 | security | Security review Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 21 | 42 | 116,039 | 0 | 1,789,173 | 15,511 | 0 | 0 | 0:03:08.981 | 0:03:14.794 | 2026-12-11 22:29:42 | 2026-12-11 22:32:40 |
+| **Total** |  |  |  |  |  |  |  | 209 | 422 | 262,208 | 530,245 | 37,782,157 | 184,674 | 0 | 0 | 0:36:42.556 | 0:42:46.672 | 2026-12-11 22:04:16 | 2026-12-11 22:39:22 |

@@ -321,12 +321,15 @@ describe('videoDatesToLocal', () => {
     return d.getUTCMonth() >= 3 && d.getUTCMonth() <= 8 ? 120 : 60;
   };
 
-  it('knows the clips whose QuickTime clock is UTC: DJI and GoPro', () => {
+  it('knows the clips whose QuickTime clock is UTC: the DJI and GoPro models checked', () => {
     expect(videoClockIsUtc({ Encoder: 'DJI OsmoPocket3' })).toBe(true);
     expect(videoClockIsUtc({ Encoder: 'Osmo 360' })).toBe(true);
     expect(videoClockIsUtc({ Model: 'HERO11 Black' })).toBe(true);
     expect(videoClockIsUtc({ Make: 'GoPro', Model: 'HERO11 Black' })).toBe(true);
     expect(videoClockIsUtc({ Make: 'Panasonic', Model: 'DC-S5D' })).toBe(false);
+    // Not checked, so not converted: an older GoPro, a DJI drone.
+    expect(videoClockIsUtc({ Make: 'GoPro', Model: 'HERO5 Black' })).toBe(false);
+    expect(videoClockIsUtc({ Encoder: 'DJI.AVC' })).toBe(false);
     expect(videoClockIsUtc({})).toBe(false);
   });
 

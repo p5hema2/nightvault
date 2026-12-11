@@ -156,14 +156,16 @@ const KNOWN_DEVICES: readonly { name: string; matches: (t: Record<string, string
 
 /**
  * A tag's text as a folder name may hold it: no character Windows refuses in a name, no control
- * character, runs of space made one, no dot or space at the end. Empty when nothing is left.
+ * character, runs of space made one, no dot or space at either end. Empty when nothing is left.
+ * A leading dot would hide the folder from the culler and could name its own `.photo-culler-thumbs`,
+ * whose vacuum removes what it does not know.
  */
 function folderText(value: string | undefined): string {
   return (value ?? '')
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[. ]+$/, '');
+    .replace(/^[. ]+|[. ]+$/g, '');
 }
 
 /**
@@ -331,7 +333,26 @@ export function classifyCard(records: readonly CardRecord[]): {
       ms: found?.stamp.ms ?? 0,
     });
   }
-  return { files, skipped };
+  return { files: pairedDevices(files), skipped };
+}
+
+/**
+ * A file naming no device takes the device of a medium of its own folder, stem and type that names
+ * one: a JPEG exifr could not read beside its RAW, which ExifTool did, would otherwise go to
+ * `Unbekannt` and split the pair, and its sidecar with it, into two folders.
+ */
+function pairedDevices(files: CardFile[]): CardFile[] {
+  const key = (f: CardFile): string => {
+    const dot = f.name.lastIndexOf('.');
+    return [f.folder, f.destination, (dot > 0 ? f.name.slice(0, dot) : f.name).toLowerCase()].join(
+      '\0',
+    );
+  };
+  const devices = new Map<string, string>();
+  for (const f of files) if (f.device !== UNKNOWN_DEVICE) devices.set(key(f), f.device);
+  return files.map((f) =>
+    f.device === UNKNOWN_DEVICE && devices.has(key(f)) ? { ...f, device: devices.get(key(f))! } : f,
+  );
 }
 
 /* ------------------------------------------------------------------ sessions -- */
