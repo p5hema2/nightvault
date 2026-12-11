@@ -3,7 +3,7 @@ id: Task-10
 title: 'Import sorted by type and device: Photo, Video and Audio, each with a folder per device named by model and serial number'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 10000000
 depends: [Task-6, Task-9]
 touches: [packages/image-utils/src/import.ts, packages/image-utils/src/media.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/mock-card]
 created: '2026-12-11T11:54+01:00'
-statusdate: '2026-12-11T23:03+01:00'
-touched: '2026-12-11T23:46+01:00'
+statusdate: '2026-12-11T23:47+01:00'
+touched: '2026-12-11T23:47+01:00'
 ---
 
 # Task-10 · Import sorted by type and device: Photo, Video and Audio, each with a folder per device named by model and serial number
@@ -93,19 +93,34 @@ the README says so. `CLAUDE.md`'s Import paragraph and the device-agnostic trap 
 
 **What to do:**
 
-1. Build a mixed mock card: Lumix photos and videos, Pocket 3 clips, an Osmo 360 `.OSV` with its `.LRF`, GoPro clips
-   with `.LRV`/`.THM`, X8 takes with `.bin`. Set the *Zielwurzel* to an empty folder.
-2. *Import* → *Ordner wählen…* that card → tick its session → event `Test` → *Prüfen* → *Kopieren*.
+1. Build a mock card of every device, from the repository root:
+   `pnpm mock-card lumix-s5d <empty dir> --sessions 2,8,11 --with dji-pocket3,dji-osmo360,gopro-hero11,tascam-x8`
+   (~3200 files: GoPro photos and clips with `.THM`/`.LRV`, the night of 2026-10-31 with the Lumix's photos and
+   clips, the Pocket 3's clips and the Osmo 360's `.OSV` with their `.LRF`, the X8's set of 2026-11-14 with its
+   `.bin`; every serial made up). Set the *Zielwurzel* to an empty folder.
+2. `pnpm dev` → *Import* → *Ordner wählen…* that card. Look at the session list.
+3. Tick every session, name each `Test` → look at the target and the plan → *Prüfen* → *Kopieren*.
 
 **What is correct:**
 
 1. —
-2. `…/<date> - Test/` holds only `Photo/`, `Video/`, `Audio/`. `Photo/Lumix S5D <serial>/` holds the photos;
-   `Video/` holds `Lumix S5D <serial>/`, `DJI Osmo Pocket 3 <serial>/`, `DJI Osmo 360 <serial>/` (the `.osv` and its
-   `.lrf`), `GoPro Hero 11 <serial>/` (with `.lrv`, `.thm`); `Audio/Portacapture X8/` holds the takes with their `.bin`.
+2. Each session names its devices with their counts, e.g. `DJI Osmo 360 MOCKOSMO360001 16 · DJI Osmo Pocket 3
+   MOCKPOCKET3001 5 · Lumix S5D MOCKS5D0001 …`. The `.LRF`, `.THM`, `.LRV` and `.bin` files are listed as
+   *Begleitdatei von …*, no `.OSV` among them.
+3. The target lists the device folders below the event folder, the plan each file's device folder. After the copy
+   `…/2024-08-10 - Test/` (all of one name, dated by the earliest session) holds only `Photo/`, `Video/`, `Audio/`:
+   - `Photo/Lumix S5D MOCKS5D0001/` and `Photo/GoPro Hero 11 MOCKGOPRO0001/` the photos;
+   - `Video/Lumix S5D MOCKS5D0001/` the Lumix's clips, `Video/DJI Osmo Pocket 3 MOCKPOCKET3001/` the Pocket 3's,
+     `Video/DJI Osmo 360 MOCKOSMO360001/` each `.osv` with its `.lrf` under one name, `Video/GoPro Hero 11
+     MOCKGOPRO0001/` each `.mp4` with its `.thm` and `.lrv` under one name;
+   - `Audio/Portacapture X8/` the takes with their `.bin`.
+   The DJI and GoPro clips are named in local time: the Osmo 360's first clip `2026-10-31 20-05-13-000.osv`, the
+   Pocket 3's `2026-10-31 21-25-25-000.mp4` (its own file name says 22:25, an hour ahead), a GoPro clip
+   `2024-08-10 14-29-55-000.mp4` (on a machine in German time).
 
 **What would be wrong:** a `DCIM/` folder, a Lumix video in `Photo/`, an `.OSV` listed as a companion, a companion in
-another folder than its video, or a real serial number in the repository.
+another folder than its video, a DJI or GoPro clip named in UTC or in `Video/Unbekannt`, or a real serial number in the
+repository.
 
 ## Needs input
 
@@ -181,9 +196,10 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 148 | 304 | 0 | 543,366 | 32,473,380 | 141,366 | 0 | 0 | 0:27:53.805 | 0:34:06.246 | 2026-12-11 22:04:16 | 2026-12-11 22:46:03 |
+| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 154 | 318 | 0 | 548,231 | 33,819,258 | 143,780 | 0 | 0 | 0:28:26.054 | 0:34:42.185 | 2026-12-11 22:04:16 | 2026-12-11 22:47:29 |
 | aa8c8bb3564a2d83a | reviewer | Review Task-10 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 46 | 92 | 146,169 | 0 | 4,801,337 | 34,267 | 0 | 0 | 0:06:51.223 | 0:07:07.794 | 2026-12-11 22:29:35 | 2026-12-11 22:36:23 |
 | a4da06bdcd2941af7 | security | Security review Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 21 | 42 | 116,039 | 0 | 1,789,173 | 15,511 | 0 | 0 | 0:03:08.981 | 0:03:14.794 | 2026-12-11 22:29:42 | 2026-12-11 22:32:40 |
 | a2907d53331f3e045 | reviewer | Re-review Task-10 round 2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 28 | 56 | 95,092 | 0 | 2,149,185 | 20,100 | 0 | 0 | 0:03:47.338 | 0:04:53.688 | 2026-12-11 22:40:33 | 2026-12-11 22:45:14 |
 | ace0818774d6b4dbb | security | Security re-review Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 5 | 10 | 65,873 | 0 | 231,795 | 3,431 | 0 | 0 | 0:00:40.963 | 0:00:42.167 | 2026-12-11 22:40:40 | 2026-12-11 22:41:14 |
-| **Total** |  |  |  |  |  |  |  | 248 | 504 | 423,173 | 543,366 | 41,444,870 | 214,675 | 0 | 0 | 0:42:22.310 | 0:50:04.689 | 2026-12-11 22:04:16 | 2026-12-11 22:46:03 |
+| ae5a4ef89b0a10f3c | reviewer | Re-review Task-10 round 3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 4 | 8 | 57,331 | 0 | 157,723 | 1,978 | 0 | 0 | 0:00:26.681 | 0:00:27.495 | 2026-12-11 22:46:48 | 2026-12-11 22:47:10 |
+| **Total** |  |  |  |  |  |  |  | 258 | 526 | 480,504 | 548,231 | 42,948,471 | 219,067 | 0 | 0 | 0:43:21.240 | 0:51:08.123 | 2026-12-11 22:04:16 | 2026-12-11 22:47:29 |
