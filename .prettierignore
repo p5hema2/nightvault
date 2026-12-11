@@ -5,3 +5,4 @@ pnpm-lock.yaml
 *.md
 .claude-flow/
 fixtures/cards/*.json
+docs/design/

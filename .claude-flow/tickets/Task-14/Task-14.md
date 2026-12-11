@@ -3,7 +3,7 @@ id: Task-14
 title: 'Design drafts kept in docs/design and named in the project rules'
 scope: [docs]
 type: feature
-status: todo
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -11,10 +11,10 @@ released_in:
 effort: XS
 estimate: 1500000
 depends: []
-touches: [docs/design, .claude-flow/config.project.yaml, .claude-flow/rules/project/CODING-STANDARDS.md, .claude-flow/tickets/Task-13, .prettierignore]
+touches: [docs/design, .claude-flow/config.project.yaml, .claude-flow/rules/project/CODING-STANDARDS.md, .claude-flow/rules/project/PLANNING.md, .claude-flow/tickets/Task-13, .prettierignore]
 created: '2026-12-11T22:36+01:00'
-statusdate: '2026-12-11T22:36+01:00'
-touched: '2026-12-11T22:36+01:00'
+statusdate: '2026-12-11T22:51+01:00'
+touched: '2026-12-11T22:52+01:00'
 ---
 
 # Task-14 · Design drafts kept in docs/design and named in the project rules
@@ -87,7 +87,8 @@ starting table's `docs` typical row is 1.5 M.
 ## UAT
 
 **What to do:** nothing in the app changes. Open `docs/design/README.md` and `docs/design/import/README.md`; open
-`.claude-flow/rules/project/CODING-STANDARDS.md` at "The design source", and Task-13's Developer Notice. Run
+`.claude-flow/rules/project/CODING-STANDARDS.md` at "The design source", `PLANNING.md` at "Designs and versions", and
+Task-13's Developer Notice. Run
 `node .claude-flow/scripts/tickets/check-tickets.mjs` and `pnpm format:check`.
 
 **What is correct:** both READMEs say what the criteria name, with the artifact link; `docs/design/import/` holds the
@@ -102,8 +103,41 @@ changed byte in the three files; the coding standards still saying there are no 
 
 ## Work log
 
+### 2026-12-11 — drafts moved to docs/design, rules point there
+
+- `git mv .claude-flow/tickets/Task-13/design docs/design/import`: the three files' sha256 identical before and after
+  (`BRIEF-3.md` ac6a5f46…, `BRIEF.md` 4bcb38bf…, `Main.dc.html` 5e7f1e65…); `docs/design/README.md` and
+  `docs/design/import/README.md` written.
+- `docs.designs: docs/design/README.md` with the schema's comment line; `readFlowDocs` returns it.
+- CODING-STANDARDS.md "The design source" rewritten; Task-13's Intro and Developer Notice link to
+  `docs/design/import/` (each link resolved from the ticket's folder), its exception sentence gone; no other line of
+  Task-13 named `design/`.
+- `.prettierignore` names `docs/design/`. Built by the session itself: `agents.mjs` lists no area agent.
+- Green: `check-tickets.mjs` (14 tickets), `pnpm format:check`, `pnpm lint`, `prettier --check docs/design`.
+
+### 2026-12-11 — review round 1 of 8848bd0: one finding, fixed
+
+- `reviewer` on 8848bd0: one finding — `PLANNING.md` "Designs and versions" still said "There are no separate
+  designs", contradicting the new design source. Not in the Demarcation, but the same rule this ticket rewrites, in the
+  project's rules (not the flow's): rewritten to point to `docs/design/<screen>/` (`docs.designs`), and `touches`
+  names the file. Everything else the reviewer checked clean: the three blobs identical (R100), every link resolves,
+  no reference to the old folder left, Task-13's criteria and estimate untouched.
+- `security` on 8848bd0: no finding (the draft's only outside references are its absent `support.js` and Google
+  Fonts, it never reaches the packaged app, and the moved files expose nothing not already on `origin/main`). No external reviewer is configured (`external-review.mjs --list`, exit 3).
+
+### 2026-12-11 — review round 2 of b9e1647: clean, two optional points taken
+
+- `reviewer` on b9e1647: no defect. Taken anyway: PLANNING.md now points to the design source instead of repeating it
+  (one rule, one place), and the UAT names PLANNING.md, since the Demarcation predates it.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| f9ef734e-51a1-425c-9fa4-b0435f9dc83e | main | Task-14 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 27 | 60 | 0 | 138,336 | 3,129,822 | 11,046 | 0 | 0 | 0:02:28.321 | 0:02:41.010 | 2026-12-11 21:48:10 | 2026-12-11 21:51:58 |
+| a5770f3a98de2b808 | reviewer | Review Task-14 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 7 | 14 | 62,138 | 0 | 341,600 | 3,515 | 0 | 0 | 0:00:41.769 | 0:00:43.727 | 2026-12-11 21:49:50 | 2026-12-11 21:50:25 |
+| a2aec3e24f842a6e6 | security | Security review Task-14 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 8 | 16 | 57,007 | 0 | 379,600 | 4,051 | 0 | 0 | 0:00:51.629 | 0:00:54.782 | 2026-12-11 21:49:55 | 2026-12-11 21:50:43 |
+| a720c9b341f6d66ed | reviewer | Review round 2 Task-14 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 53,540 | 0 | 263,832 | 3,003 | 0 | 0 | 0:00:37.065 | 0:00:38.707 | 2026-12-11 21:51:02 | 2026-12-11 21:51:34 |
+| **Total** |  |  |  |  |  |  |  | 48 | 102 | 172,685 | 138,336 | 4,114,854 | 21,615 | 0 | 0 | 0:04:38.784 | 0:04:58.226 | 2026-12-11 21:48:10 | 2026-12-11 21:51:58 |

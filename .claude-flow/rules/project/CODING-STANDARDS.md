@@ -34,5 +34,7 @@ slice touches them:
 
 ## The design source
 
-There are no design files. A visible change follows the existing components (`RenamePanel`, `ExecutePanel` as the
-pattern for a plan/execute panel) and Tailwind classes; it is measured against the ticket's acceptance criteria.
+A visible change follows its screen's draft in `docs/design/<screen>/` when there is one
+([`docs/design/README.md`](../../../docs/design/README.md), `docs.designs`); else the existing components
+(`RenamePanel`, `ExecutePanel` as the pattern for a plan/execute panel) and Tailwind classes, as today. A new screen
+gets its draft there first. Either way it is measured against the ticket's acceptance criteria.
