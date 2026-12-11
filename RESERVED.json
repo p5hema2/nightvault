@@ -1,4 +1,10 @@
 {
   "$schema": "./schemas/reserved.schema.json",
-  "reserved": []
+  "reserved": [
+    {
+      "id": "Task-9",
+      "lane": "DESKTOP-BFCGO7I/session-8464272b09",
+      "at": "2026-12-11T09:19:19.200Z"
+    }
+  ]
 }
