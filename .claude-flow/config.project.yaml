@@ -76,5 +76,7 @@ docs:
   deploy: .claude-flow/rules/project/DEPLOY.md
   # the planning rules: how the work is cut, how the pools are laid out and who takes them, when designs come against the versions, how a version is accepted.
   planning: .claude-flow/rules/project/PLANNING.md
+  # where the design drafts live and how a new one is kept.
+  designs: docs/design/README.md
 
 # paths: the project's paths the flow decides by, each a list of globs (** any folders, * any characters in a name, ? one, {a,b} either; a leading !, quoted in YAML, leaves a path out: a path matches a list when it matches an entry without ! and none with it); a set list replaces its default whole, [] naming none: docs_only, ui and areas; an area is named by the agent that builds it, the project's own .claude/agents/<name>.md.

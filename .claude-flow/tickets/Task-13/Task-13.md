@@ -14,7 +14,7 @@ depends: [Task-9, Task-10]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/image-utils/src/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-11T22:24+01:00'
 statusdate: '2026-12-11T22:24+01:00'
-touched: '2026-12-11T22:25+01:00'
+touched: '2026-12-11T22:49+01:00'
 ---
 
 # Task-13 · Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows
@@ -32,13 +32,13 @@ His core point: a source, a session and an event show THE SAME information (the 
 each a count and GB), only grouped differently: what is on the card, what of it falls into one time slice, what
 arrives in one event. Arrows between the three columns show the way the files take.
 
-The design is attached in this folder, `design/`:
+The design is kept in [`docs/design/import/`](../../../docs/design/import/README.md):
 
-- [`design/Main.dc.html`](design/Main.dc.html): the interactive draft, mock data. It loads the design tool's
-  `support.js`, which is not attached; the artifact on Martin's account shows it running:
+- [`Main.dc.html`](../../../docs/design/import/Main.dc.html): the interactive draft, mock data. It loads the design
+  tool's `support.js`, which is not kept there; the artifact on Martin's account shows it running:
   https://claude.ai/artifact/S1eK7bewGkw7T4TBdA98FQ;
-- [`design/BRIEF-3.md`](design/BRIEF-3.md): the approved round 3, its ASCII sketches and rules (German);
-- [`design/BRIEF.md`](design/BRIEF.md): the domain rules given for the design (German).
+- [`BRIEF-3.md`](../../../docs/design/import/BRIEF-3.md): the approved round 3, its ASCII sketches and rules (German);
+- [`BRIEF.md`](../../../docs/design/import/BRIEF.md): the domain rules given for the design (German).
 
 ## User Story
 
@@ -87,9 +87,9 @@ notation `●A ●B → ●1`) was only for viewing the draft on a phone: the ap
 
 ## Developer Notice
 
-**Model:** the draft [`design/Main.dc.html`](design/Main.dc.html) with [`design/BRIEF-3.md`](design/BRIEF-3.md) is the
-design source of this ticket. `CODING-STANDARDS.md` says there are no design files; this one is the exception, kept in
-the ticket's folder. Its numbers are mock data. The run builds on Task-9's `ImportRunRequest.events` and `eventGroups`
+**Model:** the draft [`Main.dc.html`](../../../docs/design/import/Main.dc.html) with
+[`BRIEF-3.md`](../../../docs/design/import/BRIEF-3.md) in `docs/design/import/` is the design source of this ticket.
+Its numbers are mock data. The run builds on Task-9's `ImportRunRequest.events` and `eventGroups`
 and on Task-10's device folders; the existing `ImportView.tsx` keeps its state, outside `usePhotoStore`.
 
 - Known gaps of the draft: the narrow-width footer says "N Dateien · GB" instead of the three-type form — use the

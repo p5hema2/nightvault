@@ -14,7 +14,7 @@ depends: []
 touches: [docs/design, .claude-flow/config.project.yaml, .claude-flow/rules/project/CODING-STANDARDS.md, .claude-flow/tickets/Task-13, .prettierignore]
 created: '2026-12-11T22:36+01:00'
 statusdate: '2026-12-11T22:47+01:00'
-touched: '2026-12-11T22:47+01:00'
+touched: '2026-12-11T22:49+01:00'
 ---
 
 # Task-14 · Design drafts kept in docs/design and named in the project rules
@@ -102,8 +102,23 @@ changed byte in the three files; the coding standards still saying there are no 
 
 ## Work log
 
+### 2026-12-11 — drafts moved to docs/design, rules point there
+
+- `git mv .claude-flow/tickets/Task-13/design docs/design/import`: the three files' sha256 identical before and after
+  (`BRIEF-3.md` ac6a5f46…, `BRIEF.md` 4bcb38bf…, `Main.dc.html` 5e7f1e65…); `docs/design/README.md` and
+  `docs/design/import/README.md` written.
+- `docs.designs: docs/design/README.md` with the schema's comment line; `readFlowDocs` returns it.
+- CODING-STANDARDS.md "The design source" rewritten; Task-13's Intro and Developer Notice link to
+  `docs/design/import/` (each link resolved from the ticket's folder), its exception sentence gone; no other line of
+  Task-13 named `design/`.
+- `.prettierignore` names `docs/design/`. Built by the session itself: `agents.mjs` lists no area agent.
+- Green: `check-tickets.mjs` (14 tickets), `pnpm format:check`, `pnpm lint`, `prettier --check docs/design`.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| f9ef734e-51a1-425c-9fa4-b0435f9dc83e | main | Task-14 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 32 | 0 | 121,916 | 1,575,923 | 4,931 | 0 | 0 | 0:01:13.304 | 0:01:19.787 | 2026-12-11 21:48:10 | 2026-12-11 21:49:25 |
+| **Total** |  |  |  |  |  |  |  | 15 | 32 | 0 | 121,916 | 1,575,923 | 4,931 | 0 | 0 | 0:01:13.304 | 0:01:19.787 | 2026-12-11 21:48:10 | 2026-12-11 21:49:25 |
