@@ -12,6 +12,18 @@
       "status": "wip",
       "pr": "-",
       "title": "Design drafts kept in docs/design and named in the project rules"
+    },
+    {
+      "id": "Task-9",
+      "lane": "DESKTOP-BFCGO7I/lane-2",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-11T21:48:57.000Z",
+      "branch": "feat/task-9-several-events-on-one-card-an-event-name",
+      "size": "M",
+      "status": "wip",
+      "pr": "-",
+      "title": "Several events on one card: an event name per session, all copied in one run without reading the card again"
     }
   ]
 }
