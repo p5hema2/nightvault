@@ -3,7 +3,8 @@ id: Task-7
 title: 'Import video cameras (DJI, GoPro) into Video with their proxy and companion files'
 scope: [implementation]
 type: feature
-status: needs-input
+status: dropped
+statusnote: 'Superseded by Task-10 (Martin, 2026-12-11): the video cameras are imported there, into Video/<device>'
 prio: P2
 target_version:
 milestone:
@@ -13,8 +14,8 @@ estimate: 5000000
 depends: [Task-3]
 touches: []
 created: '2026-12-10T14:10+01:00'
-statusdate: '2026-12-10T14:11+01:00'
-touched: '2026-12-10T14:11+01:00'
+statusdate: '2026-12-11T11:55+01:00'
+touched: '2026-12-11T11:55+01:00'
 ---
 
 # Task-7 · Import video cameras (DJI, GoPro) into Video with their proxy and companion files
