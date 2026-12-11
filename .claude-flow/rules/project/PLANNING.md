@@ -17,8 +17,9 @@ their base has landed.
 
 ## Designs and versions
 
-There are no separate designs: a screen is built with its ticket, following the existing components
-(`CODING-STANDARDS.md`, "The design source").
+A screen is built with its ticket, following its draft in `docs/design/<screen>/` when there is one
+([`docs/design/README.md`](../../../docs/design/README.md), `docs.designs`), else the existing components
+(`CODING-STANDARDS.md`, "The design source"). A new screen's draft is kept there before the ticket that builds it.
 
 ## Accepting a version
 
