@@ -3,8 +3,7 @@ id: Task-9
 title: 'Several events on one card: an event name per session, all copied in one run without reading the card again'
 scope: [implementation]
 type: feature
-status: needs-input
-statusnote: 'which folder a session outside every folder of its name goes to'
+status: todo
 prio: P1
 target_version:
 milestone:
@@ -14,8 +13,8 @@ estimate: 4000000
 depends: [Task-6]
 touches: [packages/image-utils/src/import.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/types/src/ipc.ts]
 created: '2026-12-11T10:19+01:00'
-statusdate: '2026-12-11T12:38+01:00'
-touched: '2026-12-11T12:38+01:00'
+statusdate: '2026-12-11T22:20+01:00'
+touched: '2026-12-11T22:20+01:00'
 ---
 
 # Task-9 · Several events on one card: an event name per session, all copied in one run without reading the card again
@@ -109,6 +108,11 @@ report shows the stop, and renaming the session's event or ticking it in a new r
 user can see; A misfiles a whole night silently into another night's folder and widens that folder for every later
 card. B is what the acceptance criterion "The Task-6 rules hold per session … a typed name joins it" reads as, too.
 
+**Answered by the operator, 2026-12-11:** "B: eigener neuer Ordner (Empfohlen)" — a session outside the gap of every
+existing folder of its event name goes into a new folder of its own date (Option B). Given with it: in the new import
+screen (the import-screen design, filed as its own ticket) the operator drags sessions onto events himself, and that
+always holds; this question concerns only a name typed in a session's field.
+
 ## Work log
 
 ### 2026-12-11 — analysed: Task-6, Task-4 and Task-3 are at `uat` on origin/main; no design files, the view follows its own pattern
@@ -192,6 +196,15 @@ photos. Files without a date go with the first event folder of the run, listed a
   answer is a few lines in `eventGroups` plus its tests and the two documents.
 - Everything else of the ticket is reviewed clean: one run over several event folders in main (preflight per folder,
   one `lastRun`, the delete over all of them), the per-session name fields, the report per folder, the plan cache.
+
+### 2026-12-11 — questions answered
+
+- Option B: a session outside the gap of every existing folder of its name goes into a new folder of its own date;
+  each session joins only by its own gap, and sessions of one name that join nothing share one new folder, dated by
+  the earliest (round 2's rule, 756f276). No change of scope: the branch moves from 0c744fe's rule to B in
+  `eventGroups`, its tests and the two documents.
+- Context the operator gave: in the new import screen he drags sessions onto events himself, which always holds; the
+  question concerns only a typed name.
 
 ## Agent Breakdown
 
