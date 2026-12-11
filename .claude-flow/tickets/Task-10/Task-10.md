@@ -10,11 +10,11 @@ milestone:
 released_in:
 effort: L
 estimate: 10000000
-depends: [Task-6]
+depends: [Task-6, Task-9]
 touches: [packages/image-utils/src/import.ts, packages/image-utils/src/media.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/mock-card]
 created: '2026-12-11T11:54+01:00'
 statusdate: '2026-12-11T11:54+01:00'
-touched: '2026-12-11T11:55+01:00'
+touched: '2026-12-11T12:10+01:00'
 ---
 
 # Task-10 · Import sorted by type and device: Photo, Video and Audio, each with a folder per device named by model and serial number
