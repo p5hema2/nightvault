@@ -3,7 +3,7 @@ id: Task-9
 title: 'Several events on one card: an event name per session, all copied in one run without reading the card again'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 4000000
 depends: [Task-6]
 touches: [packages/image-utils/src/import.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/types/src/ipc.ts]
 created: '2026-12-11T10:19+01:00'
-statusdate: '2026-12-11T22:48+01:00'
-touched: '2026-12-11T22:58+01:00'
+statusdate: '2026-12-11T22:59+01:00'
+touched: '2026-12-11T23:00+01:00'
 ---
 
 # Task-9 · Several events on one card: an event name per session, all copied in one run without reading the card again
@@ -69,6 +69,8 @@ the run is part of what main is told it may write, and `lastRun` holds the copie
    `Eins`, and tick them.
 3. *Prüfen* → *Kopieren*, once.
 4. Without reading again, tick a fourth session, name it `Vier`, *Prüfen* → *Kopieren*.
+5. (Option B, the answer of 2026-12-11.) Untick everything, tick a session later than both `Eins` sessions and not yet named (the card's last, say),
+   and name it `eins`.
 
 **What is correct:**
 
@@ -76,9 +78,11 @@ the run is part of what main is told it may write, and `lastRun` holds the copie
 2. The first and third session show `…/<date of the first> - Eins/DCIM`, the second `…/<its date> - Zwei/DCIM`.
 3. One report. The root holds two event folders: `Eins` with the photos of both its sessions, `Zwei` with its own.
 4. A third folder `<its date> - Vier`; the first three sessions are *schon da* if ticked again.
+5. It lies outside the gap of the `Eins` folder (which spans its two sessions), so it shows a new folder
+   `…/<its date> - eins/DCIM`.
 
-**What would be wrong:** a run per event, a re-read required, a third folder for the second `Eins`, or a folder dated
-by another event's session.
+**What would be wrong:** a run per event, a re-read required, a third folder for the second `Eins`, a folder dated
+by another event's session, or the fifth session filed into the existing `Eins` folder.
 
 ## Needs input
 
@@ -233,6 +237,12 @@ photos. Files without a date go with the first event folder of the run, listed a
   both) became one group. Fixed: merged by folder path. Test (fails without the fix).
 - Checks green (image-utils 560, desktop 485, mock-card 15).
 
+### 2026-12-11 — reviewed a47180b: security clean; reviewer 1 low (the plan's wording), fixed; UAT written
+
+- Reviewer: `docs/nightvault-plan.md` still promised a new folder where the root already has that date and name.
+  Reworded, docs only. Everything else of the round reviewed clean; no external reviewer is configured.
+- `## UAT` gains step 5 for Option B; no screenshot (`paths.ui` unset, TESTING.md). Flipped to `uat`.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
@@ -248,7 +258,7 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 | a8c0211fb83668a4d | security | Security re-check round 2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 73,353 | 0 | 503,756 | 10,717 | 0 | 0 | 0:01:39.831 | 0:01:43.483 | 2026-12-11 11:31:42 | 2026-12-11 11:33:14 |
 | a18d4f50fd64a3262 | reviewer | Final review Task-9 round 3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 75,644 | 0 | 569,473 | 11,286 | 0 | 0 | 0:01:50.798 | 0:01:53.279 | 2026-12-11 11:36:05 | 2026-12-11 11:37:47 |
 | a0d9114de0d75f9bc | security | Security check round 3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 55,232 | 0 | 272,510 | 3,065 | 0 | 0 | 0:00:27.524 | 0:00:32.618 | 2026-12-11 11:36:11 | 2026-12-11 11:36:38 |
-| 6cf22785-86d0-403e-9294-edd59f24ae0b | main | Task-9 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 36 | 76 | 0 | 171,884 | 4,839,652 | 21,629 | 0 | 0 | 0:04:19.122 | 0:06:17.213 | 2026-12-11 21:49:17 | 2026-12-11 21:58:03 |
-| a64bff153591ccde1 | reviewer | Review Task-9 Option B slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 13 | 26 | 95,053 | 0 | 884,575 | 16,546 | 0 | 0 | 0:03:08.261 | 0:03:11.741 | 2026-12-11 21:53:22 | 2026-12-11 21:56:19 |
-| a4deaeb8a7a48a6ed | security | Security review Task-9 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 8 | 16 | 69,122 | 0 | 414,619 | 6,179 | 0 | 0 | 0:01:14.160 | 0:01:16.293 | 2026-12-11 21:53:27 | 2026-12-11 21:54:32 |
-| **Total** |  |  |  |  |  |  |  | 259 | 536 | 830,528 | 497,727 | 35,543,153 | 247,445 | 0 | 0 | 0:39:38.811 | 0:47:41.098 | 2026-12-11 11:12:00 | 2026-12-11 21:58:03 |
+| 6cf22785-86d0-403e-9294-edd59f24ae0b | main | Task-9 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 45 | 98 | 0 | 180,871 | 6,429,053 | 25,541 | 0 | 0 | 0:05:08.813 | 0:07:13.709 | 2026-12-11 21:49:17 | 2026-12-11 21:59:56 |
+| a64bff153591ccde1 | reviewer | Review Task-9 Option B slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 16 | 34 | 103,140 | 0 | 1,177,427 | 19,561 | 0 | 0 | 0:03:43.990 | 0:03:48.005 | 2026-12-11 21:53:22 | 2026-12-11 21:59:25 |
+| a4deaeb8a7a48a6ed | security | Security review Task-9 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 22 | 72,003 | 0 | 559,155 | 8,000 | 0 | 0 | 0:01:35.252 | 0:01:37.708 | 2026-12-11 21:53:27 | 2026-12-11 21:59:12 |
+| **Total** |  |  |  |  |  |  |  | 273 | 572 | 841,496 | 506,714 | 37,569,942 | 256,193 | 0 | 0 | 0:41:25.323 | 0:49:35.273 | 2026-12-11 11:12:00 | 2026-12-11 21:59:56 |
