@@ -1,4 +1,10 @@
 {
   "$schema": "./schemas/queue.schema.json",
-  "queue": []
+  "queue": [
+    {
+      "lane": "DESKTOP-BFCGO7I/lane-2",
+      "ticket": "Task-10",
+      "since": "2026-12-11T22:48:00.186Z"
+    }
+  ]
 }
