@@ -3,7 +3,7 @@ id: Task-14
 title: 'Design drafts kept in docs/design and named in the project rules'
 scope: [docs]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 1500000
 depends: []
 touches: [docs/design, .claude-flow/config.project.yaml, .claude-flow/rules/project/CODING-STANDARDS.md, .claude-flow/tickets/Task-13, .prettierignore]
 created: '2026-12-11T22:36+01:00'
-statusdate: '2026-12-11T22:36+01:00'
-touched: '2026-12-11T22:36+01:00'
+statusdate: '2026-12-11T22:47+01:00'
+touched: '2026-12-11T22:47+01:00'
 ---
 
 # Task-14 · Design drafts kept in docs/design and named in the project rules
