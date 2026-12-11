@@ -1,17 +1,4 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": [
-    {
-      "id": "Task-9",
-      "lane": "DESKTOP-BFCGO7I/lane-1",
-      "user": "martin-hess",
-      "section": "Import",
-      "since": "2026-12-11T11:11:43.000Z",
-      "branch": "feat/task-9-several-events-on-one-card-an-event-name",
-      "size": "M",
-      "status": "wip",
-      "pr": "-",
-      "title": "Several events on one card: an event name per session, all copied in one run without reading the card again"
-    }
-  ]
+  "claims": []
 }
