@@ -3,7 +3,7 @@ id: Task-13
 title: 'Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 13000000
 depends: [Task-9, Task-10]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/image-utils/src/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-11T22:24+01:00'
-statusdate: '2026-12-11T22:24+01:00'
-touched: '2026-12-11T22:49+01:00'
+statusdate: '2026-12-11T23:50+01:00'
+touched: '2026-12-11T23:50+01:00'
 ---
 
 # Task-13 · Import view rebuilt: sources, sessions and events side by side, assigned by drag and drop, with flow arrows
