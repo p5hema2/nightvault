@@ -14,7 +14,7 @@ depends: [Task-6]
 touches: [packages/image-utils/src/import.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/types/src/ipc.ts]
 created: '2026-12-11T10:19+01:00'
 statusdate: '2026-12-11T22:48+01:00'
-touched: '2026-12-11T22:52+01:00'
+touched: '2026-12-11T22:58+01:00'
 ---
 
 # Task-9 · Several events on one card: an event name per session, all copied in one run without reading the card again
@@ -221,6 +221,18 @@ photos. Files without a date go with the first event folder of the run, listed a
 - `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build`: green (image-utils 559, desktop
   484, mock-card 15).
 
+### 2026-12-11 — reviewed 1b98c91: security clean; reviewer 3 low, fixed in round 1
+
+- Reviewer 1: a name's unjoined sessions take a folder of the earliest's date and name already on disk (Task-6's
+  spelling rule: by its path it IS that folder, a new one cannot be made beside it), and that hid the session's
+  "Zur selben Zeit" hint, the one sign of a misnamed session. Fixed: the hint is hidden only when it names the
+  session's own folder. View test (fails without the fix). The placement itself stays: not needed.
+- Reviewer 2: CLAUDE.md said "within the gap of a ticked session" and promised "one new folder". Now "of THAT
+  session", and the folder of that date and name on disk is named.
+- Reviewer 3: `add` merged by date plus `sameEventName`, so an NFC and an NFD folder of one name and date (NTFS keeps
+  both) became one group. Fixed: merged by folder path. Test (fails without the fix).
+- Checks green (image-utils 560, desktop 485, mock-card 15).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
@@ -236,5 +248,7 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 | a8c0211fb83668a4d | security | Security re-check round 2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 73,353 | 0 | 503,756 | 10,717 | 0 | 0 | 0:01:39.831 | 0:01:43.483 | 2026-12-11 11:31:42 | 2026-12-11 11:33:14 |
 | a18d4f50fd64a3262 | reviewer | Final review Task-9 round 3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 75,644 | 0 | 569,473 | 11,286 | 0 | 0 | 0:01:50.798 | 0:01:53.279 | 2026-12-11 11:36:05 | 2026-12-11 11:37:47 |
 | a0d9114de0d75f9bc | security | Security check round 3 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 55,232 | 0 | 272,510 | 3,065 | 0 | 0 | 0:00:27.524 | 0:00:32.618 | 2026-12-11 11:36:11 | 2026-12-11 11:36:38 |
-| 6cf22785-86d0-403e-9294-edd59f24ae0b | main | Task-9 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 23 | 46 | 0 | 151,906 | 2,750,234 | 12,152 | 0 | 0 | 0:02:31.027 | 0:03:29.416 | 2026-12-11 21:49:17 | 2026-12-11 21:52:42 |
-| **Total** |  |  |  |  |  |  |  | 225 | 464 | 666,353 | 477,749 | 32,154,541 | 215,243 | 0 | 0 | 0:33:28.295 | 0:40:25.267 | 2026-12-11 11:12:00 | 2026-12-11 21:52:42 |
+| 6cf22785-86d0-403e-9294-edd59f24ae0b | main | Task-9 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 36 | 76 | 0 | 171,884 | 4,839,652 | 21,629 | 0 | 0 | 0:04:19.122 | 0:06:17.213 | 2026-12-11 21:49:17 | 2026-12-11 21:58:03 |
+| a64bff153591ccde1 | reviewer | Review Task-9 Option B slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 13 | 26 | 95,053 | 0 | 884,575 | 16,546 | 0 | 0 | 0:03:08.261 | 0:03:11.741 | 2026-12-11 21:53:22 | 2026-12-11 21:56:19 |
+| a4deaeb8a7a48a6ed | security | Security review Task-9 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 8 | 16 | 69,122 | 0 | 414,619 | 6,179 | 0 | 0 | 0:01:14.160 | 0:01:16.293 | 2026-12-11 21:53:27 | 2026-12-11 21:54:32 |
+| **Total** |  |  |  |  |  |  |  | 259 | 536 | 830,528 | 497,727 | 35,543,153 | 247,445 | 0 | 0 | 0:39:38.811 | 0:47:41.098 | 2026-12-11 11:12:00 | 2026-12-11 21:58:03 |

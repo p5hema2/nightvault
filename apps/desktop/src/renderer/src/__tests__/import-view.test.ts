@@ -287,6 +287,23 @@ describe('ImportView', () => {
     expect(view.queryByTestId('import-event-proposal-2')).toBeNull();
   });
 
+  it('still proposes the night’s event to a session whose name only shares a date with a folder', async () => {
+    // A morning shoot of that date and name, and the night's own folder.
+    events = [
+      existing('2026-10-31 - Test', 90 * H, 91 * H),
+      existing('2026-10-31 - Gig', 100 * H, 101 * H),
+    ];
+    const view = await openAndRead();
+    fireEvent.click(view.getByTestId('import-session-1'));
+    await waitFor(() => view.getByTestId('import-event-proposal-1'));
+    fireEvent.change(view.getByTestId('import-event-name-1'), { target: { value: 'test' } });
+    // The folder of that date and name is that folder by its path; the hint names the night's.
+    expect(view.getByTestId('import-session-target-1').textContent).toBe(
+      '…/2026-10-31 - Test/DCIM',
+    );
+    expect(view.getByTestId('import-event-proposal-1').textContent).toContain('2026-10-31 - Gig');
+  });
+
   it('takes a folder of that date and name under its spelling on disk', async () => {
     // Decomposed, as a Mac writes it, and without capture-time names: it joins nothing by time.
     events = [existing('2026-10-31 - U\u0308berschall', null, null)];

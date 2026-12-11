@@ -25,7 +25,8 @@ a section header and the whole shoot can be renamed to its capture time, in the 
 **Import** (File → Import…, the toolbar's *Import*) reads a card file by file and shows its sessions, each with
 an event name of its own and the event folder it would go to, `<root>/YYYY-MM-DD - Event/{DCIM,Audio,Video}`.
 A session whose name equals an existing event within its OWN gap joins that folder; the sessions of a name that
-join nothing share one new folder, dated by the earliest of them (`eventGroups`). Per session, not per name: two
+join nothing share one folder dated by the earliest of them (`eventGroups`) — new, unless the root already holds
+that date and name, which is then that folder by its path. Per session, not per name: two
 nights of a recurring `Überschall` on one card each find their own folder, whatever else is ticked. The price,
 chosen by Martin (2026-12-11, Task-9, over sending such a session to the nearest folder of its name, which files a
 new night silently into an old one): a copy stopped before a name's later session plans that session into a folder
@@ -41,9 +42,9 @@ and verified, nothing else. The video-camera import is a later ticket. Its state
 A second card of the same night is offered the event folder the first one made: `listEvents` reads the root's
 `YYYY-MM-DD - Event` folders and their `DCIM`/`Audio`/`Video` by `readdir` alone, a folder's time span comes from its
 files' capture-time NAMES, and `proposeEvent` offers the folder that lies within the session gap of a ticked session.
-A typed name that equals (case and NFC aside) an event within the gap of a ticked session JOINS it — that folder,
-its own date and spelling — asked of every event of the name, not just the one proposed, so ticking a session nearer
-another folder cannot move it. The date matters: a set begun after midnight would otherwise make a second folder.
+A typed name that equals (case and NFC aside) an event within the gap of THAT session JOINS it — that folder,
+its own date and spelling — asked of every event of the name, not just the one proposed, so ticking another session
+cannot move it. The date matters: a set begun after midnight would otherwise make a second folder.
 The name field offers the existing spellings, all of `Überschall`, `Ueberschall` and `Uberschall` folding to one key.
 
 No server, no accounts, no network calls. All state lives beside the user's photos:

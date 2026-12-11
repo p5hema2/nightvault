@@ -458,7 +458,8 @@ export function eventGroups(
 ): EventGroup[] {
   const groups: EventGroup[] = [];
   const add = (name: string, date: string, event: string, session: CardSession): void => {
-    const group = groups.find((g) => g.date === date && sameEventName(g.event, event));
+    // By path: NTFS keeps an NFC and an NFD folder of one name apart, and so does this.
+    const group = groups.find((g) => g.folder === eventFolderPath(root, date, event));
     if (group) {
       group.sessions.push(session);
       return;

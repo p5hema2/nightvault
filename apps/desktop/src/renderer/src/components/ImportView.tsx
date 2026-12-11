@@ -1056,11 +1056,14 @@ function SessionRow({
   const s = session;
   const counts = countBy(s.files);
   const problem = name === '' ? null : eventNameProblem(name);
-  /** An event folder this night already has, from another card. */
-  const proposal = useMemo(
-    () => (group?.existing ? null : proposeEvent([s], events, gapMinutes)),
-    [group, s, events, gapMinutes],
-  );
+  /**
+   * An event folder this night already has, from another card — unless the session goes there: a
+   * folder its name merely shares a date with leaves it shown, the hint of a misnamed session.
+   */
+  const proposal = useMemo(() => {
+    const night = proposeEvent([s], events, gapMinutes);
+    return night && night.date === group?.date && night.event === group.event ? null : night;
+  }, [group, s, events, gapMinutes]);
   const suggestions = useMemo(
     () => (active ? suggestEventNames(name, events) : []),
     [active, name, events],

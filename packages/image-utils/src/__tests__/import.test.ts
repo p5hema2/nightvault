@@ -487,6 +487,18 @@ describe('eventGroups', () => {
     const [group] = eventGroups([s1], named({ 1: 'überschall' }), [nfd], 90, '/d');
     expect(group).toMatchObject({ event: 'U\u0308berschall', existing: true });
   });
+
+  it('keeps an NFC and an NFD folder of one name and date apart, as NTFS does', () => {
+    // One date, two spellings on disk, each holding another night: each session joins its own.
+    const nfd = existing('2026-10-03 - U\u0308berschall', '2026-10-03 20-00-00-000.jpg');
+    const nfc = existing('2026-10-03 - Überschall', '2026-10-10 20-00-00-000.jpg');
+    const name = named({ 1: 'Überschall', 2: 'Überschall' });
+    const groups = eventGroups([s1, s2], name, [nfd, nfc], 90, '/d');
+    expect(groups.map((g) => [g.event, g.sessions.map((s) => s.index)])).toEqual([
+      ['U\u0308berschall', [1]],
+      ['Überschall', [2]],
+    ]);
+  });
 });
 
 /* --------------------------------------------------------------------- plan -- */
