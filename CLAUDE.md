@@ -345,8 +345,12 @@ a device folder needed that the ladder does not give:
   `-fast2` stops at the first `mdat`: such a clip came back with no date, no `Encoder`, no `Model`. The ladder read
   passes `-fast` instead, which seeks past `mdat` by its size (0.75 s on a 17 GB clip); a Lumix folder reads
   byte-identically under both. The mocks lay out `mdat` first for exactly these cameras, or a test cannot see it.
-- **The Pocket 3, Osmo 360 and HERO11 write their QuickTime dates in UTC** and say so nowhere — only the models
-  checked; older GoPros and DJI's drones are said to write local time. `videoDatesToLocal` in `naming.ts`
+- **The Pocket 3, Osmo 360 and HERO11 Black (and Black Mini) write their QuickTime dates in UTC** and say so
+  nowhere. Only the models checked against their files are converted; any other clip's clock is taken as it
+  stands, as ExifTool's default does. Know the consequence of `-fast` for those: a clip with `mdat` first that the
+  Perl named by its mtime (a Resolve render, a phone clip) is now named by its QuickTime clock, so a rename over an
+  archive folder holding one, or a Pocket 3 clip the Perl named by its end, is no longer a no-op — the preview shows
+  it. `videoDatesToLocal` in `naming.ts`
   turns them into the machine's local wall clock, and it runs inside the rename's `readCaptureTags`, not in the
   import, so an imported clip and a clip renamed in place are named alike. A Lumix clip is untouched: its EXIF rung
   above the QuickTime ones is already local.
@@ -599,8 +603,9 @@ rung DIRECTLY above its plain sibling (the original shell script had those swapp
 milliseconds), and anything outside 1990-2100 is refused rather than named — exiftool prints
 `0000:00:00 00:00:00` for an empty tag and a reset camera clock reports 1970.
 
-**The extension is lower-cased, and that is where the NAMING diverges from the Perl.** (The import's reader parts
-from it too, by `-fast` and the UTC video clocks — the import trap above.) The Perl
+**The extension is lower-cased, and that is where the NAMING diverges from the Perl.** (The capture-time reader, an
+in-place rename's as much as the import's, parts from it too, by `-fast` and the UTC video clocks — the import
+trap above.) The Perl
 reattaches `$m->{ext}` verbatim (`rename-by-date.pl:466`; its `lc` on line 454 is only the
 case-insensitive `%taken` lookup, the same thing `ns` does here), so a card full of `.JPG` stays
 shouting. Requested, and it costs nothing the contract covers — the 937-input differential pins the

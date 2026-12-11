@@ -14,7 +14,7 @@ depends: [Task-6, Task-9]
 touches: [packages/image-utils/src/import.ts, packages/image-utils/src/media.ts, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/components/ImportView.tsx, packages/mock-card]
 created: '2026-12-11T11:54+01:00'
 statusdate: '2026-12-11T23:03+01:00'
-touched: '2026-12-11T23:40+01:00'
+touched: '2026-12-11T23:46+01:00'
 ---
 
 # Task-10 · Import sorted by type and device: Photo, Video and Audio, each with a folder per device named by model and serial number
@@ -165,13 +165,25 @@ No external reviewer is configured (`external-review.mjs --list`: exit 3), so tw
   copied once to `Unbekannt` (ExifTool failed) and later with tags is copied again: the read warns about such files.
 - Gate green: image-utils 574, desktop 489, mock-card 18.
 
+### 2026-12-11 — reviewed 5ad3d29: security clean, reviewer 2; fixed in round 2
+
+- reviewer, medium: the narrowed UTC rule missed the HERO11 Black Mini, whose clips in the archive show the same
+  hour against GoPro's `CreationDate`; `videoClockIsUtc` takes `HERO11 Black( Mini)?`.
+- reviewer, low: with `-fast` a clip with `mdat` first that the Perl named by its mtime (a Resolve render, a phone
+  clip) is named by its QuickTime clock, not converted unless its model was checked. Kept, as ExifTool's default
+  is: cameras exist that write local time there, and a guess either way is wrong for some. CLAUDE.md says so, and
+  that a rename over such an archive folder is no longer a no-op (the preview shows it).
+- Gate green: image-utils 574, desktop 489, mock-card 18.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 142 | 288 | 0 | 530,245 | 31,191,647 | 134,896 | 0 | 0 | 0:26:42.352 | 0:32:24.084 | 2026-12-11 22:04:16 | 2026-12-11 22:39:22 |
+| f04bec38-2b82-48f3-b148-78948fa88789 | main | Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 148 | 304 | 0 | 543,366 | 32,473,380 | 141,366 | 0 | 0 | 0:27:53.805 | 0:34:06.246 | 2026-12-11 22:04:16 | 2026-12-11 22:46:03 |
 | aa8c8bb3564a2d83a | reviewer | Review Task-10 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 46 | 92 | 146,169 | 0 | 4,801,337 | 34,267 | 0 | 0 | 0:06:51.223 | 0:07:07.794 | 2026-12-11 22:29:35 | 2026-12-11 22:36:23 |
 | a4da06bdcd2941af7 | security | Security review Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 21 | 42 | 116,039 | 0 | 1,789,173 | 15,511 | 0 | 0 | 0:03:08.981 | 0:03:14.794 | 2026-12-11 22:29:42 | 2026-12-11 22:32:40 |
-| **Total** |  |  |  |  |  |  |  | 209 | 422 | 262,208 | 530,245 | 37,782,157 | 184,674 | 0 | 0 | 0:36:42.556 | 0:42:46.672 | 2026-12-11 22:04:16 | 2026-12-11 22:39:22 |
+| a2907d53331f3e045 | reviewer | Re-review Task-10 round 2 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 28 | 56 | 95,092 | 0 | 2,149,185 | 20,100 | 0 | 0 | 0:03:47.338 | 0:04:53.688 | 2026-12-11 22:40:33 | 2026-12-11 22:45:14 |
+| ace0818774d6b4dbb | security | Security re-review Task-10 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 5 | 10 | 65,873 | 0 | 231,795 | 3,431 | 0 | 0 | 0:00:40.963 | 0:00:42.167 | 2026-12-11 22:40:40 | 2026-12-11 22:41:14 |
+| **Total** |  |  |  |  |  |  |  | 248 | 504 | 423,173 | 543,366 | 41,444,870 | 214,675 | 0 | 0 | 0:42:22.310 | 0:50:04.689 | 2026-12-11 22:04:16 | 2026-12-11 22:46:03 |

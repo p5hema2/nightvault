@@ -325,9 +325,10 @@ describe('videoDatesToLocal', () => {
     expect(videoClockIsUtc({ Encoder: 'DJI OsmoPocket3' })).toBe(true);
     expect(videoClockIsUtc({ Encoder: 'Osmo 360' })).toBe(true);
     expect(videoClockIsUtc({ Model: 'HERO11 Black' })).toBe(true);
+    expect(videoClockIsUtc({ Model: 'HERO11 Black Mini' })).toBe(true);
     expect(videoClockIsUtc({ Make: 'GoPro', Model: 'HERO11 Black' })).toBe(true);
     expect(videoClockIsUtc({ Make: 'Panasonic', Model: 'DC-S5D' })).toBe(false);
-    // Not checked, so not converted: an older GoPro, a DJI drone.
+    // Not checked, so taken as it stands: an older GoPro, another DJI encoder.
     expect(videoClockIsUtc({ Make: 'GoPro', Model: 'HERO5 Black' })).toBe(false);
     expect(videoClockIsUtc({ Encoder: 'DJI.AVC' })).toBe(false);
     expect(videoClockIsUtc({})).toBe(false);

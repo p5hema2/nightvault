@@ -238,13 +238,15 @@ export function nameFromTags(tags: TimestampTags & BwfTags): StampSource | null 
  * carries `CreateDate` 19:05:13 in November (UTC+1), a Pocket 3 clip's `CreateDate` plus its
  * duration lies an hour before its mtime (the clip's local end), and a HERO11 clip's `CreateDate` lies two hours before its own GoPro `CreationDate` and
  * `TimeZone +02:00` in August. DJI names itself in `Encoder` only (`DJI OsmoPocket3`, `Osmo 360`);
- * a GoPro clip carries `Model` (`HERO11 Black`) and no `Make`.
+ * a GoPro clip carries `Model` (`HERO11 Black`, `HERO11 Black Mini`, whose clips show the same
+ * hour against `CreationDate`) and no `Make`.
  */
 export function videoClockIsUtc(tags: Readonly<Record<string, string | undefined>>): boolean {
-  // Only the models checked: older GoPros and DJI's drones are said to write local time there.
+  // Only the models checked against their files; any other clip's clock is taken as it stands, as
+  // ExifTool's own default does, since cameras exist that write local time there.
   return (
     /^(DJI OsmoPocket3|Osmo 360)$/i.test(tags.Encoder?.trim() ?? '') ||
-    /^HERO11 Black$/i.test(tags.Model?.trim() ?? '')
+    /^HERO11 Black( Mini)?$/i.test(tags.Model?.trim() ?? '')
   );
 }
 
