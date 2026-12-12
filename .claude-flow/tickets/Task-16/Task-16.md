@@ -3,7 +3,7 @@ id: Task-16
 title: 'Import: mark a session or single files for deletion, so they are never copied and are deleted from the card with the originals'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 6000000
 depends: [Task-15]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-12T07:50+01:00'
-statusdate: '2026-12-12T07:50+01:00'
-touched: '2026-12-12T07:50+01:00'
+statusdate: '2026-12-12T08:47+01:00'
+touched: '2026-12-12T08:47+01:00'
 ---
 
 # Task-16 · Import: mark a session or single files for deletion, so they are never copied and are deleted from the card with the originals
