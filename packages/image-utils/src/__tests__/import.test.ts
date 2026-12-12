@@ -17,6 +17,7 @@ import {
   eventNameProblem,
   isSkippedFile,
   captureSpan,
+  markKey,
   parseEventFolderName,
   planImport,
   previewOf,
@@ -285,6 +286,38 @@ describe('previewOf', () => {
       ['2026-11-14 22-00-00-000', null, 'Rec_1.wav', ['Rec_1.wav']],
       ['2026-11-14 22-10-00-000', null, 'Rec_2.wav', ['Rec_2.wav']],
     ]);
+  });
+});
+
+describe('markKey', () => {
+  it('marks a RAW with its JPEG and every track of a take together, nothing else', () => {
+    const take = { ...at('2026:11:14 20:45:02'), Duration: '3599.904' };
+    const files = classifyCard([
+      record('/card/DCIM/P1000001.JPG', at('2026:11:14 20:40:00')),
+      record('/card/DCIM/P1000001.RW2', at('2026:11:14 20:40:00')),
+      record('/card/DCIM/P1000002.MP4', at('2026:11:14 20:41:00')),
+      // Another folder's file of the same stem is another photo.
+      record('/card/DCIM/101_PANA/P1000001.JPG', at('2026:11:14 20:43:00')),
+      // A photo's voice memo goes to Audio: a pair the planner keeps apart, and so does a mark.
+      record('/card/DCIM/P1000002.WAV', at('2026:11:14 20:41:00')),
+      record('/card/SOUND/261114_0050_3-4.wav', take),
+      record('/card/SOUND/261114_0050_MIX.wav', take),
+      record('/card/VOICE/Rec_1.wav', at('2026:11:14 22:00:00')),
+      record('/card/VOICE/Rec_2.wav', at('2026:11:14 22:10:00')),
+    ]).files;
+    const groups = new Map<string, string[]>();
+    for (const f of files) groups.set(markKey(f), [...(groups.get(markKey(f)) ?? []), f.name]);
+    expect([...groups.values()].sort()).toEqual(
+      [
+        ['P1000001.JPG', 'P1000001.RW2'],
+        ['P1000002.MP4'],
+        ['P1000001.JPG'],
+        ['P1000002.WAV'],
+        ['261114_0050_3-4.wav', '261114_0050_MIX.wav'],
+        ['Rec_1.wav'],
+        ['Rec_2.wav'],
+      ].sort(),
+    );
   });
 });
 

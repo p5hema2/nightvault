@@ -11,7 +11,8 @@ import { baseName, formatCount, formatGb } from '../../lib/import-format';
 /**
  * The run's panel: the check, the copy's progress, the report per event folder and, as a step of
  * its own, *Originale löschen*. One run over every assignment (Task-9); the delete under Task-4's
- * rules — two clicks, only what this run copied and verified.
+ * rules — two clicks, only what this run copied and verified, and what was marked *Löschen* in it
+ * (Task-16).
  */
 
 /** An armed *Originale löschen* falls back to its first state after this long. */
@@ -23,10 +24,14 @@ export const DISARM_MS = 6000;
  */
 export const MIN_CONFIRM_MS = 500;
 
-/** The delete a copy left to offer: main's run id, what it verified, where from. */
+/** The delete a copy left to offer: main's run id, what it verified and was marked, where from. */
 export interface DeleteOffer {
   runId: number;
   count: number;
+  /** Files marked for deletion, which have no copy: the marked media and their companions. */
+  marked: number;
+  /** Of those, the media the view counted as *zum Löschen*: the rest are their companions. */
+  markedMedia: number;
   sources: string[];
   /** Their names, as the view shows them. */
   titles: string[];
@@ -92,13 +97,14 @@ export function RunSheet({
           {offer && (
             <>
               <p className="text-gray-400">
-                Löscht nur, was dieser Lauf geprüft kopiert hat; Nicht-Zugeordnetes, nicht
-                Unterstütztes und PRIVATE/ bleiben. Vor dem Bewerten löschen: eine danach geänderte
-                Kopie hält ihr Original auf der Karte.
+                Löscht nur, was dieser Lauf geprüft kopiert hat und was zum Löschen markiert ist;
+                Nicht-Zugeordnetes, nicht Unterstütztes und PRIVATE/ bleiben. Vor dem Bewerten
+                löschen: eine danach geänderte Kopie hält ihr Original auf der Karte.
               </p>
               {offer.readOnly.length > 0 && (
                 <p className="text-amber-300" data-testid="import-delete-readonly">
                   {offer.readOnly.join(', ')} schreibgeschützt: dort bleiben die Originale
+                  {offer.marked > 0 && ' und die markierten Dateien'}
                 </p>
               )}
               <DeleteOriginals
@@ -263,6 +269,13 @@ function DeleteOriginals({
 }): React.JSX.Element {
   const [armed, setArmed] = useState(false);
   const armedAt = useRef(0);
+  // Both counts, apart: a marked file has no copy anywhere.
+  const companions = Math.max(0, offer.marked - offer.markedMedia);
+  const what =
+    offer.marked > 0
+      ? `${offer.count} kopierte Originale und ${offer.marked} markierte Dateien ohne Kopie` +
+        (companions > 0 ? ` (davon ${companions} Begleitdateien)` : '')
+      : `${offer.count} Originale`;
   useEffect(() => {
     if (!armed) return;
     const timer = setTimeout(() => setArmed(false), DISARM_MS);
@@ -294,8 +307,10 @@ function DeleteOriginals({
       {deleting
         ? 'lösche…'
         : armed
-          ? `Wirklich ${offer.count} Originale endgültig aus ${offer.titles.join(', ')} löschen? Nochmal klicken`
-          : `Originale löschen (${offer.count} geprüft kopiert)`}
+          ? `Wirklich ${what} endgültig aus ${offer.titles.join(', ')} löschen? Nochmal klicken`
+          : `Originale löschen (${offer.count} geprüft kopiert${
+              offer.marked > 0 ? `, ${offer.marked} markiert` : ''
+            })`}
     </button>
   );
 }
@@ -308,6 +323,9 @@ function DeleteReport({ result }: { result: ImportDeleteResult }): React.JSX.Ele
       ) : (
         <p>
           <span className="text-green-400">{result.deleted} Originale gelöscht</span>
+          {result.marked > 0 && (
+            <span className="text-green-400"> · {result.marked} markierte gelöscht</span>
+          )}
           <span className="text-gray-400">
             {' '}
             · {result.kept} behalten (schon da oder nicht kopiert)

@@ -178,6 +178,12 @@ export interface ImportRunRequest {
    */
   sources: string[];
   events: ImportRunEvent[];
+  /**
+   * The media the user marked for deletion (Task-16): never planned, never copied, and removed from
+   * the card by `deleteImported` with their companions — only those a read of one of `sources`
+   * found, and only while they still have the size and mtime it found. None of them is an entry.
+   */
+  marked?: string[];
 }
 
 /** One precondition of a copy, as the check shows it. */
@@ -234,9 +240,14 @@ export interface ImportRunResult {
    * Absent when the run was refused before its first file.
    */
   runId?: number;
+  /**
+   * The marked files `deleteImported` would remove besides the originals: the marked media the
+   * read found and their companions. Absent when the run was refused.
+   */
+  marked?: number;
 }
 
-/** An original that was a verified copy of the run and still was not deleted. */
+/** A verified copy's original, or a marked file, that was not deleted, and why. */
 export interface ImportDeleteFailure {
   src: string;
   reason: string;
@@ -248,7 +259,12 @@ export interface ImportDeleteResult {
   deleted: number;
   /** The run's entries that were not copied and verified in it: already there, failed, not copied. */
   kept: number;
-  /** Verified copies whose original stays: the copy gone or changed, or the unlink refused. */
+  /** Marked files removed from the card, each with its `._` twin where it had one (Task-16). */
+  marked: number;
+  /**
+   * Originals and marked files that stay: the copy gone or changed, the file changed since the
+   * read, not found by it, or the unlink refused (a write-protected card).
+   */
   failed: ImportDeleteFailure[];
   /** Set when nothing was deleted at all, and why. */
   error?: string;

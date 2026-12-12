@@ -480,6 +480,27 @@ function stemOf(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
+/**
+ * The take an audio file belongs to: `<take>_<track>` in one folder with the very same start, as
+ * `findTakes` forms them. A file of no take is a take of its own.
+ */
+function takeKey(file: CardFile): string {
+  const take = splitTake(stemOf(file.name))?.take ?? file.name;
+  return `${file.folder}\0${take}\0${file.stamp ?? file.path}`;
+}
+
+/**
+ * The files that are marked for deletion together (Task-16) share this key: the photos or the
+ * videos of one folder and stem — a RAW beside its JPEG — and the tracks of one audio take. A JPEG
+ * deleted while its RAW is copied, or one track of a take, would tear apart what the planner names
+ * as one. A photo's voice memo is not part of it: the planner sends it to `Audio` on its own.
+ */
+export function markKey(file: CardFile): string {
+  return file.destination === 'Audio'
+    ? `A\0${takeKey(file)}`
+    : `${file.destination}\0${file.folder}\0${stemOf(file.name)}`;
+}
+
 /** An audio take as the preview plays it: one row however many tracks it has. */
 export interface PreviewTake {
   /** The take's start (`YYYY-MM-DD HH-MM-SS-fff`), the capture-time stem of its files. */
@@ -512,8 +533,7 @@ export function previewOf(files: readonly CardFile[]): SessionPreview {
     if (file.destination === 'Photo') photos.push(file);
     else if (file.destination === 'Video') videos.push(file);
     else {
-      const take = splitTake(stemOf(file.name))?.take ?? file.name;
-      const key = `${file.folder}\0${take}\0${file.stamp ?? file.path}`;
+      const key = takeKey(file);
       const tracks = takes.get(key);
       if (tracks) tracks.push(file);
       else takes.set(key, [file]);

@@ -112,6 +112,7 @@ function ranAll(request: ImportRunRequest): ImportRunResult {
 const deletedOne: ImportDeleteResult = {
   deleted: 1,
   kept: 0,
+  marked: 0,
   failed: [{ src: '/card/DCIM/P2.MP4', reason: 'Kopie nicht mehr vorhanden — nicht gelöscht' }],
 };
 
@@ -730,6 +731,205 @@ describe('ImportView', () => {
   });
 });
 
+describe('ImportView: marked for deletion (Task-16)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    // A run reports what main would delete of the marks: here every marked path.
+    executeImport.mockImplementation(async (request: ImportRunRequest) => ({
+      ...ranAll(request),
+      marked: request.marked?.length ?? 0,
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const markSession = (view: View, index: number): void => {
+    fireEvent.click(view.getAllByTestId('import-port')[index]!);
+    fireEvent.click(view.getByTestId('import-pick-delete'));
+  };
+
+  it('sends a picked session to Löschen: never planned, counted apart, deleted with both counts', async () => {
+    const view = await openAndRead();
+    markSession(view, 1);
+    expect(view.getByTestId('import-delete-target-info').textContent).toBe('1 Audio wird gelöscht');
+    expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
+    expect(view.getByTestId('import-unassigned').textContent).toBe('2 Sessions ohne Ziel');
+    expect(view.getAllByTestId('import-port')[1]!.getAttribute('data-assigned')).toBe('true');
+
+    await toNewEvent(view, 0, 'Gig');
+    await checkable(view);
+    for (const [request] of planImport.mock.calls as [ImportPlanRequest][]) {
+      expect(request.files.map((f) => f.name)).not.toContain('A_MIX.wav');
+    }
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect((checkImport.mock.calls[0]![0] as ImportRunRequest).marked).toEqual([
+      '/card/DCIM/A_MIX.wav',
+    ]);
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    const request = executeImport.mock.calls[0]![0] as ImportRunRequest;
+    expect(request.marked).toEqual(['/card/DCIM/A_MIX.wav']);
+    expect(request.events.flatMap((e) => e.entries.map((x) => x.src))).not.toContain(
+      '/card/DCIM/A_MIX.wav',
+    );
+
+    const button = view.getByTestId('import-delete');
+    expect(button.textContent).toBe('Originale löschen (2 geprüft kopiert, 1 markiert)');
+    fireEvent.click(button);
+    expect(button.textContent).toContain(
+      'Wirklich 2 kopierte Originale und 1 markierte Dateien ohne Kopie endgültig aus card löschen?',
+    );
+  });
+
+  it('takes a session dropped on Löschen, and a mark more asks for a new check', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 2, 'Gig');
+    await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', false);
+
+    await drag(view, 0, view.getByTestId('import-delete-target'));
+    expect(view.getByTestId('import-delete-target-info').textContent).toBe(
+      '1 Foto, 1 Video werden gelöscht',
+    );
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', true);
+    // Back to no target, nothing is marked any more — by the port, once the drop has settled.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    pick(view, 0, 'none');
+    expect(view.queryByTestId('import-marked')).toBeNull();
+  });
+
+  it('runs marked files alone: nothing to copy, and the delete is still offered', async () => {
+    const view = await openAndRead();
+    markSession(view, 2);
+    expect(view.getByTestId('import-summary').textContent).toBe('Nichts zu kopieren');
+    await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    expect(executeImport.mock.calls[0]![0]).toEqual({
+      sources: ['/card'],
+      events: [],
+      marked: ['/card/DCIM/P3.JPG'],
+    });
+    expect(view.getByTestId('import-delete').textContent).toBe(
+      'Originale löschen (0 geprüft kopiert, 1 markiert)',
+    );
+  });
+
+  it('keeps the marks through a new gap, and drops them with the drive pulled out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      Object.assign(window.api, { listDrives: drives });
+      // The card's files on the drive: a mark goes with the drive its file lies on.
+      const onDrive = (f: CardFile): CardFile => ({
+        ...f,
+        path: f.path.replace('/card/', 'F:\\'),
+        folder: f.folder.replace('/card/', 'F:\\'),
+      });
+      readCard.mockImplementation(async () => ({ ...card, files: card.files.map(onDrive) }));
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      fireEvent.click(await view.findByLabelText('F: LUMIX'));
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      markSession(view, 0);
+      fireEvent.click(view.getByTestId('import-menu-ses'));
+      fireEvent.change(view.getByTestId('import-gap'), { target: { value: '0' } });
+      await waitFor(() => expect(sessions(view)).toHaveLength(4));
+      expect(view.getByTestId('import-marked').textContent).toBe('2 Dateien zum Löschen');
+
+      drives.mockResolvedValue([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(view.queryAllByTestId('import-session')).toHaveLength(0));
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(sessions(view)).toHaveLength(4));
+      expect(view.queryByTestId('import-marked')).toBeNull();
+
+      // Pulled while the view is closed: its read is forgotten as the view opens, the marks still go.
+      markSession(view, 0);
+      // The gap is a minute now: the first session is its photo alone.
+      expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
+      view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+      drives.mockResolvedValue([]);
+      // The read the opening starts is still on its way when the drive is found gone.
+      readCard.mockImplementationOnce(() => new Promise(() => {}));
+      view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      // Opened again, the view takes the stored gap: the stub's 90 minutes.
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      expect(view.queryByTestId('import-marked')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('checks no run of marks while a session waits for a target folder', async () => {
+    Object.assign(window.api, {
+      getSession: vi.fn(async () => ({ importRoot: '', importGapMinutes: 90 })),
+    });
+    const view = await openAndRead();
+    markSession(view, 2);
+    await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', false);
+    await toNewEvent(view, 0, 'Gig');
+    // Neither a new check nor the copy of the last one: the session would be left out unsaid.
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', true);
+  });
+
+  it('drops the marks of a folder source on a drive that is pulled out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [{ path: '/', label: 'root', readOnly: false }]);
+      Object.assign(window.api, { listDrives: drives });
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      await addFolder(view);
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      markSession(view, 2);
+      expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
+      drives.mockResolvedValue([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(drives).toHaveBeenCalledTimes(2));
+      // The folder lies on the card that went: another card in the slot is marked anew.
+      await waitFor(() => expect(view.queryByTestId('import-marked')).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names the companions main found among the marked files it will delete', async () => {
+    executeImport.mockImplementation(async (request: ImportRunRequest) => ({
+      ...ranAll(request),
+      marked: (request.marked?.length ?? 0) + 2,
+    }));
+    const view = await openAndRead();
+    markSession(view, 0);
+    await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    const button = view.getByTestId('import-delete');
+    fireEvent.click(button);
+    expect(button.textContent).toContain(
+      '0 kopierte Originale und 4 markierte Dateien ohne Kopie (davon 2 Begleitdateien)',
+    );
+  });
+});
+
 describe('ImportView: the share column (Task-17)', () => {
   const SHARE = 'G:\\Meine Ablage\\Aufnahmen';
   const shared = (name: string): ShareListing['events'][number] => ({
@@ -939,6 +1139,54 @@ describe('the session preview', () => {
     expect(view.getByTestId('preview-take-player').getAttribute('src')).toBe(
       'app://preview/card/DCIM/A_MIX.wav',
     );
+  });
+
+  it('ticks a photo Löschen: struck through, out of the plan, and back to its event unticked', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 0, 'Gig');
+    await checkable(view);
+    openPreview(view, 0);
+    const photo = (): HTMLElement => view.getAllByTestId('preview-photo')[0]!.parentElement!;
+    fireEvent.click(view.getByLabelText('21:30:00 P1.JPG löschen'));
+    expect(photo().getAttribute('data-marked')).toBe('true');
+    expect(photo().querySelector('.line-through')?.textContent).toBe('21:30:00');
+    fireEvent.click(view.getByTestId('session-preview-close'));
+    expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
+    // The rest of its session keeps its target.
+    await waitFor(() =>
+      expect(
+        (planImport.mock.calls.at(-1)![0] as ImportPlanRequest).files.map((f) => f.name),
+      ).toEqual(['P2.MP4']),
+    );
+
+    openPreview(view, 0);
+    fireEvent.click(view.getByLabelText('21:30:00 P1.JPG löschen'));
+    expect(photo().getAttribute('data-marked')).toBe('false');
+    fireEvent.click(view.getByTestId('session-preview-close'));
+    expect(view.queryByTestId('import-marked')).toBeNull();
+    await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    const request = checkImport.mock.calls.at(-1)![0] as ImportRunRequest;
+    expect(request.events[0]!.entries.map((e) => e.srcName)).toEqual(['P1.JPG', 'P2.MP4']);
+    expect(request.marked).toEqual([]);
+  });
+
+  it('marks a RAW with its JPEG, and every track of a take with the take', async () => {
+    const raw = { ...file('/card', 'P1.RW2', '2026-10-31 21-30-00-000', 'Photo', 100 * H) };
+    const track = file('/card', 'A_3-4.wav', '2026-11-14 20-45-02-952', 'Audio', 400 * H);
+    readCard.mockResolvedValue({ ...card, files: [...card.files, raw, track] });
+    const view = await openAndRead();
+    openPreview(view, 0);
+    fireEvent.click(view.getByLabelText('21:30:00 P1.JPG löschen'));
+    expect(view.getByLabelText('21:30:00 P1.RW2 löschen')).toHaveProperty('checked', true);
+    fireEvent.click(view.getByTestId('session-preview-close'));
+    expect(view.getByTestId('import-marked').textContent).toBe('2 Dateien zum Löschen');
+
+    openPreview(view, 1);
+    fireEvent.click(view.getByLabelText('Aufnahme A_MIX.wav löschen'));
+    expect(view.getByTestId('preview-take').getAttribute('data-marked')).toBe('true');
+    fireEvent.click(view.getByTestId('session-preview-close'));
+    expect(view.getByTestId('import-marked').textContent).toBe('4 Dateien zum Löschen');
   });
 
   it('shows a photo large, steps with the arrows, and Escape goes back, then closes', async () => {

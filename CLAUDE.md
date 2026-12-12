@@ -27,7 +27,11 @@ on the left — every removable drive plugged in, and any folder added by ☰ �
 source in the middle, the target root's EVENTS right of them, the read-only SHARE last, and SVG arrows between them, computed from the boxes'
 measured positions (`lib/flow-arrows.ts`). A session goes to an event by dragging it there (Pointer Events: a mouse
 after 5 px, a touch after a 320 ms hold; the drop zone is the `[data-drop]` under the pointer) or by its port's
-picker; dropped on *Neues Event* it becomes a draft with a name field. The assignment is kept per FILE
+picker; dropped on *Neues Event* it becomes a draft with a name field. Dropped on *Löschen*, the box at the end of
+the target column (or picked there), a session is MARKED FOR DELETION (Task-16): a target like an event's (`'d'` in
+the same map), never planned, checked or copied; single files are ticked *Löschen* in its preview, a RAW with its JPEG
+and a take's tracks together (`markKey`), and unticked they take their session's target back. A drive pulled out drops
+the marks of its files. The assignment is kept per FILE
 (`Map<path, target>`), not per session, so a new gap re-cuts the sessions without losing it (`splitByTarget`).
 Each ticked source is read one after the other with `readCard`, and main keeps `lastRead` PER ROOT (only the
 newest read of a root counts): its media, and the size and mtime of every file the walk saw. A run names all its
@@ -71,7 +75,8 @@ and one delete for all of it. The view plans again only when a folder or its fil
 in a name: the groups are kept by that value, as the context menu's `visibleOrderKey` is, and each folder's plan is
 cached by it until a copy or a read — a plan hashes 64 kB of both sides of every file already there. *Originale löschen* in
 that report, two clicks within 6 s, is the only thing that changes a card: it removes the originals this run copied
-and verified, nothing else. Its state lives in `ImportView`, never in `usePhotoStore`.
+and verified, and the files marked for deletion in it (Task-16; a run of marks alone copies nothing and still offers
+it), nothing else. Its state lives in `ImportView`, never in `usePhotoStore`.
 A second card of the same night is shown the event folder the first one made: `listEvents` reads the root's
 `YYYY-MM-DD - Event` folders, their `Photo`/`Video`/`Audio` and the device folders in those by `readdir` alone, a folder's time span comes from its
 files' capture-time NAMES, and an event that lies within the session gap of a session without a target (`proposeEvent`)
@@ -443,7 +448,8 @@ database. A `Private` folder anywhere else is an ordinary folder.
   JPEG+RAW folder from 16 ms into 412 s.
 - **The delete's `fromTheRead` accepts a non-media file of the audio owner's take stem** — wider
   than the planner, which forms a take only under the conditions above, but only a copy verified by
-  MD5 is ever deleted. It refuses any companion that is card media itself, and the import's plan
+  MD5 is deleted that way. A file MARKED for deletion has no copy, so its companions take a take's
+  stem only where the read's tracks of it share one start, as `findTakes` asks (`markedFiles`). It refuses any companion that is card media itself, and the import's plan
   drops every medium it was not asked to plan (a file of an unticked session) from
   the source listings, so such a file never travels as a companion into the wrong folder.
 
@@ -474,7 +480,7 @@ culled since the plan is reported, not counted.
 
 **Deleting the originals trusts main's record of the run, never the renderer, and never *already there*.**
 `deleteImported(runId)` in `main/import.ts` removes exactly the files `executeImport` copied and proved by MD5 in the
-LAST run — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
+LAST run, and the files marked for deletion in it (the Task-16 paragraph below) — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
 call, gone on restart. The renderer only passes the id it was given; `runId` on `ImportRunResult` is what ties the
 two. The run's entries do come from the renderer, so a copy counts towards the delete only when its `src` is one of the
 media the LAST `readCard` of one of the run's sources found (`lastRead`, kept per root), or a companion the planner carries with one by its
@@ -493,6 +499,21 @@ back, since a second run plans every file as already there. A second click soone
 so a double-click is not two decisions, and a repeated Enter keydown is swallowed, so a held key is not either. Rating a copy before deleting changes its size, so its original
 stays — safe, and the report says so; the panel asks to delete first. After a delete what was read of the run's
 sources is stale, so they are read again before anything else is planned, checked or copied.
+
+**A marked file is deleted with NO copy anywhere, so the read is its whole guard (Task-16).** The marked paths reach
+main with the run (`ImportRunRequest.marked`) and the preflight refuses a run that marks a file it also plans, or one
+outside its sources: a file is in a run as a copy or as marked, never both. `executeImport` keeps in `lastRun.marked`
+each marked medium that `lastRead` of one of the run's sources found, with its size and mtime then, and every file the
+walk saw that travels with one by the planner's rule (`companionStem`, the same test as `fromTheRead`) — but only where
+no medium left unmarked has as long a stem on it, and never a file the run plans: a sidecar a copied photo could own
+stays. Right before each `unlink` the file must still have exactly that size and mtime — another card at the mount
+point repeats the paths — and its `._` twin goes with it. A marked path the read never found is reported, never
+deleted, and so is any refusal: a write-protected card reports each file *schreibgeschützt* and fails nothing else.
+A marked file inside a folder named by a date (`YYYY-MM-DD…`, the import's event folders and the archive's older
+`YYYY-MM-DD Name` alike; a camera names none so) refuses the run: that is the archive read as a source by mistake, and
+a run of marks alone has no event folder for the containment checks to test against. Known limit: it reads the path's
+text, so a folder of the archive not named by a date (`D:\Aufnahmen\Zu Bearbeiten`, the archive root itself) or one
+reached through a link is not caught — the user's mark is then the only guard, with the size and mtime check.
 
 **`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
 `.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project

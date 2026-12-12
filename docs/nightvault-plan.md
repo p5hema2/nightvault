@@ -14,6 +14,9 @@ das gebündelte ExifTool `win/` und `mac/` ist per `.gitignore` ausgeschlossen).
 - Begleitdateien der Videokameras werden **mitkopiert**: DJI `.LRF` und `.OSV`, GoPro `.LRV` und `.THM`. Die Vorschau-Proxys
   dienen dazu, in langen Videos schnell etwas zu finden.
 - Originale auf der Karte werden **gelöscht, sobald sie gegen die Kopie geprüft sind**.
+- **Zum Löschen markieren** (Task-16, 2026-12-12): eine ganze Session (Ziel *Löschen*) oder einzelne Dateien in ihrer
+  Vorschau werden nie kopiert und mit *Originale löschen* von der Karte gelöscht, mit ihren Begleitdateien, obwohl es
+  von ihnen keine Kopie gibt. Wächter ist dann allein Größe und Änderungszeit wie beim Einlesen.
 - Reihenfolge: **Import** (Lumix → X8 → DJI-Kameras), **danach** die Übersicht.
 - **Der Import ist geräte-agnostisch.** Er weiß vorher nicht, welche Karte steckt, sondern sieht sich **jede Datei**
   an (Dateityp, `Make`/`Model`, `Encoder`, `Originator`, Seriennummer, Begleitdateien) und ordnet sie zu: Foto →

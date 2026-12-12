@@ -23,6 +23,10 @@ import {
  * every byte comes through what main holds to the last card read (`app://preview`,
  * `readPreviewThumbSource`). A thumbnail is asked for only while its tile is on screen, so a
  * session of a thousand photos opens at once and fills in as they arrive.
+ *
+ * What it changes is the import view's, never the card: each photo, video and take can be ticked
+ * *Löschen* (Task-16), and is then planned like a file of a session sent to *Löschen* — never copied,
+ * deleted from the card by *Originale löschen* only.
  */
 
 /** A tile's square, in CSS pixels. */
@@ -34,10 +38,18 @@ type Kind = 'photo' | 'video';
 const countWord = (n: number, one: string, many: string): string =>
   `${formatCount(n)} ${n === 1 ? one : many}`;
 
+/** Ticks files *Löschen*: whether a file is ticked, and ticking or unticking some. */
+interface Marks {
+  isMarked: (file: CardFile) => boolean;
+  onMark: (files: readonly CardFile[], on: boolean) => void;
+}
+
 export function SessionPreview({
   session,
+  isMarked,
+  onMark,
   onClose,
-}: {
+}: Marks & {
   session: CardSession;
   onClose: () => void;
 }): React.JSX.Element {
@@ -154,6 +166,8 @@ export function SessionPreview({
           <LargeView
             kind={open.kind}
             file={shown}
+            isMarked={isMarked}
+            onMark={onMark}
             index={open.index}
             count={list(open.kind).length}
             onStep={step}
@@ -178,6 +192,8 @@ export function SessionPreview({
                     root={body}
                     thumbs={thumbs}
                     onSeen={onSeen}
+                    isMarked={isMarked}
+                    onMark={onMark}
                     onOpen={() => setOpen({ kind: 'video', index: i })}
                   />
                 ))}
@@ -196,6 +212,8 @@ export function SessionPreview({
                     root={body}
                     thumbs={thumbs}
                     onSeen={onSeen}
+                    isMarked={isMarked}
+                    onMark={onMark}
                     onOpen={() => setOpen({ kind: 'photo', index: i })}
                   />
                 ))}
@@ -206,7 +224,7 @@ export function SessionPreview({
             <Section title={countWord(takes.length, 'Aufnahme', 'Aufnahmen')}>
               <div className="space-y-1.5">
                 {takes.map((t) => (
-                  <TakeRow key={t.play.path} take={t} />
+                  <TakeRow key={t.play.path} take={t} isMarked={isMarked} onMark={onMark} />
                 ))}
               </div>
             </Section>
@@ -266,6 +284,34 @@ function useOnScreen(
   return visible;
 }
 
+/**
+ * The *Löschen* tick of a file or a take: a take's tracks are ticked as one. Struck through and red
+ * once ticked; unticked, the files take their session's target back (the import view decides).
+ */
+function MarkBox({
+  files,
+  label,
+  isMarked,
+  onMark,
+}: Marks & { files: readonly CardFile[]; label: string }): React.JSX.Element {
+  const on = files.every(isMarked);
+  return (
+    <label
+      className={`flex items-center gap-1 text-[11px] cursor-pointer ${on ? 'text-red-300' : 'text-gray-400'}`}
+    >
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => onMark(files, e.target.checked)}
+        className="w-3.5 h-3.5 accent-red-500"
+        aria-label={`${label} löschen`}
+        data-testid="preview-mark"
+      />
+      Löschen
+    </label>
+  );
+}
+
 function Tile({
   file,
   kind,
@@ -273,8 +319,10 @@ function Tile({
   root,
   thumbs,
   onSeen,
+  isMarked,
+  onMark,
   onOpen,
-}: {
+}: Marks & {
   file: CardFile;
   kind: Kind;
   /** Its place among every tile of the preview, in the grid's order: the thumbnail's priority. */
@@ -322,44 +370,53 @@ function Tile({
   const duration = Number(file.tags.Duration);
   // A playable container that still gave no frame is a broken file, as the culler's tile says.
   const broken = kind === 'video' && drawable && thumbnail === 'error';
+  const marked = isMarked(file);
+  const when = file.stamp ? clockLabel(file.stamp) : file.name;
   return (
-    <button
-      ref={ref}
-      type="button"
-      onClick={onOpen}
-      title={file.name}
-      data-path={file.path}
-      className="flex flex-col items-stretch gap-1 rounded-md p-0 border-0 bg-transparent text-left focus-visible:outline-2 focus-visible:outline-blue-400"
-      style={{ width: TILE }}
-      data-testid={`preview-${kind}`}
-    >
-      <div
-        className="relative flex items-center justify-center overflow-hidden rounded bg-gray-800"
-        style={{ width: TILE, height: TILE }}
+    <div className="flex flex-col gap-0.5" style={{ width: TILE }} data-marked={marked}>
+      <button
+        ref={ref}
+        type="button"
+        onClick={onOpen}
+        title={file.name}
+        data-path={file.path}
+        className="flex flex-col items-stretch gap-1 rounded-md p-0 border-0 bg-transparent text-left focus-visible:outline-2 focus-visible:outline-blue-400"
+        style={{ width: TILE }}
+        data-testid={`preview-${kind}`}
       >
-        {thumbnail === 'loading' && <div className="absolute inset-0 animate-pulse bg-gray-700" />}
-        {thumbnail === 'error' ? (
-          <div className="flex flex-col items-center gap-1 text-gray-400">
-            <span
-              className={`font-mono text-[11px] uppercase tracking-wide ${broken ? 'text-red-400' : ''}`}
-            >
-              {extensionOf(file.name)}
+        <div
+          className={`relative flex items-center justify-center overflow-hidden rounded bg-gray-800 ${marked ? 'opacity-40 ring-2 ring-red-500' : ''}`}
+          style={{ width: TILE, height: TILE }}
+        >
+          {thumbnail === 'loading' && (
+            <div className="absolute inset-0 animate-pulse bg-gray-700" />
+          )}
+          {thumbnail === 'error' ? (
+            <div className="flex flex-col items-center gap-1 text-gray-400">
+              <span
+                className={`font-mono text-[11px] uppercase tracking-wide ${broken ? 'text-red-400' : ''}`}
+              >
+                {extensionOf(file.name)}
+              </span>
+              {broken && <span className="text-[10px] text-red-400">nicht lesbar</span>}
+            </div>
+          ) : (
+            <canvas ref={canvasRef} />
+          )}
+          {kind === 'video' && (
+            <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[10px] tabular-nums text-gray-100">
+              ▶{Number.isFinite(duration) && duration > 0 ? ` ${lengthLabel(duration)}` : ''}
             </span>
-            {broken && <span className="text-[10px] text-red-400">nicht lesbar</span>}
-          </div>
-        ) : (
-          <canvas ref={canvasRef} />
-        )}
-        {kind === 'video' && (
-          <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[10px] tabular-nums text-gray-100">
-            ▶{Number.isFinite(duration) && duration > 0 ? ` ${lengthLabel(duration)}` : ''}
-          </span>
-        )}
-      </div>
-      <span className="text-[11px] tabular-nums text-gray-400 truncate">
-        {file.stamp ? clockLabel(file.stamp) : file.name}
-      </span>
-    </button>
+          )}
+        </div>
+        <span
+          className={`text-[11px] tabular-nums truncate ${marked ? 'line-through text-red-300' : 'text-gray-400'}`}
+        >
+          {when}
+        </span>
+      </button>
+      <MarkBox files={[file]} label={`${when} ${file.name}`} isMarked={isMarked} onMark={onMark} />
+    </div>
   );
 }
 
@@ -368,9 +425,11 @@ function LargeView({
   file,
   index,
   count,
+  isMarked,
+  onMark,
   onStep,
   onBack,
-}: {
+}: Marks & {
   kind: Kind;
   file: CardFile;
   index: number;
@@ -395,10 +454,11 @@ function LargeView({
         >
           ← Übersicht
         </button>
-        <span className="truncate">
+        <span className={`truncate ${isMarked(file) ? 'line-through text-red-300' : ''}`}>
           {file.stamp ? `${clockLabel(file.stamp)} · ` : ''}
           {file.name}
         </span>
+        <MarkBox files={[file]} label={file.name} isMarked={isMarked} onMark={onMark} />
         <span className="ml-auto tabular-nums text-gray-400">
           {index + 1} / {count}
         </span>
@@ -476,12 +536,14 @@ function StepButton({
 }
 
 /** A take: its start, its length, its tracks, and a player that seeks without loading the file. */
-function TakeRow({ take }: { take: PreviewTake }): React.JSX.Element {
+function TakeRow({ take, isMarked, onMark }: Marks & { take: PreviewTake }): React.JSX.Element {
   const [length, setLength] = useState(take.duration);
+  const marked = take.tracks.every(isMarked);
   return (
     <div
-      className="flex items-center gap-3 rounded-md bg-gray-800 px-3 py-1.5"
+      className={`flex items-center gap-3 rounded-md bg-gray-800 px-3 py-1.5 ${marked ? 'line-through text-red-300 ring-1 ring-red-500/60' : ''}`}
       data-testid="preview-take"
+      data-marked={marked}
     >
       <span className="w-16 flex-none tabular-nums">
         {take.start ? clockLabel(take.start) : '–'}
@@ -506,6 +568,12 @@ function TakeRow({ take }: { take: PreviewTake }): React.JSX.Element {
         }}
         className="h-8 w-[320px] flex-none"
         data-testid="preview-take-player"
+      />
+      <MarkBox
+        files={take.tracks}
+        label={`Aufnahme ${take.play.name}`}
+        isMarked={isMarked}
+        onMark={onMark}
       />
     </div>
   );
