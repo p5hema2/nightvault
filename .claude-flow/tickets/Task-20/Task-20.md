@@ -3,7 +3,7 @@ id: Task-20
 title: 'Import: a card swapped while the view is open is read anew, and the footer has a Neu einlesen button'
 scope: [implementation]
 type: bug
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 3000000
 depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts]
 created: '2026-12-12T13:26+01:00'
-statusdate: '2026-12-12T13:26+01:00'
-touched: '2026-12-12T13:26+01:00'
+statusdate: '2026-12-12T13:30+01:00'
+touched: '2026-12-12T13:30+01:00'
 ---
 
 # Task-20 · Import: a card swapped while the view is open is read anew, and the footer has a Neu einlesen button
