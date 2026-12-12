@@ -117,6 +117,12 @@ export interface ShareListing {
   error?: string;
 }
 
+/** The column whose root an event folder is renamed in (Task-19): main reads that root itself. */
+export type EventColumn = 'target' | 'share';
+
+/** `renameEventFolder`'s answer: the folder's new path, or why it was not renamed. */
+export type EventRenameResult = { ok: true; path: string } | { ok: false; error: string };
+
 export interface ImportPlanRequest {
   /** `<root>/YYYY-MM-DD - Event`, already validated. */
   eventFolder: string;

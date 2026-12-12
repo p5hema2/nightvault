@@ -15,6 +15,8 @@ import type {
   ImportDrive,
   ExistingEvent,
   ShareListing,
+  EventColumn,
+  EventRenameResult,
   ImportPlanRequest,
   ImportPlanResult,
   ImportCheckResult,
@@ -73,6 +75,8 @@ export const IPC_CHANNELS = {
   LIST_SHARE: 'import:list-share',
   /** What event folders hold, counted and sized by file type. Reads only. */
   EVENT_TOTALS: 'import:event-totals',
+  /** Rename one existing event folder of the target or the share, in place. */
+  RENAME_EVENT_FOLDER: 'import:rename-event-folder',
   /** The plan of an import into one event folder. Writes nothing. */
   PLAN_IMPORT: 'import:plan',
   /** The preflight of a copy: space, write probe, nesting, MAX_PATH, counter names. Writes nothing. */
@@ -523,6 +527,16 @@ export interface ElectronAPI {
   listShare: (root: string) => Promise<ShareListing>;
   /** What each of `folders` holds, counted and sized by file type. Reads only. */
   eventTotals: (folders: string[]) => Promise<EventTotals[]>;
+  /**
+   * Rename the event folder `folder` of the target or the share root, as the settings name it, to
+   * `name` (`YYYY-MM-DD - Event`), in place and as a whole. Never onto another folder; refused while
+   * a copy runs or the last run's copies in it still wait for their delete.
+   */
+  renameEventFolder: (
+    column: EventColumn,
+    folder: string,
+    name: string,
+  ) => Promise<EventRenameResult>;
   /** What importing files into an event folder would do. Reads only; nothing is written. */
   planImport: (request: ImportPlanRequest) => Promise<ImportPlanResult>;
   /** The preflight of a copy into every event folder of the run. Writes only probe files it removes. */

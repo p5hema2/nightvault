@@ -33,6 +33,8 @@ export interface DeleteOffer {
   /** Of those, the media the view counted as *zum Löschen*: the rest are their companions. */
   markedMedia: number;
   sources: string[];
+  /** The event folders the run copied into: not renamed while the offer stands (Task-19). */
+  folders: string[];
   /** Their names, as the view shows them. */
   titles: string[];
   /** The sources of the run that are read-only: their originals stay. */

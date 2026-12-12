@@ -17,6 +17,10 @@ das gebündelte ExifTool `win/` und `mac/` ist per `.gitignore` ausgeschlossen).
 - **Zum Löschen markieren** (Task-16, 2026-12-12): eine ganze Session (Ziel *Löschen*) oder einzelne Dateien in ihrer
   Vorschau werden nie kopiert und mit *Originale löschen* von der Karte gelöscht, mit ihren Begleitdateien, obwohl es
   von ihnen keine Kopie gibt. Wächter ist dann allein Größe und Änderungszeit wie beim Einlesen.
+- **Event-Ordner umbenennen** (Task-19, 2026-12-12): ein vorhandener Event-Ordner des Ziels oder des Shares wird in
+  seiner Box umbenannt (✎), als Ganzes und an Ort und Stelle, nur auf einen gültigen `YYYY-MM-DD - Event`-Namen und nie
+  auf einen Ordner, den es schon gibt. Das ist das **einzige**, was die App je in den Share schreibt, und nur auf
+  Martins Druck hin; Kopieren in den Share gibt es weiter nicht.
 - Reihenfolge: **Import** (Lumix → X8 → DJI-Kameras), **danach** die Übersicht.
 - **Der Import ist geräte-agnostisch.** Er weiß vorher nicht, welche Karte steckt, sondern sieht sich **jede Datei**
   an (Dateityp, `Make`/`Model`, `Encoder`, `Originator`, Seriennummer, Begleitdateien) und ordnet sie zu: Foto →

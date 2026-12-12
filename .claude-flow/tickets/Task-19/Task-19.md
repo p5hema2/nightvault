@@ -14,7 +14,7 @@ depends: [Task-18]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
 statusdate: '2026-12-12T13:47+01:00'
-touched: '2026-12-12T13:47+01:00'
+touched: '2026-12-12T13:59+01:00'
 ---
 
 # Task-19 · Import: rename an existing event folder of the target or the share in its box
@@ -119,8 +119,40 @@ rename; a session that loses its assignment; any other write to `G:` than the re
 
 ## Work log
 
+### 2026-12-12 — built in one slice by the session itself
+
+- No area agent is configured (`agents.mjs`: none for `code`), so the session built it; no design draft round: the
+  ✎ follows Task-18's folder button in the existing boxes (`docs/design/import/` unchanged, as for Task-18). Writing
+  to the share is an architecture decision by ARCHITECTURE-GOAL; Martin made it in this ticket's intro, recorded in
+  `docs/nightvault-plan.md` (Entscheidungen).
+- Pure: `eventFolderNameProblem` and `folderNameKey` in `image-utils/import.ts` (the field and main ask the same).
+- Main: `main/event-rename.ts`, channel `RENAME_EVENT_FOLDER`. The renderer names only the column; the handler reads
+  the root from the settings (`getSession`). Refused: not a directory directly in that root named `YYYY-MM-DD - Event`,
+  a bad name, a name another entry holds case/NFC aside, a destination that is not the folder itself (`isSameFile`,
+  now exported from `rename.ts`). Short backoff (0, 150 ms) on EBUSY/EPERM/EACCES, then *in einem anderen Programm
+  geöffnet oder schreibgeschützt (CODE)*. `importHolds` in `import.ts` refuses while a check or copy runs (a counter
+  around both) and for a folder the last run's verified copies sit in until the delete takes them.
+- View: `import/EventRename.tsx` (✎ right of the folder button, disabled with the reason; a controlled field). Esc is
+  taken by the view's capture listener as a layer of its own, so it cancels the field and never closes the view.
+  After a rename the listing is patched at once and read again; `e:<old>` targets are re-keyed; totals are re-keyed,
+  not asked again (a rename moves every file — the notice's "asked again" would only re-walk a Drive folder for the
+  same numbers). `DeleteOffer.folders` holds the folders the run copied into.
+- Found while building: the culler behind the modal view keeps generating thumbnails, and `SAVE_THUMB_CACHE`'s
+  `mkdir` would recreate a renamed folder under its old name, which the import then lists as an event. It now saves
+  no thumbnail of an image that is gone, and App re-opens (folder shown at/below) or re-walks (folder inside the
+  tree shown) the culler after a rename.
+- Tests: `main/__tests__/event-rename.test.ts` (7, real temp dirs: in place with content, refusals, empty and
+  case-variant folders never replaced, case-only rename, root/child/file/other-root refused, held, gone, read-only
+  root), `import-delete.test.ts` (`importHolds` during and after a run, case aside, freed by the delete),
+  `import-view.test.ts` (6: share rename matches, refusals and Esc/blur, assignments follow and *Prüfen* plans the
+  new path, blocked while checking and for the offered folder, main's refusal shown, no ✎ on draft/Löschen/source/
+  session), `image-utils` (2). format:check, lint (no new warnings), typecheck, test (586 + 574 + 18), build green.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 2fed6897-34b6-4d58-86c9-de764f40ef75 | main | Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 66 | 132 | 0 | 232,944 | 12,868,612 | 52,039 | 0 | 0 | 0:09:47.677 | 0:11:50.664 | 2026-12-12 12:47:49 | 2026-12-12 12:59:33 |
+| **Total** |  |  |  |  |  |  |  | 66 | 132 | 0 | 232,944 | 12,868,612 | 52,039 | 0 | 0 | 0:09:47.677 | 0:11:50.664 | 2026-12-12 12:47:49 | 2026-12-12 12:59:33 |

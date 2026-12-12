@@ -447,7 +447,7 @@ async function renameNoReplace(src: string, dest: string): Promise<void> {
  * the reservation should have succeeded, and the caller's next `rename` reports
  * whatever is really wrong far better than a guess here would.
  */
-async function isSameFile(a: string, b: string): Promise<boolean> {
+export async function isSameFile(a: string, b: string): Promise<boolean> {
   try {
     const [sa, sb] = await Promise.all([stat(a), stat(b)]);
     return sa.ino !== 0 && sa.ino === sb.ino && sa.dev === sb.dev;

@@ -57,6 +57,7 @@ import {
   djiSerial,
   entersDirectory,
   eventNameProblem,
+  folderNameKey,
   isCardMedia,
   isSkippedFile,
   parseEventFolderName,
@@ -1052,8 +1053,41 @@ export async function checkImport(
   request: ImportRunRequest,
   platform: NodeJS.Platform = process.platform,
 ): Promise<ImportCheckResult> {
-  const { checks, ok, copyFiles, copyBytes } = await preflight(request, platform);
-  return { checks, ok, copyFiles, copyBytes };
+  return underway(async () => {
+    const { checks, ok, copyFiles, copyBytes } = await preflight(request, platform);
+    return { checks, ok, copyFiles, copyBytes };
+  });
+}
+
+/**
+ * Checks and copies under way. An event folder renamed meanwhile (Task-19) would leave a check's
+ * write probe behind or split a copy across two names, so `importHolds` refuses while one runs.
+ */
+let runsUnderway = 0;
+
+async function underway<T>(work: () => Promise<T>): Promise<T> {
+  runsUnderway += 1;
+  try {
+    return await work();
+  } finally {
+    runsUnderway -= 1;
+  }
+}
+
+/**
+ * Why `folder` may not be renamed now, or null (Task-19): not while a check or a copy runs, and not
+ * while the last run's verified copies in it wait for *Originale löschen* — the delete checks each
+ * copy at its path, so a renamed folder would keep every original on the card. Compared case
+ * aside: the path comes from the renderer, and NTFS takes either spelling.
+ */
+export function importHolds(folder: string): string | null {
+  if (runsUnderway > 0) return 'eine Prüfung oder Kopie läuft';
+  const dir = folderNameKey(path.resolve(folder));
+  const held = lastRun?.verified.some((v) => {
+    const rel = path.relative(dir, folderNameKey(path.resolve(v.targetPath)));
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  });
+  return held ? 'seine Kopien warten auf „Originale löschen“' : null;
 }
 
 /** Write all of `chunk`: a file handle may write less than it was given. */
@@ -1239,6 +1273,14 @@ export async function executeImport(
   request: ImportRunRequest,
   onProgress: (progress: ImportProgress) => void,
   platform: NodeJS.Platform = process.platform,
+): Promise<ImportRunResult> {
+  return underway(() => runImport(request, onProgress, platform));
+}
+
+async function runImport(
+  request: ImportRunRequest,
+  onProgress: (progress: ImportProgress) => void,
+  platform: NodeJS.Platform,
 ): Promise<ImportRunResult> {
   const refused = (error: string, checks?: ImportCheck[]): ImportRunResult => ({
     results: [],

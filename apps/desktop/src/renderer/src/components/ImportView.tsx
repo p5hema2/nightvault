@@ -3,6 +3,7 @@ import type {
   CardFile,
   CardReadProgress,
   CardReadResult,
+  EventColumn,
   EventTotals,
   ExistingEvent,
   ImportCheckResult,
@@ -20,9 +21,12 @@ import {
   GAP_STEPS,
   buildSessions,
   clampGapMinutes,
+  eventFolderNameProblem,
   eventNameProblem,
+  folderNameKey,
   gapStepIndex,
   markKey,
+  parseEventFolderName,
   proposeEvent,
   runGroups,
   sameEventName,
@@ -55,6 +59,7 @@ import type { EventLink, PairLink, SourceLink } from '../lib/flow-arrows';
 import { DeviceLine, HintLine, Pill, Token, TypeRows } from './import/MediaBox';
 import { FlowLayer } from './import/FlowLayer';
 import { FolderButton } from './import/FolderButton';
+import { EventNameField, RenameButton } from './import/EventRename';
 import { DISARM_MS, MIN_CONFIRM_MS, RunSheet, type DeleteOffer } from './import/RunSheet';
 import { SessionPreview } from './import/SessionPreview';
 import { TargetPicker, type PickerEvent } from './import/TargetPicker';
@@ -81,6 +86,8 @@ interface ImportViewProps {
   onClose: () => void;
   /** Open a folder in the culling view; the import view is closed by it. */
   onOpenFolder: (folder: string) => void;
+  /** An event folder was renamed (Task-19): the culling view behind may show it by its old path. */
+  onFolderRenamed?: (from: string, to: string) => void;
 }
 
 /** A card or folder offered as a source. */
@@ -157,6 +164,7 @@ export function ImportView({
   open,
   onClose,
   onOpenFolder,
+  onFolderRenamed,
 }: ImportViewProps): React.JSX.Element | null {
   const [drives, setDrives] = useState<ImportDrive[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
@@ -204,6 +212,16 @@ export function ImportView({
   }, [preview]);
   /** A short line in the footer: what a drop did not do, a folder already a source. */
   const [status, setStatus] = useState('');
+  /**
+   * The event box whose title is a rename field (Task-19), `e:<path>` or `h:<path>`, with what is
+   * typed, why it cannot be the name, and whether main is renaming it.
+   */
+  const [renaming, setRenaming] = useState<{
+    box: string;
+    value: string;
+    problem: string | null;
+    pending: boolean;
+  } | null>(null);
 
   const [plan, setPlan] = useState<ImportRunEvent[] | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
@@ -364,6 +382,7 @@ export function ImportView({
       window.api.removeImportProgressListener();
       // A preview of a read the next opening makes anew does not come back with the view.
       setPreview(null);
+      setRenaming(null);
     };
   }, [open, refreshDrives, readAnew]);
 
@@ -811,6 +830,9 @@ export function ImportView({
         marked: result.marked ?? 0,
         markedMedia: markedPaths.length,
         sources: sourcePaths,
+        folders: [
+          ...new Set(result.results.filter((r) => r.status === 'copied').map((r) => r.eventFolder)),
+        ],
         titles: runSources.map((s) => s.title),
         readOnly: runSources.filter((s) => s.readOnly).map((s) => s.title),
       });
@@ -1226,16 +1248,19 @@ export function ImportView({
     if (busyRef.current) return;
     onClose();
   }, [onClose]);
-  const layers = useRef({ picker, menu, sheetOpen });
-  layers.current = { picker, menu, sheetOpen };
+  const layers = useRef({ picker, menu, sheetOpen, renaming });
+  layers.current = { picker, menu, sheetOpen, renaming };
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      const { picker: p, menu: m, sheetOpen: s } = layers.current;
-      if (p) setPicker(null);
+      const { picker: p, menu: m, sheetOpen: s, renaming: r } = layers.current;
+      // A rename field cancels first, and not while main renames.
+      if (r) {
+        if (!r.pending) setRenaming(null);
+      } else if (p) setPicker(null);
       else if (m) setMenu(null);
       else if (s && !busyRef.current) setSheetOpen(false);
       else close();
@@ -1395,6 +1420,144 @@ export function ImportView({
         : `Ordner nicht gefunden: ${target.folder}`,
     );
   };
+
+  /**
+   * Why an event folder may not be renamed now, or null (Task-19): not while *Prüfen* or *Kopieren*
+   * runs, and not a folder the open run copied into while *Originale löschen* is offered — the
+   * delete checks each copy at its path. Main refuses both as well.
+   */
+  const renameBlocked = (column: EventColumn, folder: string): string | null => {
+    if (checking || busy) return 'Prüfen oder Kopieren läuft';
+    const key = folderNameKey(folder);
+    if (column === 'target' && offer?.folders.some((f) => folderNameKey(f) === key)) {
+      return 'seine Kopien warten auf „Originale löschen“';
+    }
+    return null;
+  };
+
+  /** What is against `value` as the new name of `old` in its column, as main asks it too. */
+  const renameProblem = (column: EventColumn, old: string, value: string): string | null => {
+    const problem = eventFolderNameProblem(value);
+    if (problem) return problem;
+    const names = column === 'target' ? events.map((e) => e.name) : shareEvents.map((e) => e.name);
+    const taken = names.find((n) => n !== old && folderNameKey(n) === folderNameKey(value));
+    return taken === undefined ? null : `Gibt es schon: ${taken}`;
+  };
+
+  /**
+   * Rename an event folder in place. The box keeps its place: the column's listing takes the new
+   * name at once and is read again behind it; a target's files assigned to the folder follow it, and
+   * its totals are re-keyed — a rename moves every file, so there is nothing to count anew.
+   */
+  const submitRename = async (column: EventColumn, folder: string, old: string): Promise<void> => {
+    const r = renaming;
+    if (!r) return;
+    const value = r.value;
+    if (value === old) {
+      setRenaming(null);
+      return;
+    }
+    const problem = renameProblem(column, old, value) ?? renameBlocked(column, folder);
+    if (problem) {
+      setRenaming({ ...r, problem });
+      return;
+    }
+    setRenaming({ ...r, pending: true });
+    let result: Awaited<ReturnType<typeof window.api.renameEventFolder>>;
+    try {
+      result = await window.api.renameEventFolder(column, folder, value);
+    } catch (err) {
+      result = { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+    setRenaming(null);
+    if (!result.ok) {
+      setStatus(`Umbenennen nicht möglich: ${result.error}`);
+      return;
+    }
+    setStatus((prev) => (prev.startsWith('Umbenennen nicht möglich') ? '' : prev));
+    const to = result.path;
+    const renamed = { path: to, name: value, ...parseEventFolderName(value)! };
+    const rekey = <T,>(map: ReadonlyMap<string, T>, patch: (t: T) => T): ReadonlyMap<string, T> => {
+      const own = map.get(folder);
+      if (own === undefined) return map;
+      const next = new Map(map);
+      next.delete(folder);
+      return next.set(to, patch(own));
+    };
+    if (column === 'target') {
+      const at = root.trim();
+      setListed((prev) =>
+        prev.root !== at
+          ? prev
+          : {
+              root: at,
+              events: prev.events.map((e) => (e.path === folder ? { ...e, ...renamed } : e)),
+            },
+      );
+      setTargets((prev) => {
+        if (![...prev.values()].includes(`e:${folder}`)) return prev;
+        return new Map([...prev].map(([f, t]) => [f, t === `e:${folder}` ? `e:${to}` : t]));
+      });
+      setEventTotals((prev) => rekey(prev, (t) => ({ ...t, path: to })));
+      edited();
+      void window.api.listEvents(at).then((list) => {
+        setListed((prev) => (prev.root === at ? { root: at, events: list } : prev));
+      });
+    } else {
+      const at = shareRoot.trim();
+      setShareListed((prev) =>
+        prev && prev.root === at
+          ? { ...prev, events: prev.events.map((e) => (e.path === folder ? renamed : e)) }
+          : prev,
+      );
+      setShareTotals((prev) => rekey(prev, (t) => ({ ...t, path: to })));
+      void window.api.listShare(at).then((listing) => {
+        setShareListed((prev) => (prev && prev.root === listing.root ? listing : prev));
+      });
+    }
+    onFolderRenamed?.(folder, to);
+  };
+
+  /** An event box's title: its name, or the rename field while it is renamed. */
+  const eventTitle = (
+    column: EventColumn,
+    box: string,
+    e: { path: string; name: string },
+  ): React.JSX.Element => {
+    if (renaming?.box !== box) {
+      return (
+        <>
+          <span className="font-mono truncate" title={e.name}>
+            {e.name}
+          </span>
+          <FolderButton onOpen={() => void openBox({ folder: e.path })} />
+          <RenameButton
+            blocked={renameBlocked(column, e.path)}
+            onStart={() => setRenaming({ box, value: e.name, problem: null, pending: false })}
+          />
+        </>
+      );
+    }
+    return (
+      <EventNameField
+        name={e.name}
+        value={renaming.value}
+        invalid={renaming.problem !== null}
+        pending={renaming.pending}
+        onChange={(value) => setRenaming((r) => r && { ...r, value, problem: null })}
+        onSubmit={() => void submitRename(column, e.path, e.name)}
+        onCancel={() => setRenaming(null)}
+      />
+    );
+  };
+
+  /** Why the typed name cannot be, below the header of the box being renamed. */
+  const renameHint = (box: string): React.JSX.Element | null =>
+    renaming?.box === box && renaming.problem ? (
+      <p className="m-0 mt-1 text-xs text-red-400 break-words" data-testid="import-rename-problem">
+        {renaming.problem}
+      </p>
+    ) : null;
 
   const sourceBox = (s: Source): React.JSX.Element => {
     const r = reads.get(s.path);
@@ -1613,9 +1776,9 @@ export function ImportView({
       >
         <div className="h-7 flex items-center gap-2 min-w-0 font-semibold">
           {number && <Token color={number.color} label={String(number.n)} />}
-          <span className="font-mono truncate">{e.name}</span>
-          <FolderButton onOpen={() => void openBox({ folder: e.path })} />
+          {eventTitle('target', box, e)}
         </div>
+        {renameHint(box)}
         <DeviceLine
           text={deviceLine([...(base?.devices ?? []), ...arriving.map((f) => f.device)])}
         />
@@ -1647,11 +1810,9 @@ export function ImportView({
         style={{ borderColor: lineColor(box) }}
       >
         <div className="h-7 flex items-center gap-2 min-w-0 font-semibold">
-          <span className="font-mono truncate" title={s.name}>
-            {s.name}
-          </span>
-          <FolderButton onOpen={() => void openBox({ folder: s.path })} />
+          {eventTitle('share', box, s)}
         </div>
+        {renameHint(box)}
         <DeviceLine text={deviceLine(own?.devices ?? [])} />
         <TypeRows totals={own?.totals ?? noTotals()} />
         {targetKnown && !targetNames.has(s.name) && (

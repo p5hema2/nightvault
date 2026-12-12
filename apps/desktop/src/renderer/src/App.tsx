@@ -29,7 +29,7 @@ import {
 } from './components/FolderDialogs';
 import type { FolderStats } from '@photo-culler/types';
 import { folderLabel } from '@photo-culler/image-utils/folders';
-import { visibleNodes } from '@photo-culler/image-utils/tree';
+import { isAtOrBelow, visibleNodes } from '@photo-culler/image-utils/tree';
 import type { FolderNode } from '@photo-culler/image-utils/tree';
 
 function WelcomeState({ onOpenFolder }: { onOpenFolder: () => void }): React.JSX.Element {
@@ -599,6 +599,26 @@ function App(): React.JSX.Element {
     [store],
   );
 
+  /**
+   * An event folder the import renamed (Task-19) may be shown here by its old path: the culler
+   * then follows it — re-opened at the new path when it shows that folder or one inside it,
+   * re-walked when the folder lies inside the tree it shows — or every read, rating and score of
+   * those images would go to paths that are gone.
+   */
+  const handleImportRenamed = useCallback(
+    (from: string, to: string) => {
+      const shown = stateRef.current.folderPath;
+      if (!shown) return;
+      if (isAtOrBelow(shown, from)) {
+        store.openFolder(to + shown.slice(from.length));
+      } else if (isAtOrBelow(from, shown)) {
+        scoringTriggeredRef.current = null;
+        void store.rescanFolder();
+      }
+    },
+    [store],
+  );
+
   const handleCloseExecute = useCallback(() => {
     setShowExecutePanel(false);
   }, []);
@@ -1015,7 +1035,12 @@ function App(): React.JSX.Element {
 
       <ShortcutsTutorial isOpen={showShortcuts} onClose={() => setShowShortcuts(false)} />
 
-      <ImportView open={showImport} onClose={handleCloseImport} onOpenFolder={handleImportOpen} />
+      <ImportView
+        open={showImport}
+        onClose={handleCloseImport}
+        onOpenFolder={handleImportOpen}
+        onFolderRenamed={handleImportRenamed}
+      />
     </DropZone>
   );
 }
