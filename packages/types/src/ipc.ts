@@ -41,6 +41,8 @@ export const IPC_CHANNELS = {
   ROTATE_IMAGE: 'fs:rotate-image',
   WRITE_RATING: 'fs:write-rating',
   REVEAL_IN_FOLDER: 'shell:reveal-in-folder',
+  /** Open a FOLDER of the import view in the file manager; refuses anything but a directory. */
+  OPEN_FOLDER: 'shell:open-folder',
   PRUNE_FOLDER: 'fs:prune-folder',
   READ_DETAILED_METADATA: 'meta:read-detailed',
   COUNT_THUMB_CACHE: 'fs:count-thumb-cache',
@@ -107,6 +109,9 @@ export const MENU_COMMANDS = [
 ] as const;
 
 export type MenuCommand = (typeof MENU_COMMANDS)[number];
+
+/** `openFolder`'s answer: `missing` when the folder is not there, else the shell's own error. */
+export type OpenFolderResult = { ok: true } | { ok: false; missing: boolean; error?: string };
 
 export interface FileOpResult {
   /** Paths the operation succeeded on */
@@ -408,6 +413,12 @@ export interface ElectronAPI {
    * and reports what it found.
    */
   revealInFolder: (filePath: string) => Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Open one folder in the OS file manager: a box of the import view (Task-18). Main opens only a
+   * path it finds to be a directory, because `shell.openPath` RUNS a file; `missing` says the folder
+   * is gone (a card pulled, Drive offline), so the view can say so rather than show nothing.
+   */
+  openFolder: (folderPath: string) => Promise<OpenFolderResult>;
   /**
    * Deep metadata for one image, read on demand via exiftool in the main
    * process. Resolves null when exiftool is unavailable or the file yields

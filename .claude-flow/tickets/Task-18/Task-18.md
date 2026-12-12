@@ -14,7 +14,7 @@ depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/ipc-handlers.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
 statusdate: '2026-12-12T13:31+01:00'
-touched: '2026-12-12T13:31+01:00'
+touched: '2026-12-12T13:36+01:00'
 ---
 
 # Task-18 · Import: every box opens its folder in Explorer, Finder or the file manager
@@ -95,4 +95,7 @@ viewer instead of shown; nothing happening at step 4 without a message; a drag o
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| eff37a1b-f8a8-4974-bc38-8d9b4a16f317 | main | Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 30 | 60 | 0 | 134,819 | 3,990,220 | 17,297 | 0 | 0 | 0:03:20.245 | 0:04:43.772 | 2026-12-12 12:31:30 | 2026-12-12 12:36:06 |
+| **Total** |  |  |  |  |  |  |  | 30 | 60 | 0 | 134,819 | 3,990,220 | 17,297 | 0 | 0 | 0:03:20.245 | 0:04:43.772 | 2026-12-12 12:31:30 | 2026-12-12 12:36:06 |

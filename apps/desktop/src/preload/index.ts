@@ -40,6 +40,7 @@ const api: ElectronAPI = {
   writeRating: (filePath, rating) =>
     ipcRenderer.invoke(IPC_CHANNELS.WRITE_RATING, filePath, rating),
   revealInFolder: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.REVEAL_IN_FOLDER, filePath),
+  openFolder: (folderPath) => ipcRenderer.invoke(IPC_CHANNELS.OPEN_FOLDER, folderPath),
   readDetailedMetadata: (filePath) =>
     ipcRenderer.invoke(IPC_CHANNELS.READ_DETAILED_METADATA, filePath),
   pruneFolder: (folderPath) => ipcRenderer.invoke(IPC_CHANNELS.PRUNE_FOLDER, folderPath),

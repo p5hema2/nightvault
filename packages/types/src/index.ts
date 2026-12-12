@@ -13,6 +13,7 @@ export { IPC_CHANNELS, MENU_COMMANDS } from './ipc';
 export type {
   ElectronAPI,
   FileOpResult,
+  OpenFolderResult,
   SessionConfig,
   ImageResult,
   PruneResult,

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RATING_VALUES } from '@photo-culler/image-utils/rating';
 import { SHORTCUTS } from '../hooks/useKeyboardNav';
+import { fileManagerOf } from '../lib/file-manager';
 
 /**
  * The right-click menu.
@@ -51,17 +52,10 @@ export type ContextMenuAction =
   | { kind: 'delete-folder' }
   | { kind: 'delete' };
 
-/**
- * What the file manager is called where the app is running.
- *
- * Taken from the user agent because that is the only platform answer the
- * renderer already has: the alternative is a round trip to main for a word.
- * Exported for the test, and defaulted so callers do not repeat `navigator`.
- */
-export function revealLabel(userAgent: string = navigator.userAgent): string {
-  if (/Mac OS X|Macintosh/.test(userAgent)) return 'Reveal in Finder';
-  if (/Windows/.test(userAgent)) return 'Reveal in Explorer';
-  return 'Reveal in file manager';
+/** What the file manager is called where the app is running; exported for the test. */
+export function revealLabel(userAgent?: string): string {
+  const manager = fileManagerOf(userAgent);
+  return manager ? `Reveal in ${manager}` : 'Reveal in file manager';
 }
 
 export interface Point {
