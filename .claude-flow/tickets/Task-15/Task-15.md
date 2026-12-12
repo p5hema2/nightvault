@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/renderer/src/hooks/useThumbnailWorker.ts, apps/desktop/src/main/protocol.ts]
 created: '2026-12-12T07:45+01:00'
 statusdate: '2026-12-12T08:06+01:00'
-touched: '2026-12-12T08:29+01:00'
+touched: '2026-12-12T08:36+01:00'
 ---
 
 # Task-15 · Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable
@@ -164,13 +164,31 @@ No external reviewer is configured (`external-review.mjs --list`: exit 3), so th
 - Tests added: `cancelRequest`, the inert view, the preview closing on a pulled drive. Green: format, lint (6 older
   warnings), typecheck, test (desktop 522, image-utils 583, mock-card 18), build.
 
+### 2026-12-12 — review round 2 of 743d535: security none, reviewer 3 low; all fixed
+
+- **Security:** no new finding; round 1's low finding confirmed fixed. It noted that a ☰ source can be a folder the
+  culler rates in, so "a card nothing writes to" was too broad (the reviewer's point 3 too).
+- **Reviewer 1, the on-screen fixes untested in the view:** `import-view.test.ts` stubs an `IntersectionObserver`:
+  the observers are rooted at the overlay's scroller with the 200 px margin, nothing is read before a tile is on
+  screen, and a tile scrolled past before its turn is never read. Each assertion fails with its fix taken out (checked
+  by hand for the root and the cancel). Asking the cache only on screen is pinned by its comment, not by a test: jsdom
+  draws no canvas to tell a cached tile from a loading one.
+- **Reviewer 2, focus not given back:** closing gives the focus back to the *Vorschau* that opened it; the large view
+  focuses *← Übersicht*, and back in the grid the focus (and with it the scroll) is on the tile shown last, stepped to
+  by ←/→ or not. Tested.
+- **Reviewer 3, the lock wording:** `protocol.ts` and CLAUDE.md now say why the large photo goes unlocked (the import
+  writes nothing to a source, the culler waits behind the modal view) and name the one clash left.
+- Green: format, lint (6 older warnings), typecheck, test (desktop 524, image-utils 583, mock-card 18), build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 84 | 172 | 0 | 259,828 | 17,759,016 | 69,685 | 0 | 0 | 0:12:50.689 | 0:15:42.019 | 2026-12-12 07:06:23 | 2026-12-12 07:28:36 |
+| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 97 | 202 | 0 | 280,478 | 21,659,028 | 82,610 | 0 | 0 | 0:15:12.570 | 0:18:54.899 | 2026-12-12 07:06:23 | 2026-12-12 07:35:41 |
 | a61171320a0935779 | reviewer | Review Task-15 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 68 | 143,023 | 0 | 3,664,223 | 36,385 | 0 | 0 | 0:07:05.149 | 0:07:16.079 | 2026-12-12 07:18:56 | 2026-12-12 07:25:49 |
 | a75501ceedad4ceaa | security | Security review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 30 | 90,634 | 0 | 1,111,940 | 11,909 | 0 | 0 | 0:02:23.596 | 0:02:28.213 | 2026-12-12 07:19:03 | 2026-12-12 07:21:17 |
-| **Total** |  |  |  |  |  |  |  | 133 | 270 | 233,657 | 259,828 | 22,535,179 | 117,979 | 0 | 0 | 0:22:19.434 | 0:25:26.311 | 2026-12-12 07:06:23 | 2026-12-12 07:28:36 |
+| aac864c6ae55f3e00 | reviewer | Re-review Task-15 fixes | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 16 | 32 | 114,524 | 0 | 1,328,255 | 21,185 | 0 | 0 | 0:04:03.375 | 0:04:07.613 | 2026-12-12 07:29:36 | 2026-12-12 07:33:24 |
+| ac0792db3b269a790 | security | Security re-review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 4 | 8 | 62,492 | 0 | 164,346 | 2,336 | 0 | 0 | 0:00:29.878 | 0:00:30.762 | 2026-12-12 07:29:40 | 2026-12-12 07:30:02 |
+| **Total** |  |  |  |  |  |  |  | 166 | 340 | 410,673 | 280,478 | 27,927,792 | 154,425 | 0 | 0 | 0:29:14.568 | 0:33:17.566 | 2026-12-12 07:06:23 | 2026-12-12 07:35:41 |

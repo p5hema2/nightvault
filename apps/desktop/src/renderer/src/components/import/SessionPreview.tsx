@@ -45,7 +45,12 @@ export function SessionPreview({
   const thumbs = useThumbnailWorker({ lookOnly: true });
   const [open, setOpen] = useState<{ kind: Kind; index: number } | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => closeRef.current?.focus(), []);
+  // Focus moves in, and back to what opened it — the session's *Vorschau* — once it closes.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    return () => opener?.focus();
+  }, []);
 
   const list = (kind: Kind): CardFile[] => (kind === 'photo' ? preview.photos : preview.videos);
   const step = useCallback(
@@ -94,6 +99,21 @@ export function SessionPreview({
   const shown = open ? list(open.kind)[open.index] : undefined;
   /** The grid's scroller: what a tile is on screen in. */
   const [body, setBody] = useState<HTMLDivElement | null>(null);
+  // Back in the grid, the focus is on the tile last shown large — stepped to, perhaps — and with
+  // it the grid scrolls to that tile.
+  const lastShown = useRef<string | null>(null);
+  useEffect(() => {
+    if (shown) lastShown.current = shown.path;
+  }, [shown]);
+  useEffect(() => {
+    if (open || !body || !lastShown.current) return;
+    for (const el of body.querySelectorAll<HTMLElement>('[data-path]')) {
+      if (el.dataset.path === lastShown.current) {
+        el.focus();
+        break;
+      }
+    }
+  }, [open, body]);
   const { photos, videos, takes } = preview;
 
   // Into the body, beside the import view, which is inert while this is open.
@@ -312,6 +332,7 @@ function Tile({
       type="button"
       onClick={onOpen}
       title={file.name}
+      data-path={file.path}
       className="flex flex-col items-stretch gap-1 rounded-md p-0 border-0 bg-transparent text-left focus-visible:outline-2 focus-visible:outline-blue-400"
       style={{ width: TILE }}
       data-testid={`preview-${kind}`}
@@ -363,10 +384,14 @@ function LargeView({
 }): React.JSX.Element {
   const url = previewUrlFor(file.path);
   const pictured = kind === 'photo' ? isImageFile(file.name) : isPlayableVideo(file.name);
+  // The tile that opened this is hidden now: the focus comes here instead of falling to the body.
+  const backRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => backRef.current?.focus(), []);
   return (
     <div className="flex-1 min-h-0 flex flex-col" data-testid="session-preview-large">
       <div className="flex items-center gap-2 px-4 py-2 text-xs text-gray-300">
         <button
+          ref={backRef}
           type="button"
           onClick={onBack}
           className="rounded-md px-2 py-1 bg-gray-700 hover:bg-gray-600"

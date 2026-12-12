@@ -95,8 +95,10 @@ function parseRange(header: string, size: number): { start: number; end: number 
  * is nothing to serialise against, and streaming it is the only way to avoid
  * pulling gigabytes through IPC. An audio take is streamed for the same reason:
  * the import's preview seeks in a one-hour WAV. That preview's large photo is
- * the one image served here, without the lock: it comes off a card, which the
- * app writes nothing to.
+ * the one image served here, without the lock: the import writes nothing to a
+ * source, and the culler waits behind the modal import view. The one clash
+ * left — a ☰ folder the culler rated in a moment before — fails that rating's
+ * write on Windows, which rolls it back and says so.
  *
  * ## `app://preview/…`
  *

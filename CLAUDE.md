@@ -591,8 +591,8 @@ whole file into memory. Both the poster frame and the loupe's player depend on s
 bytes` on the plain response is the half that makes Chromium ask at all — without it the 206 branch
 is dead code.
 
-The culler's images do NOT come through here (the import preview's large photo does, off a card nothing
-writes to): `useFullImage` reads them over `READ_FILE`, which takes the per-path
+The culler's images do NOT come through here (the import preview's large photo does, unlocked: the import
+writes nothing to a source, and the culler waits behind the modal view): `useFullImage` reads them over `READ_FILE`, which takes the per-path
 lock that stands between a read and exiftool's rename-over-the-original on Windows. A video is
 different — this app never writes one — so there is nothing to serialise against, and streaming is the
 only way not to pull gigabytes through IPC. `appUrlFor` in `lib/app-url.ts` is the other end of the
