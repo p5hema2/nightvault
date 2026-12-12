@@ -3,7 +3,7 @@ id: Task-20
 title: 'Import: a card swapped while the view is open is read anew, and the footer has a Neu einlesen button'
 scope: [implementation]
 type: bug
-status: todo
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 3000000
 depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts]
 created: '2026-12-12T13:26+01:00'
-statusdate: '2026-12-12T13:26+01:00'
-touched: '2026-12-12T13:26+01:00'
+statusdate: '2026-12-12T13:56+01:00'
+touched: '2026-12-12T13:56+01:00'
 ---
 
 # Task-20 · Import: a card swapped while the view is open is read anew, and the footer has a Neu einlesen button
@@ -101,8 +101,11 @@ button, plus finding the cause on Windows.
 
 **What is correct:** after step 2 the source row shows card B's label and B's sessions within a few seconds, A's
 sessions and assignment are gone; after step 3 A's sessions are back, and the assignment only if A is unchanged;
-step 4 reads A again (progress shown) and keeps its assignments; step 5 is disabled while reading, and asks (or says
-why not) while the delete is offered.
+step 4 reads A again (progress shown) and keeps its assignments; step 5 is disabled while reading, and asks while the
+delete is offered (*Neu einlesen? Nochmal klicken*; a second click reads anew), after which *Originale löschen* is
+still offered. On screen: *Neu einlesen* stands in the footer between *Bericht* (when shown) and *Prüfen*, styled like
+*Prüfen*, amber while it asks; a reader with no card in it is no longer listed among the sources (its letter comes
+back with a card). Use the 64 GB card as one of A and B: its volume serial is 0, so it is told by its folders' time.
 
 **What would be wrong:** card A's sessions still shown with card B in the slot; card B shown under A's label; a
 *Prüfen* that plans A's files; any file written to a card; *Originale löschen* lost without a word.
@@ -111,8 +114,54 @@ why not) while the delete is offered.
 
 ## Work log
 
+- 2026-12-12 Lane-1: **Cause, on Martin's machine** (this WSL host is it: two USB "Generic MassStorageClass"
+  readers, F: a FAT32 64 GB card, H: an exFAT 256 GB card). The view forgets a read only when the drive's PATH leaves
+  the list, and on Windows the list is PowerShell's `Get-Volume`, which keeps a letter with no medium in it: the empty
+  CD drive E: here is listed (`Size 0`, `OperationalStatus Unknown`) while `stat`/`statfs` on it fail, and an empty
+  card reader is a volume of the same kind. So a card taken out never left the list, its read was never forgotten,
+  and the next card in the slot showed the old card's sessions — a slow swap as much as a quick one. A swap inside one
+  poll (4 s) was not seen either, since nothing told two media under one letter apart. Not reproduced with a card
+  taken out (that is the operator's hand; UAT step 2/3), the empty CD drive is the evidence.
+- **The identity**: the volume serial, `stat().dev`. A first version asked `vol X:` where `dev` was 0, on the guess that
+  Node misreports FAT32; the reviewer showed F:'s serial really is 0 (`vol` and `fsutil` print 0 too), so that spawn
+  added nothing. Now a card with serial 0 is told by its size and the earliest birth time among its root's entries
+  (`mediumId`, `earliestEntry`; F: holds only `System Volume Information`, created at its first mount here). Free
+  space was tried in round 2 and dropped: Windows writes to a fresh FAT volume after mounting, and the delete moves it,
+  so a card was read twice, and a written serial-0 fixed disk re-asked PowerShell every poll. Only letters a medium answers are listed (an empty reader is no source), and
+  PowerShell is asked again when a letter or an id changes. macOS/Linux: the mount's `dev` plus its size, not its free
+  space (Spotlight indexes a fresh mount); Linux's `dev` is the reader's and macOS reuses disk numbers, so a same-size,
+  same-label swap within one poll stays unseen there (CLAUDE.md says so).
+- **View**: `shownSources` keeps path → id; a drive gone or with another id loses its read and its marks, and so does a
+  folder source below it; targets settle as before (`forget`/`settleTargets`, kept only for the same size and capture
+  time). *Neu einlesen* (left of *Prüfen*) runs what opening runs (`readAnew`: forget every read, recount events,
+  re-plan, list drives) plus the share listing, and is an edit (the report goes); disabled while a ticked source reads,
+  a check or a copy/delete runs.
+- **The delete's offer**: kept through *Neu einlesen* (its own state; main deletes by `lastRun`, never by the view's
+  read), and the button asks first while it stands, as the criterion says: one click arms it (*Neu einlesen?
+  Nochmal klicken*, `DISARM_MS`), the second reads anew — not sooner than `MIN_CONFIRM_MS`, as on the delete. (A first version did not ask; the review held it to the
+  criterion.)
+- Review round 1 on 42eb07b: security clean; reviewer findings fixed — the FAT32 identity (above), a failed read
+  overwriting the saved file list in `forget` (another card then kept the old targets), a folder source on a drive that
+  comes back left on its failed read, the offer criterion, the Windows listing untested (`import-drives.test.ts`). Left
+  as is: a failed `stat` of a mounted card counts as the card pulled (its marks go, as for a pulled card) — rare, and
+  telling the two apart would need a second probe of the same kind. No external reviewer is configured.
+- Review round 2 on 6ba24f5: security clean; reviewer findings fixed — free space in the serial-0 id (above), a
+  double-click getting past the question (`MIN_CONFIRM_MS`), the armed label naming a report that may be gone.
+- Review round 3 on 45c41f1: no confirmed defect. Two plausible limits recorded, not built for: serial-0 cards of one
+  size whose camera wrote no folder creation time share an id (CLAUDE.md says so, like cloned cards); a failed root
+  `readdir` of a serial-0 card flips its id for one poll — one extra read and its marks, the kind of round 1's
+  accepted failed `stat`.
+  Security on 45c41f1: the root scan `stat`-ed each entry, following a link on a prepared volume (NTFS with serial 0)
+  to a network share unasked — now `lstat` (fixed in round 3). Its uncapped entry count is a cost of a crafted root
+  only; left.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 4f8515f4-e5c2-4474-9a9e-d0e77c992250 | main | Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 43 | 100 | 0 | 66,066 | 9,963,509 | 36,658 | 0 | 0 | 0:06:51.321 | 0:09:58.199 | 2026-12-12 12:41:21 | 2026-12-12 12:56:49 |
+| a89c8d27fb3876f58 | reviewer | Review Task-20 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 25 | 56 | 128,517 | 0 | 2,281,514 | 30,566 | 0 | 0 | 0:05:59.061 | 0:06:06.644 | 2026-12-12 12:41:46 | 2026-12-12 12:56:26 |
+| a5bc0d20e2cddc856 | security | Security review Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 40 | 170,812 | 0 | 1,270,889 | 11,706 | 0 | 0 | 0:02:23.138 | 0:02:27.298 | 2026-12-12 12:41:51 | 2026-12-12 12:56:32 |
+| **Total** |  |  |  |  |  |  |  | 85 | 196 | 299,329 | 66,066 | 13,515,912 | 78,930 | 0 | 0 | 0:15:13.520 | 0:18:32.141 | 2026-12-12 12:41:21 | 2026-12-12 12:56:49 |

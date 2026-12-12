@@ -1490,3 +1490,205 @@ describe('ImportView: every box opens its folder (Task-18)', () => {
     expect(view.queryByTestId('import-marked')).toBeNull();
   });
 });
+
+describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const markSession = (view: View, index: number): void => {
+    fireEvent.click(view.getAllByTestId('import-port')[index]!);
+    fireEvent.click(view.getByTestId('import-pick-delete'));
+  };
+  /** The card's files on drive F:, each of `size` bytes. */
+  const onDrive = (size: number): CardReadResult => ({
+    ...card,
+    root: 'F:\\',
+    files: card.files.map((f) => ({
+      ...f,
+      path: f.path.replace('/card/', 'F:\\'),
+      folder: f.folder.replace('/card/', 'F:\\'),
+      size,
+    })),
+  });
+  const poll = async (): Promise<void> => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+  };
+
+  it('reads another card under the same letter anew, with its own label, and drops its marks', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [
+        { path: 'F:\\', label: 'LUMIX', readOnly: true, id: 'MOCK0001' },
+      ]);
+      Object.assign(window.api, { listDrives: drives });
+      readCard.mockImplementation(async () => onDrive(1));
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      fireEvent.click(await view.findByLabelText('F: LUMIX'));
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      await toNewEvent(view, 0, 'Gig');
+      markSession(view, 2);
+      expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
+      expect(view.getByTestId('import-unassigned').textContent).toBe('1 Session ohne Ziel');
+
+      // Swapped between two polls: the same letter, but another medium under another label.
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'NIKON', readOnly: false, id: 'MOCK0002' }]);
+      await poll();
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+      expect(view.getByLabelText('F: NIKON')).toBeTruthy();
+      expect(view.getByTestId('import-source').textContent).not.toContain('schreibgeschützt');
+      // The same files again keep their target; the marks went with the card.
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      expect(view.queryByTestId('import-marked')).toBeNull();
+      expect(view.getByTestId('import-unassigned').textContent).toBe('2 Sessions ohne Ziel');
+
+      // The same listing again changes nothing.
+      await poll();
+      expect(readCard).toHaveBeenCalledTimes(2);
+
+      // Another card again, its files at the same paths but not the same files: no target kept.
+      readCard.mockImplementation(async () => onDrive(2));
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'NIKON', readOnly: false, id: 'MOCK0003' }]);
+      await poll();
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(3));
+      await waitFor(() =>
+        expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('forgets the read of a folder source on a swapped card', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [{ path: '/', label: 'root', readOnly: false, id: '1' }]);
+      Object.assign(window.api, { listDrives: drives });
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      await addFolder(view);
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      drives.mockResolvedValue([{ path: '/', label: 'root', readOnly: false, id: '2' }]);
+      await poll();
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+      expect(readCard).toHaveBeenLastCalledWith('/card', expect.any(Number));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads a folder source on a card put back anew, and no failed read keeps old targets', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [
+        { path: 'F:\\', label: 'LUMIX', readOnly: false, id: 'MOCK0001' },
+      ]);
+      Object.assign(window.api, { listDrives: drives });
+      let size = 1;
+      readCard.mockImplementation(async () => onDrive(size));
+      selectFolder.mockResolvedValueOnce('F:\\DCIM');
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      await addFolder(view);
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      await toNewEvent(view, 0, 'Gig');
+
+      // Pulled: the folder is read again at once, with no card behind it.
+      readCard.mockResolvedValueOnce({ root: 'F:\\DCIM', files: [], skipped: [], error: 'weg' });
+      drives.mockResolvedValue([]);
+      await poll();
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+
+      // Another card, its files at the same paths but not the same files: read anew by itself,
+      // and no target of the first card survives the failed read in between.
+      size = 2;
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'LUMIX', readOnly: false, id: 'MOCK0002' }]);
+      await poll();
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads every source, the target and the share anew, keeping what is unchanged', async () => {
+    const listShare = vi.fn(async (root: string) => ({ root, events: [] }));
+    const listDrives = vi.fn(async () => []);
+    Object.assign(window.api, {
+      listShare,
+      listDrives,
+      getSession: vi.fn(async () => ({
+        importRoot: ROOT,
+        importShareRoot: 'G:\\Share',
+        importGapMinutes: 90,
+      })),
+    });
+    // An event of the first night: shown, so its totals are counted.
+    events = [existing('2026-10-31 - Party', 100 * H, 101 * H)];
+    const view = await openAndRead();
+    // The take: the first night stays without a target, and the event of it is proposed.
+    await toNewEvent(view, 1, 'Gig');
+    await waitFor(() => expect(eventTotals).toHaveBeenCalled());
+    const listEvents = window.api.listEvents as ReturnType<typeof vi.fn>;
+    await waitFor(() => expect(listShare).toHaveBeenCalledTimes(1));
+    const before = {
+      drives: listDrives.mock.calls.length,
+      events: listEvents.mock.calls.length,
+      totals: eventTotals.mock.calls.length,
+    };
+
+    let finish: (r: CardReadResult) => void = () => undefined;
+    readCard.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const button = view.getByTestId('import-reread');
+    fireEvent.click(button);
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    // While it reads, neither a second re-read nor a check.
+    expect(button).toHaveProperty('disabled', true);
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+    await act(async () => finish(card));
+    await waitFor(() => expect(button).toHaveProperty('disabled', false));
+    // The same files keep their targets.
+    expect(view.getByTestId('import-draft-name')).toHaveProperty('value', 'Gig');
+    expect(view.getByTestId('import-unassigned').textContent).toBe('2 Sessions ohne Ziel');
+    expect(listDrives.mock.calls.length).toBeGreaterThan(before.drives);
+    expect(listEvents.mock.calls.length).toBeGreaterThan(before.events);
+    await waitFor(() => expect(eventTotals.mock.calls.length).toBeGreaterThan(before.totals));
+    await waitFor(() => expect(listShare).toHaveBeenCalledTimes(2));
+  });
+
+  it('takes the run report with it, never the offer to delete the originals', async () => {
+    const view = await planned();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    expect(view.getByTestId('import-report')).toBeTruthy();
+    const button = view.getByTestId('import-reread');
+    expect(button.getAttribute('title')).toContain('bleibt angeboten');
+    // While the delete is offered it asks first: one click reads nothing.
+    fireEvent.click(button);
+    expect(button.textContent).toBe('Neu einlesen? Nochmal klicken');
+    // A double-click is not the answer.
+    fireEvent.click(button);
+    expect(view.getByTestId('import-report')).toBeTruthy();
+    expect(readCard).toHaveBeenCalledTimes(1);
+    await new Promise((r) => setTimeout(r, MIN_CONFIRM_MS + 10));
+    await act(async () => fireEvent.click(button));
+    await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    expect(button.textContent).toBe('Neu einlesen');
+    expect(view.queryByTestId('import-report')).toBeNull();
+    expect(view.getByTestId('import-delete')).toBeTruthy();
+    // Main still holds the run: the delete goes by its id.
+    fireEvent.click(view.getByTestId('import-delete'));
+    await new Promise((r) => setTimeout(r, MIN_CONFIRM_MS + 10));
+    await act(async () => fireEvent.click(view.getByTestId('import-delete')));
+    expect(deleteImported).toHaveBeenCalledWith(7);
+  });
+});

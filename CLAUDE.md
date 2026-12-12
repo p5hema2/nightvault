@@ -36,14 +36,24 @@ the marks of its files. The assignment is kept per FILE
 Each ticked source is read one after the other with `readCard`, and main keeps `lastRead` PER ROOT (only the
 newest read of a root counts): its media, and the size and mtime of every file the walk saw. A run names all its
 sources (`ImportRunRequest.sources`). A swapped card is the danger here: a reset counter repeats the paths, so a
-stale read would plan card B's files under card A's names. So the view reads every source anew each time it opens,
-and drops the read of a drive that is pulled out; a file keeps its target across that only when the new read finds
-it with the same size and capture time. And the copy refuses any file — a companion too, an *already there* one
+stale read would plan card B's files under card A's names. So the view reads every source anew each time it opens
+and on the footer's *Neu einlesen* (Task-20), and drops the read of a drive that is pulled out or holds ANOTHER
+medium than at the last poll (`ImportDrive.id`, Task-20: a swap in the same slot keeps its letter and often its
+label, and a reader keeps its letter while empty); a file keeps its target across that only when the new read finds
+it with the same size and capture time. *Neu einlesen* takes the run's report with it but not the delete's offer,
+which main honours by its own record of the run; while that offer stands it asks first (a second click). And the copy refuses any file — a companion too, an *already there* one
 too — whose size or mtime is not what the read found, compared on the very handle it copies from; a file the walk
 never saw is copied but never deleted. The drives come from `listDrives`: on Windows one PowerShell
-`Get-Volume`/`Get-Disk` read, again only when the set of mounted letters changes, or a minute after an answer it did not give (it takes about a
-second); on
-macOS `/Volumes` but the boot volume, on Linux `/media/<user>` and `/run/media/<user>`. A drive is read-only by its
+`Get-Volume`/`Get-Disk` read, again only when the media mounted change (a letter or a medium's id), or a minute after an answer it did not give (it takes about a
+second), and only the letters a `stat` answers — `Get-Volume` lists an empty reader as it lists an empty CD drive.
+A medium's id there is its volume serial, `stat().dev`; a card whose serial is 0 (Martin's FAT32 64 GB card is one:
+`vol` prints `0000-0000`) by its size and the earliest birth time among its root's entries instead — set at the
+format or the first mount, and moved neither by the delete (inside folders) nor by Windows' own `System Volume
+Information`. Never by free space: Windows, Spotlight and the delete all move it. Two serial-0 cards of one size whose
+camera wrote no creation time on its folders share an id, as cloned cards do. On
+macOS `/Volumes` but the boot volume, on Linux `/media/<user>` and `/run/media/<user>`, the id the mount's `dev` plus
+its size; Linux's `dev` is the reader's and macOS reuses
+disk numbers, so there two cards of one size and label swapped within one poll are not told apart. A drive is read-only by its
 partition or disk flag, or `access(W_OK)` returning EROFS — nothing is written to find out. What an event already
 holds per type comes from `EVENT_TOTALS`, a `readdir` walk asked only for the events shown.
 The fourth column, the SHARE (`importShareRoot`, a setting of its own, '' until chosen; Martin's is a Google Drive

@@ -14,6 +14,7 @@ import { execFile } from 'node:child_process';
 import { constants as fsConstants, createReadStream } from 'node:fs';
 import {
   access,
+  lstat,
   mkdir,
   open,
   readdir,
@@ -83,7 +84,7 @@ import {
 /**
  * Windows' removable volumes, with their label and whether the partition or the disk is read-only
  * (a card's write-protect switch), as JSON. One PowerShell run of the Storage cmdlets: ~1.5 s, so
- * `listDrives` runs it only when the set of mounted letters has changed. Reads only.
+ * `listDrives` runs it only when the media mounted have changed. Reads only.
  */
 const WINDOWS_VOLUMES = [
   "$ErrorActionPreference = 'SilentlyContinue'",
@@ -95,8 +96,11 @@ const WINDOWS_VOLUMES = [
   'ConvertTo-Json -InputObject $v -Compress',
 ].join('\n');
 
-/** PowerShell's answer as drives; null when it is not the JSON `WINDOWS_VOLUMES` prints. */
-export function parseWindowsVolumes(json: string): ImportDrive[] | null {
+/** A volume as PowerShell reports it, before the medium in it is identified. */
+type Volume = Omit<ImportDrive, 'id'>;
+
+/** PowerShell's answer as volumes; null when it is not the JSON `WINDOWS_VOLUMES` prints. */
+export function parseWindowsVolumes(json: string): Volume[] | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -104,7 +108,7 @@ export function parseWindowsVolumes(json: string): ImportDrive[] | null {
     return null;
   }
   if (!Array.isArray(parsed)) return null;
-  const drives: ImportDrive[] = [];
+  const drives: Volume[] = [];
   for (const v of parsed as { Letter?: unknown; Label?: unknown; ReadOnly?: unknown }[]) {
     if (typeof v?.Letter !== 'string' || !/^[A-Za-z]$/.test(v.Letter)) continue;
     drives.push({
@@ -131,43 +135,103 @@ function powershell(script: string): Promise<string> {
   });
 }
 
-/** The letters with a medium in them, C: to Z:; A: and B: would stall on a floppy controller. */
-async function mountedLetters(): Promise<string[]> {
-  const letters = await Promise.all(
-    [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(async (l) =>
-      statfs(`${l}:\\`).then(
-        () => l,
-        () => null,
+/**
+ * Which medium is in a drive. Windows: the volume serial, which a format gives each card anew and
+ * Node reports as `dev`. A volume whose serial is 0 — a card formatted so, `vol` printing
+ * `0000-0000` alike — is told by its size and `born`, the earliest birth time among its root's
+ * entries (`earliestEntry`): set when the card was formatted or first mounted, and moved neither by
+ * a write inside a folder (the delete) nor by a new entry (Windows' own `System Volume
+ * Information` on a first mount). macOS, Linux: the mount's `dev` with the size. Free space would
+ * tell more cards apart, but Windows, Spotlight and the delete all move it. Reads only.
+ */
+export function mediumId(dev: number, space: { bsize: number; blocks: number }, born = 0): string {
+  const size = space.bsize * space.blocks;
+  if (process.platform !== 'win32') return `${dev}:${size}`;
+  if (dev !== 0) return (dev >>> 0).toString(16).toUpperCase().padStart(8, '0');
+  return `0:${size}:${born}`;
+}
+
+/**
+ * The earliest birth time among a root's entries; 0 for an empty root. Reads only, and follows no
+ * link: a plugged-in volume's link to a network share would otherwise be opened unasked.
+ */
+async function earliestEntry(root: string): Promise<number> {
+  const names = await readdir(root).catch(() => [] as string[]);
+  const born = await Promise.all(
+    names.map((n) =>
+      lstat(path.join(root, n)).then(
+        (s) => s.birthtimeMs,
+        () => Infinity,
       ),
     ),
   );
-  return letters.filter((l): l is string => l !== null);
+  const first = Math.min(Infinity, ...born);
+  return Number.isFinite(first) ? first : 0;
 }
 
-/** The last PowerShell answer, by the letters it was asked for; `retryAt` for one it did not give. */
-let windowsDrives: { letters: string; drives: ImportDrive[]; retryAt: number } | null = null;
+/** A drive root's identity, null without a medium in it (an empty reader answers neither call). */
+async function rootId(root: string): Promise<string | null> {
+  const [info, space] = await Promise.all([
+    stat(root).catch(() => null),
+    statfs(root).catch(() => null),
+  ]);
+  if (!info || !space) return null;
+  const serialless = process.platform === 'win32' && info.dev === 0;
+  return mediumId(info.dev, space, serialless ? await earliestEntry(root) : 0);
+}
+
+const systemLetter = (): string => (process.env.SystemDrive ?? 'C:').slice(0, 1).toUpperCase();
+
+/**
+ * The letters with a medium in them, C: to Z:, each with the medium's identity; A: and B: would
+ * stall on a floppy controller. A card reader keeps its letter while empty, but no medium answers
+ * there, so an empty slot is no source.
+ */
+async function mountedMedia(): Promise<Map<string, string>> {
+  const system = systemLetter();
+  const found = await Promise.all(
+    [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(async (l) => {
+      const id = await rootId(`${l}:\\`);
+      // The system drive is never a source: its identity is not asked.
+      return id === null ? null : ([l, l === system ? '' : id] as const);
+    }),
+  );
+  return new Map(found.filter((e): e is readonly [string, string] => e !== null));
+}
+
+/** The last PowerShell answer, by the media it was asked for; `retryAt` for one it did not give. */
+let windowsDrives: { media: string; volumes: Volume[]; retryAt: number } | null = null;
 
 /** A PowerShell that failed or hung is asked again after this long, not on every poll. */
 const RETRY_FAILED_MS = 60_000;
 
 async function windowsRemovable(): Promise<ImportDrive[]> {
-  const letters = (await mountedLetters()).join('');
-  if (windowsDrives?.letters === letters && Date.now() < windowsDrives.retryAt) {
-    return windowsDrives.drives;
+  const media = await mountedMedia();
+  // Another card in a slot is another key, so its label and write protection are asked anew.
+  const key = [...media].map(([l, id]) => `${l}${id}`).join(' ');
+  if (windowsDrives?.media !== key || Date.now() >= windowsDrives.retryAt) {
+    const parsed = await powershell(WINDOWS_VOLUMES).then(parseWindowsVolumes, () => null);
+    // Without an answer every letter but the system's is offered, its kind unknown: a source the
+    // user ticks is only read, and nothing is ever written to probe it.
+    const system = systemLetter();
+    const volumes =
+      parsed ??
+      [...media.keys()]
+        .filter((l) => l !== system)
+        .map((l) => ({ path: `${l}:\\`, label: '', readOnly: false }));
+    // An answer is kept until the media change; a failure a minute, so a PowerShell that fails or
+    // hangs is not started again by every poll of the view, nor its fallback kept for the session.
+    windowsDrives = {
+      media: key,
+      volumes,
+      retryAt: parsed ? Infinity : Date.now() + RETRY_FAILED_MS,
+    };
   }
-  const parsed = await powershell(WINDOWS_VOLUMES).then(parseWindowsVolumes, () => null);
-  // Without an answer every letter but the system's is offered, its kind unknown: a source the
-  // user ticks is only read, and nothing is ever written to probe it.
-  const system = (process.env.SystemDrive ?? 'C:').slice(0, 1).toUpperCase();
-  const drives =
-    parsed ??
-    [...letters]
-      .filter((l) => l !== system)
-      .map((l) => ({ path: `${l}:\\`, label: '', readOnly: false }));
-  // An answer is kept until the letters change; a failure a minute, so a PowerShell that fails or
-  // hangs is not started again by every poll of the view, nor its fallback kept for the session.
-  windowsDrives = { letters, drives, retryAt: parsed ? Infinity : Date.now() + RETRY_FAILED_MS };
-  return drives;
+  // Get-Volume lists a reader's letter with no card in it, as it lists an empty CD drive.
+  return windowsDrives.volumes.flatMap((v) => {
+    const id = media.get(v.path.slice(0, 1));
+    return id === undefined ? [] : [{ ...v, id }];
+  });
 }
 
 /**
@@ -201,7 +265,9 @@ async function posixRemovable(): Promise<ImportDrive[]> {
         () => false,
         (err: NodeJS.ErrnoException) => err.code === 'EROFS',
       );
-      drives.push({ path: root, label: entry.name, readOnly });
+      const space = await statfs(root).catch(() => null);
+      const id = space ? mediumId(info.dev, space) : String(info.dev);
+      drives.push({ path: root, label: entry.name, readOnly, id });
     }
   }
   return drives;

@@ -55,7 +55,7 @@ import type { EventLink, PairLink, SourceLink } from '../lib/flow-arrows';
 import { DeviceLine, HintLine, Pill, Token, TypeRows } from './import/MediaBox';
 import { FlowLayer } from './import/FlowLayer';
 import { FolderButton } from './import/FolderButton';
-import { RunSheet, type DeleteOffer } from './import/RunSheet';
+import { DISARM_MS, MIN_CONFIRM_MS, RunSheet, type DeleteOffer } from './import/RunSheet';
 import { SessionPreview } from './import/SessionPreview';
 import { TargetPicker, type PickerEvent } from './import/TargetPicker';
 import { useSessionDrag } from './import/useSessionDrag';
@@ -89,6 +89,8 @@ interface Source {
   title: string;
   folder: boolean;
   readOnly: boolean;
+  /** The medium in a drive (`ImportDrive.id`); '' for a folder. */
+  id: string;
 }
 
 type SourceRead =
@@ -221,6 +223,14 @@ export function ImportView({
    * are never deleted, so a lost offer could not be got back. Main still holds the run's set.
    */
   const [offer, setOffer] = useState<DeleteOffer | null>(null);
+  /** While the delete is offered, *Neu einlesen* asks first: a second click within `DISARM_MS`. */
+  const [rereadArmed, setRereadArmed] = useState(false);
+  const rereadArmedAt = useRef(0);
+  useEffect(() => {
+    if (!rereadArmed) return;
+    const timer = setTimeout(() => setRereadArmed(false), DISARM_MS);
+    return () => clearTimeout(timer);
+  }, [rereadArmed]);
   const [sheetOpen, setSheetOpen] = useState(false);
   /** Bumped by every change the user makes to the import: the report goes with it. */
   const [edits, setEdits] = useState(0);
@@ -277,7 +287,9 @@ export function ImportView({
     const forgotten = new Set<string>();
     for (const p of gone) {
       const r = readsRef.current.get(p);
-      if (r && !r.reading) {
+      // A failed read found nothing, and must not stand in for what the last good read held: the
+      // files of the card after it would keep every target.
+      if (r && !r.reading && !r.result.error) {
         previousRef.current.set(p, new Map(r.result.files.map((f) => [f.path, fileKey(f)])));
         for (const f of r.result.files) forgotten.add(f.path);
       }
@@ -307,15 +319,26 @@ export function ImportView({
     });
   }, []);
 
-  // On open: drives (and again every few seconds), settings, the progress subscriptions.
-  useEffect(() => {
-    if (!open) return;
-    // Whatever was plugged in while the view was closed: every source is read anew, every event
-    // counted anew.
+  /** Bumped by *Neu einlesen*: the share is listed again. */
+  const [shareRevision, setShareRevision] = useState(0);
+  /**
+   * Every source read anew, every event counted anew: what opening the view does, and *Neu
+   * einlesen* (which lists the share again too: opening does that by `open`). A file keeps its target only where the new read finds it unchanged (`forget`).
+   */
+  const readAnew = useCallback(() => {
     forget([...readsRef.current.keys()]);
     setEventTotals(new Map());
     setShareTotals(new Map());
+    // The target may have changed meanwhile — a copy, a cull, another import.
+    setPlanRevision((r) => r + 1);
     refreshDrives();
+  }, [forget, refreshDrives]);
+
+  // On open: drives (and again every few seconds), settings, the progress subscriptions.
+  useEffect(() => {
+    if (!open) return;
+    // Whatever was plugged in while the view was closed.
+    readAnew();
     const timer = setInterval(() => {
       if (!busyRef.current) refreshDrives();
     }, DRIVE_POLL_MS);
@@ -335,8 +358,6 @@ export function ImportView({
       });
     });
     window.api.onImportProgress(setCopyProgress);
-    // The target may have changed while the view was closed — a copy, a cull, another import.
-    setPlanRevision((r) => r + 1);
     return () => {
       clearInterval(timer);
       window.api.removeReadCardProgressListener();
@@ -344,7 +365,7 @@ export function ImportView({
       // A preview of a read the next opening makes anew does not come back with the view.
       setPreview(null);
     };
-  }, [open, refreshDrives, forget]);
+  }, [open, refreshDrives, readAnew]);
 
   const sources = useMemo((): Source[] => {
     const list: Source[] = drives.map((d) => ({
@@ -352,21 +373,27 @@ export function ImportView({
       title: driveTitle(d.path, d.label),
       folder: false,
       readOnly: d.readOnly,
+      id: d.id,
     }));
     for (const f of folders) {
       if (!list.some((s) => s.path === f)) {
-        list.push({ path: f, title: baseName(f) || f, folder: true, readOnly: false });
+        list.push({ path: f, title: baseName(f) || f, folder: true, readOnly: false, id: '' });
       }
     }
     return list;
   }, [drives, folders]);
-  // A drive pulled out takes its read with it, and the marks for deletion of every file on it: a
-  // card put back is marked anew, not by what was marked on whatever card sat there before. By
-  // path, not by the read: the read may be on its way, or forgotten as the view opened.
-  const shownSources = useRef<string[]>([]);
+  // A drive pulled out, or holding another card than at the last listing (`id`: a swap in the same
+  // slot, under the same letter and label), takes its read with it, and the marks for deletion of
+  // every file on it: a card put back is marked anew, not by what was marked on whatever card sat
+  // there before. By path, not by the read: the read may be on its way, or forgotten as the view
+  // opened. A folder source on such a drive loses its read too, and so does one on a drive that
+  // comes back: read while its card was out, it holds nothing but an error.
+  const shownSources = useRef<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
-    const now = sources.map((s) => s.path);
-    const gone = shownSources.current.filter((p) => !now.includes(p));
+    const now = new Map(sources.map((s) => [s.path, s.id]));
+    const before = shownSources.current;
+    const gone = [...before].filter(([p, id]) => !now.has(p) || now.get(p) !== id).map(([p]) => p);
+    const back = [...now.keys()].filter((p) => !before.has(p));
     shownSources.current = now;
     if (gone.length > 0) {
       // A folder source below the drive is on that card too, and loses its marks with it: kept, they
@@ -378,7 +405,12 @@ export function ImportView({
         return new Map([...prev].filter(([f, t]) => t !== DELETE || !on(f)));
       });
     }
-    forget([...readsRef.current.keys()].filter((p) => !now.includes(p)));
+    const stale = [...gone, ...back];
+    forget(
+      [...readsRef.current.keys()].filter(
+        (p) => !now.has(p) || stale.some((root) => p === root || isBelow(p, root)),
+      ),
+    );
   }, [sources, forget]);
   for (const s of sources) {
     if (!colors.current.has(s.path)) {
@@ -532,11 +564,11 @@ export function ImportView({
     });
     return () => {
       cancelled = true;
-      // Forgotten as the view closes or the root changes, not as the next read starts: the next
-      // opening must not paint one frame of this one's hints.
+      // Forgotten as the view closes, the root changes or *Neu einlesen* asks, not as the next read
+      // starts: the next opening must not paint one frame of this one's hints.
       setShareListed(null);
     };
-  }, [open, shareRoot]);
+  }, [open, shareRoot, shareRevision]);
 
   const shareListing =
     shareListed && shareRoot.trim() !== '' && shareListed.root === shareRoot.trim()
@@ -1319,6 +1351,26 @@ export function ImportView({
     !waiting &&
     (groups.length > 0 || marked.length > 0);
   const canCopy = !!check?.ok && !planning && !busy && !reading && unnamed.length === 0 && !waiting;
+  const canReread = !busy && !reading && !checking;
+  /**
+   * *Neu einlesen*: an edit, so the run's report goes — it described the old read. The delete's
+   * offer is its own state and stays: main deletes by its record of the run (`lastRun`), sized and
+   * timed per file, never by what the view read, as reopening the view keeps it too. It asks first
+   * all the same, so nothing changes under the offer unasked.
+   */
+  const rereadAll = (): void => {
+    if (offer && !rereadArmed) {
+      rereadArmedAt.current = Date.now();
+      setRereadArmed(true);
+      return;
+    }
+    // A double-click is not two decisions, as on the delete.
+    if (rereadArmed && Date.now() - rereadArmedAt.current < MIN_CONFIRM_MS) return;
+    setRereadArmed(false);
+    readAnew();
+    setShareRevision((r) => r + 1);
+    edited();
+  };
 
   /* -------------------------------------------------------------- boxes -- */
 
@@ -2137,6 +2189,26 @@ export function ImportView({
                 Bericht
               </button>
             )}
+            <button
+              type="button"
+              onClick={rereadAll}
+              disabled={!canReread}
+              // Enter clicks a button on every repeat of a held key; only a fresh press counts.
+              onKeyDown={(event) => {
+                if (event.repeat) event.preventDefault();
+              }}
+              title={
+                offer
+                  ? 'Liest alle Quellen, Ziel und Share neu ein, nach einem zweiten Klick; „Originale löschen“ bleibt angeboten'
+                  : 'Liest alle Quellen, Ziel und Share neu ein'
+              }
+              className={`h-11 px-3.5 rounded-lg border border-gray-600 disabled:opacity-50 ${
+                rereadArmed ? 'bg-amber-700 hover:bg-amber-600' : 'hover:bg-gray-700'
+              }`}
+              data-testid="import-reread"
+            >
+              {rereadArmed ? 'Neu einlesen? Nochmal klicken' : 'Neu einlesen'}
+            </button>
             <button
               type="button"
               onClick={() => void runCheck()}
