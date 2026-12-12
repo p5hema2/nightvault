@@ -3,7 +3,7 @@ id: Task-19
 title: 'Import: rename an existing event folder of the target or the share in its box'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-18]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
-statusdate: '2026-12-12T13:16+01:00'
-touched: '2026-12-12T13:17+01:00'
+statusdate: '2026-12-12T13:47+01:00'
+touched: '2026-12-12T13:47+01:00'
 ---
 
 # Task-19 · Import: rename an existing event folder of the target or the share in its box
