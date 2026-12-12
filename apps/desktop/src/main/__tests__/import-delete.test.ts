@@ -35,7 +35,7 @@ import { buildSessions } from '@photo-culler/image-utils/import';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
-const { readCard, planImport, checkImport, executeImport, deleteImported } =
+const { readCard, planImport, checkImport, executeImport, deleteImported, importHolds, renaming } =
   await import('../import');
 const { endExifTool } = await import('../exiftool');
 
@@ -127,6 +127,50 @@ describe('deleting the originals', () => {
       for (const f of [...a.files, ...b.files]) {
         await expect(stat(f.path)).rejects.toThrow();
       }
+    },
+    SLOW,
+  );
+
+  it(
+    'holds an event folder against a rename while a run copies or its copies wait (Task-19)',
+    async () => {
+      const { root, card, files } = await freshCard({ sessions: [1], limit: 2 });
+      const eventFolder = path.join(root, 'out', '2026-09-27 - Halten');
+      const other = path.join(root, 'out', '2026-09-28 - Frei');
+      const request = await plan(card, eventFolder, files);
+      const running = run(request);
+      expect(importHolds(other)).toMatch(/läuft/);
+      const result = await running;
+      expect(result.copied).toBe(request.entries.length);
+      expect(importHolds(eventFolder)).toMatch(/Originale löschen/);
+      // Case aside: the path is the renderer's, and NTFS takes either spelling.
+      expect(importHolds(eventFolder.toUpperCase())).toMatch(/Originale löschen/);
+      expect(importHolds(other)).toBeNull();
+      expect(importHolds(path.join(root, 'out', '2026-09-27 - Halten 2'))).toBeNull();
+      const deleting = deleteImported(result.runId!);
+      expect(importHolds(other)).toMatch(/Löschen läuft/);
+      await deleting;
+      expect(importHolds(eventFolder)).toBeNull();
+    },
+    SLOW,
+  );
+
+  it(
+    'refuses a check and a copy while an event folder is renamed (Task-19)',
+    async () => {
+      const { root, card, files } = await freshCard({ sessions: [1], limit: 2 });
+      const request = await plan(card, path.join(root, 'out', '2026-09-27 - Warten'), files);
+      let done: () => void = () => undefined;
+      const rename = renaming(() => new Promise<void>((resolve) => (done = resolve)));
+      const check = await checkImport(request);
+      expect(check.ok).toBe(false);
+      expect(check.checks[0]!.detail).toMatch(/umbenannt/);
+      const refused = await run(request);
+      expect(refused.error).toMatch(/umbenannt/);
+      expect(refused.runId).toBeUndefined();
+      done();
+      await rename;
+      expect((await checkImport(request)).ok).toBe(true);
     },
     SLOW,
   );

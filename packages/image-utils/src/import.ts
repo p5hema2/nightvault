@@ -604,6 +604,27 @@ export function parseEventFolderName(name: string): { date: string; event: strin
   return { date: `${m[1]}-${m[2]}-${m[3]}`, event: m[4]! };
 }
 
+/**
+ * Why `name` cannot be the new name of an existing event folder (Task-19), or null when it can: it
+ * must still read as `YYYY-MM-DD - Event`, date included, or the folder drops out of its column,
+ * and pass the same Windows checks as every generated name. Asked by the box's field and again in
+ * main, which renames.
+ */
+export function eventFolderNameProblem(name: string): string | null {
+  const problem = validateComponent(name);
+  if (problem) return problem;
+  return parseEventFolderName(name) ? null : 'muss „JJJJ-MM-TT - Event“ lauten';
+}
+
+/**
+ * Two folder names that are one folder on NTFS, exFAT and APFS: case aside, and NFC, because
+ * macOS hands out NFD names. Only for "is that name taken" — a change of case alone is still a
+ * real rename.
+ */
+export function folderNameKey(name: string): string {
+  return name.normalize('NFC').toLowerCase();
+}
+
 /** The capture-time stem a generated name starts with, whatever follows it (`~hash`, a track). */
 const NAME_STAMP = /^(\d{4})-(\d{2})-(\d{2}) (\d{2})-(\d{2})-(\d{2})-(\d{3})/;
 

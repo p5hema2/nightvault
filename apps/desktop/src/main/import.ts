@@ -57,6 +57,7 @@ import {
   djiSerial,
   entersDirectory,
   eventNameProblem,
+  folderNameKey,
   isCardMedia,
   isSkippedFile,
   parseEventFolderName,
@@ -1052,8 +1053,62 @@ export async function checkImport(
   request: ImportRunRequest,
   platform: NodeJS.Platform = process.platform,
 ): Promise<ImportCheckResult> {
-  const { checks, ok, copyFiles, copyBytes } = await preflight(request, platform);
-  return { checks, ok, copyFiles, copyBytes };
+  if (renamesUnderway > 0) {
+    return { checks: [RENAMING], ok: false, copyFiles: 0, copyBytes: 0 };
+  }
+  return underway(async () => {
+    const { checks, ok, copyFiles, copyBytes } = await preflight(request, platform);
+    return { checks, ok, copyFiles, copyBytes };
+  });
+}
+
+/**
+ * Checks, copies and deletes under way. An event folder renamed meanwhile (Task-19) would leave a
+ * check's write probe behind or split a copy across two names, so `importHolds` refuses while one
+ * runs; and the other way round, a check or a copy is refused while a rename runs (`renaming`).
+ */
+let runsUnderway = 0;
+let renamesUnderway = 0;
+
+const RENAMING: ImportCheck = {
+  name: 'Umbenennen',
+  ok: false,
+  detail: 'ein Eventordner wird gerade umbenannt',
+};
+
+/** Run a rename of an event folder: no check or copy starts meanwhile. */
+export async function renaming<T>(work: () => Promise<T>): Promise<T> {
+  renamesUnderway += 1;
+  try {
+    return await work();
+  } finally {
+    renamesUnderway -= 1;
+  }
+}
+
+async function underway<T>(work: () => Promise<T>): Promise<T> {
+  runsUnderway += 1;
+  try {
+    return await work();
+  } finally {
+    runsUnderway -= 1;
+  }
+}
+
+/**
+ * Why `folder` may not be renamed now, or null (Task-19): not while a check or a copy runs, and not
+ * while the last run's verified copies in it wait for *Originale löschen* — the delete checks each
+ * copy at its path, so a renamed folder would keep every original on the card. Compared case
+ * aside: the path comes from the renderer, and NTFS takes either spelling.
+ */
+export function importHolds(folder: string): string | null {
+  if (runsUnderway > 0) return 'Prüfen, Kopieren oder Löschen läuft';
+  const dir = folderNameKey(path.resolve(folder));
+  const held = lastRun?.verified.some((v) => {
+    const rel = path.relative(dir, folderNameKey(path.resolve(v.targetPath)));
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  });
+  return held ? 'seine Kopien warten auf „Originale löschen“' : null;
 }
 
 /** Write all of `chunk`: a file handle may write less than it was given. */
@@ -1240,6 +1295,27 @@ export async function executeImport(
   onProgress: (progress: ImportProgress) => void,
   platform: NodeJS.Platform = process.platform,
 ): Promise<ImportRunResult> {
+  if (renamesUnderway > 0) {
+    // A refused run forgets the last one's set as any run does.
+    lastRun = null;
+    return {
+      results: [],
+      copied: 0,
+      alreadyThere: 0,
+      failed: 0,
+      stopped: false,
+      error: `Prüfung fehlgeschlagen — ${RENAMING.name}: ${RENAMING.detail}`,
+      checks: [RENAMING],
+    };
+  }
+  return underway(() => runImport(request, onProgress, platform));
+}
+
+async function runImport(
+  request: ImportRunRequest,
+  onProgress: (progress: ImportProgress) => void,
+  platform: NodeJS.Platform,
+): Promise<ImportRunResult> {
   const refused = (error: string, checks?: ImportCheck[]): ImportRunResult => ({
     results: [],
     copied: 0,
@@ -1417,6 +1493,12 @@ function refusal(err: unknown): string {
  * Taken once — a second call with the same id finds nothing to delete.
  */
 export async function deleteImported(runId: number): Promise<ImportDeleteResult> {
+  // Counted as a run: `lastRun` is taken at once, and a folder renamed while its copies are checked
+  // would keep every original (safe, but not what the press asked for).
+  return underway(() => deleteRun(runId));
+}
+
+async function deleteRun(runId: number): Promise<ImportDeleteResult> {
   const run = lastRun;
   if (!run || run.id !== runId) {
     return {

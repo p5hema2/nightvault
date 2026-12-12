@@ -58,6 +58,8 @@ export type {
   ImportDrive,
   ExistingEvent,
   ShareListing,
+  EventColumn,
+  EventRenameResult,
   EventTotals,
   TypeTotal,
   CardFile,

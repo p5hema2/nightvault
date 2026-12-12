@@ -3,7 +3,7 @@ id: Task-19
 title: 'Import: rename an existing event folder of the target or the share in its box'
 scope: [implementation]
 type: feature
-status: todo
+status: uat
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-18]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
-statusdate: '2026-12-12T13:16+01:00'
-touched: '2026-12-12T13:17+01:00'
+statusdate: '2026-12-12T14:14+01:00'
+touched: '2026-12-12T14:16+01:00'
 ---
 
 # Task-19 · Import: rename an existing event folder of the target or the share in its box
@@ -106,11 +106,21 @@ main, an inline field and the re-keying in the view, lighter than Task-16.
 4. Assign a session to a target event, rename that event, then press *Prüfen*.
 5. Open an event folder in Explorer (Task-18's button) and rename it in the view while Explorer shows a folder inside it.
 6. Check in Explorer and in Google Drive in the browser.
+7. Copy a session into an event (*Prüfen*, *Kopieren*) and, before *Originale löschen*, point at ✎ of that event; then
+   press *Originale löschen* and rename it.
+8. With `D:\Aufnahmen\Zu Bearbeiten` open in the culler behind the import, rename one of its event folders by case
+   alone (`2026-11-13 - test` → `2026-11-13 - Test`), close the import and look at that folder in the culler.
 
 **What is correct:** after step 2 both boxes show *im Share* and the grey line ties them; step 3 refuses with a reason
 each time and Esc leaves the old name; step 4 keeps the session on the renamed event and *Prüfen* plans into the new
 folder name; step 5 reports *Umbenennen nicht möglich: …* or succeeds, never half; at step 6 the folders carry the new
-names with all their content, and the Drive folder is the same folder (its sharing unchanged).
+names with all their content, and the Drive folder is the same folder (its sharing unchanged); at step 7 the ✎ is
+greyed with *… warten auf „Originale löschen“* until the delete has run, then renames; at step 8 the culler shows the
+folder under its new name with its quality scores, and no folder of the old name has come back in the target.
+
+Not run on a real machine by the lane (WSL, no display): the view is covered by the renderer tests, main's rename by
+real temp folders on ext4. Worth watching on G: — a case-only rename there relies on the listing, not on the folder's
+`ino`, which Drive for desktop may report as 0.
 
 **What would be wrong:** a folder merged into another or replaced; a folder that vanishes from the column after a
 rename; a session that loses its assignment; any other write to `G:` than the rename; a rename that silently fails.
@@ -119,8 +129,72 @@ rename; a session that loses its assignment; any other write to `G:` than the re
 
 ## Work log
 
+### 2026-12-12 — built in one slice by the session itself
+
+- No area agent is configured (`agents.mjs`: none for `code`), so the session built it; no design draft round: the
+  ✎ follows Task-18's folder button in the existing boxes (`docs/design/import/` unchanged, as for Task-18). Writing
+  to the share is an architecture decision by ARCHITECTURE-GOAL; Martin made it in this ticket's intro, recorded in
+  `docs/nightvault-plan.md` (Entscheidungen).
+- Pure: `eventFolderNameProblem` and `folderNameKey` in `image-utils/import.ts` (the field and main ask the same).
+- Main: `main/event-rename.ts`, channel `RENAME_EVENT_FOLDER`. The renderer names only the column; the handler reads
+  the root from the settings (`getSession`). Refused: not a directory directly in that root named `YYYY-MM-DD - Event`,
+  a bad name, a name another entry holds case/NFC aside, a destination that is not the folder itself (`isSameFile`,
+  now exported from `rename.ts`). Short backoff (0, 150 ms) on EBUSY/EPERM/EACCES, then *in einem anderen Programm
+  geöffnet oder schreibgeschützt (CODE)*. `importHolds` in `import.ts` refuses while a check or copy runs (a counter
+  around both) and for a folder the last run's verified copies sit in until the delete takes them.
+- View: `import/EventRename.tsx` (✎ right of the folder button, disabled with the reason; a controlled field). Esc is
+  taken by the view's capture listener as a layer of its own, so it cancels the field and never closes the view.
+  After a rename the listing is patched at once and read again; `e:<old>` targets are re-keyed; totals are re-keyed,
+  not asked again (a rename moves every file — the notice's "asked again" would only re-walk a Drive folder for the
+  same numbers). `DeleteOffer.folders` holds the folders the run copied into.
+- Found while building: the culler behind the modal view keeps generating thumbnails, and `SAVE_THUMB_CACHE`'s
+  `mkdir` would recreate a renamed folder under its old name, which the import then lists as an event. It now saves
+  no thumbnail of an image that is gone, and App re-opens (folder shown at/below) or re-walks (folder inside the
+  tree shown) the culler after a rename.
+- Tests: `main/__tests__/event-rename.test.ts` (7, real temp dirs: in place with content, refusals, empty and
+  case-variant folders never replaced, case-only rename, root/child/file/other-root refused, held, gone, read-only
+  root), `import-delete.test.ts` (`importHolds` during and after a run, case aside, freed by the delete),
+  `import-view.test.ts` (6: share rename matches, refusals and Esc/blur, assignments follow and *Prüfen* plans the
+  new path, blocked while checking and for the offered folder, main's refusal shown, no ✎ on draft/Löschen/source/
+  session), `image-utils` (2). format:check, lint (no new warnings), typecheck, test (586 + 574 + 18), build green.
+
+### 2026-12-12 — review round 1 on 4c370be, fixed
+
+- Reviews: `reviewer` and `security` on 4c370be (no external reviewer configured: `external-review.mjs --list` exit 3).
+- Fixed: (1) a draft that joined the renamed event by name (Task-9) stayed a draft and would have planned a new folder
+  under the old name — every file the run plans into the folder now follows it; (2) the plan cache was reused for a
+  path whose folder changed — a target rename bumps `planRevision` (also re-lists the events); (3) a case-only rename
+  under a culler that still scores could write `images: {}` over the renamed folder's results file (held score for
+  the old spelling, released over the reloaded results) — `writeFolder` writes nothing for a folder it neither loaded
+  nor lists an image in, test red without it; (4, security 2) the hold was one-way and asked once — `renaming` now
+  refuses check and copy while a rename runs, and `held` is asked again right before `rename`; (5) the delete was not
+  held in main — `deleteImported` counts as a run; (6) a second ✎, *Prüfen* and *Kopieren* are disabled while main
+  renames; (7) a case-only rename no longer needs `isSameFile` (Drive may report `ino` 0): the listing has just shown
+  no other entry of that key.
+- Left as recorded: the moment between the destination check and `rename` (security 1, low): POSIX replaces only an
+  EMPTY directory, Windows refuses, and no no-replace exists for directories.
+
+### 2026-12-12 — review round 2 on d357544, round 3
+
+- Round 2: `security` clean (its finding 2 fixed both ways; finding 1 stands as recorded); `reviewer` confirmed all seven
+  fixes and found one cosmetic slip: during *Originale löschen* the disabled ✎ said *Prüfen oder Kopieren läuft* — it
+  now says *Löschen läuft*.
+
+### 2026-12-12 — rebased onto Task-20 (06dcb60), conflicts settled outside the slot
+
+- `rebase.mjs` stopped on two additive conflicts, the slot released: `ImportView.tsx` (Task-20's `DISARM_MS,
+  MIN_CONFIRM_MS` import beside this ticket's `EventRename` import; Task-20's `canReread`/`rereadAll` beside this
+  ticket's `canCopy`, which keeps `!renaming?.pending`) and `import-view.test.ts` (both new `describe` blocks kept).
+  Task-20's `shareRevision` leaves the rename's own share re-read as it was. Typecheck, format and the import suites
+  (114) green.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 2fed6897-34b6-4d58-86c9-de764f40ef75 | main | Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 109 | 230 | 0 | 290,648 | 25,626,188 | 79,313 | 0 | 0 | 0:15:28.276 | 0:20:09.237 | 2026-12-12 12:47:49 | 2026-12-12 13:15:40 |
+| a442a1f6a033c23b6 | reviewer | Review Task-19 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 37 | 78 | 299,221 | 0 | 3,942,313 | 38,288 | 0 | 0 | 0:07:38.653 | 0:07:48.724 | 2026-12-12 13:00:10 | 2026-12-12 13:13:41 |
+| a5fd4145bd9dd8bfe | security | Security review Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 14 | 30 | 168,230 | 0 | 888,094 | 13,723 | 0 | 0 | 0:02:44.557 | 0:02:48.396 | 2026-12-12 13:00:17 | 2026-12-12 13:12:28 |
+| **Total** |  |  |  |  |  |  |  | 160 | 338 | 467,451 | 290,648 | 30,456,595 | 131,324 | 0 | 0 | 0:25:51.486 | 0:30:46.357 | 2026-12-12 12:47:49 | 2026-12-12 13:15:40 |

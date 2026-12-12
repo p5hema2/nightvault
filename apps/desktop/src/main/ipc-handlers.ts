@@ -44,17 +44,20 @@ import { planRename, planMove, executeRename, type RenameHooks } from './rename'
 import { startScanPass, adoptScanImages, finishScanPass } from './scan-pass';
 import { createFolder, deleteFolder, statFolder } from './folder-ops';
 import { openFolder } from './open-folder';
+import { renameEventFolder } from './event-rename';
 import {
   checkImport,
   deleteImported,
   executeImport,
   eventTotals,
+  importHolds,
   isReadMedia,
   listDrives,
   listEvents,
   listShare,
   planImport,
   readCard,
+  renaming,
 } from './import';
 
 const RESULTS_FILENAME = '.photo-culler-results.json';
@@ -817,6 +820,14 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.SAVE_THUMB_CACHE,
     async (_event, filePath: string, thumbBuffer: ArrayBuffer) => {
+      // A thumbnail of an image that is gone is not saved: its folder may just have been renamed
+      // (Task-19's event rename, under a culler still generating for the old paths), and the
+      // `mkdir` would bring the old folder back as a ghost the import then lists as an event.
+      try {
+        await stat(filePath);
+      } catch {
+        return;
+      }
       const thumbPath = getThumbCachePath(filePath);
       await mkdir(path.dirname(thumbPath), { recursive: true });
       await writeFile(thumbPath, Buffer.from(thumbBuffer));
@@ -947,6 +958,25 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.EVENT_TOTALS, async (_event, folders: string[]) =>
     eventTotals(Array.isArray(folders) ? folders.filter((f) => typeof f === 'string') : []),
+  );
+
+  /**
+   * Rename an event folder of the target or the share (Task-19). The root is the one the settings
+   * name for that column, read here: the renderer says only which column, so no path it sends can
+   * widen what may be renamed.
+   */
+  ipcMain.handle(
+    IPC_CHANNELS.RENAME_EVENT_FOLDER,
+    async (_event, column: unknown, folder: unknown, name: unknown) => {
+      const session = getSession();
+      const root =
+        column === 'target'
+          ? session.importRoot
+          : column === 'share'
+            ? (session.importShareRoot ?? '')
+            : '';
+      return renaming(() => renameEventFolder(root, folder, name, importHolds));
+    },
   );
 
   ipcMain.handle(IPC_CHANNELS.PLAN_IMPORT, async (_event, request: ImportPlanRequest) =>

@@ -15,6 +15,8 @@ import {
   eventFolderPath,
   eventGroups,
   eventNameProblem,
+  eventFolderNameProblem,
+  folderNameKey,
   isSkippedFile,
   captureSpan,
   markKey,
@@ -498,6 +500,36 @@ describe('existing event folders', () => {
     ]) {
       expect(parseEventFolderName(other), other).toBeNull();
     }
+  });
+
+  it('takes as a new event folder name only YYYY-MM-DD - Event that Windows accepts', () => {
+    expect(eventFolderNameProblem('2026-11-14 - Überschall')).toBeNull();
+    expect(eventFolderNameProblem('2026-11-14 - A - B')).toBeNull();
+    for (const bad of [
+      'Blacklist',
+      '2026-11-14',
+      '2026-11-14 -',
+      '2026-13-01 - X',
+      '2026-11-14 - Gig.',
+      '2026-11-14 - Gig ',
+      '2026-11-14 - A/B',
+      '2026-11-14 - A\\B',
+      '2026-11-14 - A:B',
+      '2026-11-14 - A?',
+      '',
+    ]) {
+      expect(eventFolderNameProblem(bad), bad).not.toBeNull();
+    }
+  });
+
+  it('keys a folder name by what NTFS and APFS take as the same name', () => {
+    expect(folderNameKey('2026-11-14 - ÜBERSCHALL')).toBe(folderNameKey('2026-11-14 - überschall'));
+    // NFD, as macOS hands it out, against NFC.
+    expect(folderNameKey('2026-11-14 - Überschall')).toBe(folderNameKey('2026-11-14 - Überschall'));
+    // Not folded the way event names are matched: these stay two folders.
+    expect(folderNameKey('2026-11-14 - Ueberschall')).not.toBe(
+      folderNameKey('2026-11-14 - Überschall'),
+    );
   });
 
   it('spans the capture-time names, a hash suffix and a track label included', () => {

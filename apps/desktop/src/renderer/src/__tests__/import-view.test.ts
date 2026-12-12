@@ -1692,3 +1692,270 @@ describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', (
     expect(deleteImported).toHaveBeenCalledWith(7);
   });
 });
+
+describe('ImportView: renaming an event folder of the target or the share (Task-19)', () => {
+  const SHARE = 'G:\\Meine Ablage\\Aufnahmen';
+  const shared = (name: string): ShareListing['events'][number] => ({
+    path: `${SHARE}\\${name}`,
+    name,
+    date: name.slice(0, 10),
+    event: name.slice(13),
+  });
+  let share: ShareListing['events'];
+  let listShare: ReturnType<typeof vi.fn>;
+  let renameEventFolder: ReturnType<typeof vi.fn>;
+  let onFolderRenamed: ReturnType<typeof vi.fn<(from: string, to: string) => void>>;
+
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    share = [shared('2026-10-31 - Gig'), shared('2026-11-13 - test')];
+    listShare = vi.fn(async (root: string) => ({ root, events: [...share] }));
+    // Main renames on disk: the next listing of either column holds the new name.
+    renameEventFolder = vi.fn(async (column: string, folder: string, name: string) => {
+      const base = column === 'share' ? SHARE : ROOT;
+      const to = `${base}\\${name}`;
+      if (column === 'share') {
+        share = share.map((s) => (s.path === folder ? shared(name) : s));
+      } else {
+        events = events.map((e) => (e.path === folder ? existing(name, e.first, e.last) : e));
+      }
+      return { ok: true, path: to };
+    });
+    onFolderRenamed = vi.fn<(from: string, to: string) => void>();
+    Object.assign(window.api, {
+      listShare,
+      renameEventFolder,
+      getSession: vi.fn(async () => ({
+        importRoot: ROOT,
+        importShareRoot: SHARE,
+        importGapMinutes: 90,
+      })),
+    });
+    events = [
+      existing('2026-10-31 - Gig', 100 * H, 101 * H),
+      existing('2026-11-13 - Test', 398 * H, 399 * H + 1800),
+    ];
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function read(): Promise<View> {
+    const view = render(
+      createElement(ImportView, { open: true, onClose, onOpenFolder, onFolderRenamed }),
+    );
+    await addFolder(view);
+    await waitFor(() => expect(view.getAllByTestId('import-session').length).toBeGreaterThan(0));
+    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+    return view;
+  }
+
+  const pencil = (box: HTMLElement): HTMLButtonElement =>
+    box.querySelector('[data-testid="import-rename"]')!;
+  const field = (view: View): HTMLInputElement =>
+    view.getByTestId('import-rename-field') as HTMLInputElement;
+  const hintOf = (el: HTMLElement): string => el.querySelector('.flex-wrap')?.textContent ?? '';
+  /** The box of `name` in the target column, or in the share's. */
+  const boxIn =
+    (testId: string) =>
+    (view: View, name: string): HTMLElement => {
+      const box = view.getAllByTestId(testId).find((b) => b.getAttribute('aria-label') === name);
+      if (!box) throw new Error(`no box ${name}`);
+      return box;
+    };
+  const tgt = boxIn('import-event');
+  const shr = boxIn('import-share-event');
+
+  /** Press ✎ on `box`, type `name`, press Enter. */
+  async function rename(view: View, box: HTMLElement, name: string): Promise<void> {
+    fireEvent.click(pencil(box));
+    fireEvent.change(field(view), { target: { value: name } });
+    await act(async () => fireEvent.keyDown(field(view), { key: 'Enter' }));
+  }
+
+  it('renames a share folder to the target’s name: both boxes then match', async () => {
+    const view = await read();
+    const test = tgt(view, '2026-11-13 - Test');
+    expect(hintOf(test)).toContain('noch nicht im Share');
+    fireEvent.click(view.getByTestId('import-share-more'));
+    const box = shr(view, '2026-11-13 - test');
+    fireEvent.click(pencil(box));
+    // The field holds the whole folder name, date included.
+    expect(field(view).value).toBe('2026-11-13 - test');
+    fireEvent.change(field(view), { target: { value: '2026-11-13 - Test' } });
+    await act(async () => fireEvent.keyDown(field(view), { key: 'Enter' }));
+
+    // A change of case alone is a real rename.
+    expect(renameEventFolder).toHaveBeenCalledWith(
+      'share',
+      `${SHARE}\\2026-11-13 - test`,
+      '2026-11-13 - Test',
+    );
+    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(2));
+    expect(hintOf(tgt(view, '2026-11-13 - Test'))).toContain('im Share');
+    expect(hintOf(tgt(view, '2026-11-13 - Test'))).not.toContain('noch nicht');
+    expect(view.queryByTestId('import-rename-field')).toBeNull();
+    // The column is read again behind the new name.
+    expect(listShare).toHaveBeenCalledTimes(2);
+    expect(onFolderRenamed).toHaveBeenCalledWith(
+      `${SHARE}\\2026-11-13 - test`,
+      `${SHARE}\\2026-11-13 - Test`,
+    );
+  });
+
+  it('refuses a name without the date or of another folder, and Esc keeps the old name', async () => {
+    const view = await read();
+    const gig = tgt(view, '2026-10-31 - Gig');
+    await rename(view, gig, 'Blacklist');
+    expect(view.getByTestId('import-rename-problem').textContent).toBe(
+      'muss „JJJJ-MM-TT - Event“ lauten',
+    );
+    fireEvent.change(field(view), { target: { value: '2026-11-13 - test' } });
+    expect(view.queryByTestId('import-rename-problem')).toBeNull();
+    await act(async () => fireEvent.keyDown(field(view), { key: 'Enter' }));
+    // Case aside, as on NTFS: folders are never merged.
+    expect(view.getByTestId('import-rename-problem').textContent).toBe(
+      'Gibt es schon: 2026-11-13 - Test',
+    );
+    fireEvent.change(field(view), { target: { value: '2026-10-31 - Gig.' } });
+    await act(async () => fireEvent.keyDown(field(view), { key: 'Enter' }));
+    expect(view.getByTestId('import-rename-problem').textContent).toContain('Punkt');
+
+    fireEvent.keyDown(field(view), { key: 'Escape' });
+    expect(view.queryByTestId('import-rename-field')).toBeNull();
+    expect(tgt(view, '2026-10-31 - Gig').textContent).toContain('2026-10-31 - Gig');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(renameEventFolder).not.toHaveBeenCalled();
+
+    // Leaving the field cancels too.
+    fireEvent.click(pencil(tgt(view, '2026-10-31 - Gig')));
+    fireEvent.change(field(view), { target: { value: '2026-10-31 - Anders' } });
+    fireEvent.blur(field(view));
+    expect(view.queryByTestId('import-rename-field')).toBeNull();
+    expect(renameEventFolder).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sessions assigned to a renamed target event, and plans into its new name', async () => {
+    const view = await read();
+    pick(view, 0, '2026-10-31 - Gig');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    expect(planImport.mock.calls[0]![0].eventFolder).toBe(EVENT);
+    await waitFor(() => expect(tgt(view, '2026-10-31 - Gig').textContent).toContain('13Fotos'));
+
+    await rename(view, tgt(view, '2026-10-31 - Gig'), '2026-10-31 - Blacklist');
+    const renamed = `${ROOT}\\2026-10-31 - Blacklist`;
+    expect(renameEventFolder).toHaveBeenCalledWith('target', EVENT, '2026-10-31 - Blacklist');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
+    expect(planImport.mock.calls[1]![0].eventFolder).toBe(renamed);
+    const box = tgt(view, '2026-10-31 - Blacklist');
+    // Still the session's target: numbered, its photo arriving, and no longer in the share.
+    expect(box.querySelector('[data-row="Photo"]')?.textContent).toContain('+1');
+    expect(hintOf(box)).toContain('noch nicht im Share');
+    expect(view.getAllByTestId('import-port')[0]!.getAttribute('data-assigned')).toBe('true');
+    // Its totals follow it, the arriving photo added: nothing to count anew.
+    expect(box.textContent).toContain('13Fotos');
+    expect(eventTotals).not.toHaveBeenCalledWith([renamed]);
+
+    await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    const request = checkImport.mock.calls[0]![0] as ImportRunRequest;
+    expect(request.events.map((e) => e.eventFolder)).toEqual([renamed]);
+    expect(onFolderRenamed).toHaveBeenCalledWith(EVENT, renamed);
+  });
+
+  it('takes a draft that joined the renamed event along, and plans no folder under the old name', async () => {
+    const view = await read();
+    // A new event named Gig within the gap of the night: it joins the existing folder (Task-9).
+    await toNewEvent(view, 0, 'Gig');
+    await waitFor(() => expect(planImport).toHaveBeenCalled());
+    expect(planImport.mock.calls.at(-1)![0].eventFolder).toBe(EVENT);
+
+    await rename(view, tgt(view, '2026-10-31 - Gig'), '2026-10-31 - Blacklist');
+    const renamed = `${ROOT}\\2026-10-31 - Blacklist`;
+    await waitFor(() => expect(planImport.mock.calls.at(-1)![0].eventFolder).toBe(renamed));
+    await checkable(view);
+    expect(view.queryByTestId('import-draft')).toBeNull();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    const request = checkImport.mock.calls[0]![0] as ImportRunRequest;
+    expect(request.events.map((e) => e.eventFolder)).toEqual([renamed]);
+  });
+
+  it('plans again after a rename: a cached plan of a path holds what was there before', async () => {
+    const view = await read();
+    pick(view, 0, '2026-10-31 - Gig');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    await rename(view, tgt(view, '2026-11-13 - Test'), '2026-11-13 - Neu');
+    // Not this folder's own plan that changed: the target state did, so every folder plans anew.
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
+    expect(planImport.mock.calls[1]![0].eventFolder).toBe(EVENT);
+  });
+
+  it('renames nothing while a check runs or the copies in it wait for their delete', async () => {
+    const view = await read();
+    pick(view, 0, '2026-10-31 - Gig');
+    await checkable(view);
+    let pass: (r: ImportCheckResult) => void = () => undefined;
+    checkImport.mockImplementationOnce(() => new Promise((resolve) => (pass = resolve)));
+    fireEvent.click(view.getByTestId('import-check'));
+    await waitFor(() => expect(pencil(tgt(view, '2026-11-13 - Test')).disabled).toBe(true));
+    expect(pencil(tgt(view, '2026-11-13 - Test')).title).toBe(
+      'Umbenennen nicht möglich: Prüfen oder Kopieren läuft',
+    );
+    await act(async () => pass(passed));
+
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    const gig = pencil(tgt(view, '2026-10-31 - Gig'));
+    expect(gig.disabled).toBe(true);
+    expect(gig.title).toContain('Originale löschen');
+    // Another folder, and the share, can be renamed meanwhile.
+    expect(pencil(tgt(view, '2026-11-13 - Test')).disabled).toBe(false);
+    expect(pencil(view.getAllByTestId('import-share-event')[0]!).disabled).toBe(false);
+  });
+
+  it('starts no second rename and no check while main renames', async () => {
+    const view = await read();
+    pick(view, 0, '2026-10-31 - Gig');
+    await checkable(view);
+    let finish: (r: unknown) => void = () => undefined;
+    renameEventFolder.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await rename(view, tgt(view, '2026-11-13 - Test'), '2026-11-13 - Neu');
+    expect(pencil(tgt(view, '2026-10-31 - Gig')).disabled).toBe(true);
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+    // Escape and leaving the field wait for main.
+    fireEvent.keyDown(field(view), { key: 'Escape' });
+    fireEvent.blur(field(view));
+    expect(field(view)).toBeTruthy();
+    await act(async () => finish({ ok: true, path: `${ROOT}\\2026-11-13 - Neu` }));
+    await checkable(view);
+    expect(pencil(tgt(view, '2026-10-31 - Gig')).disabled).toBe(false);
+  });
+
+  it('shows a refusal of main and keeps the old name', async () => {
+    const view = await read();
+    renameEventFolder.mockResolvedValueOnce({
+      ok: false,
+      error: 'in einem anderen Programm geöffnet oder schreibgeschützt (EBUSY)',
+    });
+    await rename(view, tgt(view, '2026-11-13 - Test'), '2026-11-13 - Neu');
+    expect(view.getByTestId('import-status').textContent).toBe(
+      'Umbenennen nicht möglich: in einem anderen Programm geöffnet oder schreibgeschützt (EBUSY)',
+    );
+    expect(tgt(view, '2026-11-13 - Test')).toBeTruthy();
+    expect(view.queryByTestId('import-rename-field')).toBeNull();
+    expect(onFolderRenamed).not.toHaveBeenCalled();
+    // A rename that works afterwards takes the message away.
+    await rename(view, tgt(view, '2026-11-13 - Test'), '2026-11-13 - Neu');
+    await waitFor(() => expect(view.queryByTestId('import-status')).toBeNull());
+    expect(tgt(view, '2026-11-13 - Neu')).toBeTruthy();
+  });
+
+  it('has no rename on a draft, on Löschen, a source or a session', async () => {
+    const view = await read();
+    await toNewEvent(view, 0, 'Neu');
+    for (const id of ['import-draft', 'import-delete-target', 'import-source']) {
+      expect(view.getByTestId(id).querySelector('[data-testid="import-rename"]'), id).toBeNull();
+    }
+    for (const s of sessions(view)) {
+      expect(s.querySelector('[data-testid="import-rename"]')).toBeNull();
+    }
+  });
+});
