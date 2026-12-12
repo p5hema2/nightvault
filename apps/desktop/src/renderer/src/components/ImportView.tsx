@@ -368,9 +368,10 @@ export function ImportView({
     const gone = shownSources.current.filter((p) => !now.includes(p));
     shownSources.current = now;
     if (gone.length > 0) {
-      // A folder source below a drive that left the list is still shown, and keeps its marks.
-      const on = (file: string): boolean =>
-        gone.some((root) => isBelow(file, root)) && !now.some((root) => isBelow(file, root));
+      // A folder source below the drive is on that card too, and loses its marks with it: kept, they
+      // would mark the files of another card put in the slot, at the same paths of a reset counter.
+      // A drive that only drops out of the list while still mounted costs marks, never a file.
+      const on = (file: string): boolean => gone.some((root) => isBelow(file, root));
       setTargets((prev) => {
         if (![...prev].some(([f, t]) => t === DELETE && on(f))) return prev;
         return new Map([...prev].filter(([f, t]) => t !== DELETE || !on(f)));

@@ -512,8 +512,8 @@ deleted, and so is any refusal: a write-protected card reports each file *schrei
 A marked file inside a folder named by a date (`YYYY-MM-DD…`, the import's event folders and the archive's older
 `YYYY-MM-DD Name` alike; a camera names none so) refuses the run: that is the archive read as a source by mistake, and
 a run of marks alone has no event folder for the containment checks to test against. Known limit: it reads the path's
-text, so files lying directly in an archive root, or reached through a link, are not caught — the user's mark is then
-the only guard.
+text, so a folder of the archive not named by a date (`D:\Aufnahmen\Zu Bearbeiten`, the archive root itself) or one
+reached through a link is not caught — the user's mark is then the only guard, with the size and mtime check.
 
 **`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
 `.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project

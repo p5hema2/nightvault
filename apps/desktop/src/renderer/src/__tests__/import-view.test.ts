@@ -887,7 +887,7 @@ describe('ImportView: marked for deletion (Task-16)', () => {
     expect(view.getByTestId('import-copy')).toHaveProperty('disabled', true);
   });
 
-  it('keeps the marks of a folder source when a drive above it leaves the list', async () => {
+  it('drops the marks of a folder source on a drive that is pulled out', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const drives = vi.fn(async () => [{ path: '/', label: 'root', readOnly: false }]);
@@ -904,7 +904,8 @@ describe('ImportView: marked for deletion (Task-16)', () => {
         await vi.advanceTimersByTimeAsync(4000);
       });
       await waitFor(() => expect(drives).toHaveBeenCalledTimes(2));
-      expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
+      // The folder lies on the card that went: another card in the slot is marked anew.
+      await waitFor(() => expect(view.queryByTestId('import-marked')).toBeNull());
     } finally {
       vi.useRealTimers();
     }
