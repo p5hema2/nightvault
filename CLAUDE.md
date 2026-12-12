@@ -49,7 +49,8 @@ second), and only the letters a `stat` answers — `Get-Volume` lists an empty r
 A medium's id there is its volume serial, `stat().dev`; a card whose serial is 0 (Martin's FAT32 64 GB card is one:
 `vol` prints `0000-0000`) by its size and the earliest birth time among its root's entries instead — set at the
 format or the first mount, and moved neither by the delete (inside folders) nor by Windows' own `System Volume
-Information`. Never by free space: Windows, Spotlight and the delete all move it. On
+Information`. Never by free space: Windows, Spotlight and the delete all move it. Two serial-0 cards of one size whose
+camera wrote no creation time on its folders share an id, as cloned cards do. On
 macOS `/Volumes` but the boot volume, on Linux `/media/<user>` and `/run/media/<user>`, the id the mount's `dev` plus
 its size; Linux's `dev` is the reader's and macOS reuses
 disk numbers, so there two cards of one size and label swapped within one poll are not told apart. A drive is read-only by its

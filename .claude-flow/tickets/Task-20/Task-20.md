@@ -14,7 +14,7 @@ depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts]
 created: '2026-12-12T13:26+01:00'
 statusdate: '2026-12-12T13:30+01:00'
-touched: '2026-12-12T13:53+01:00'
+touched: '2026-12-12T13:56+01:00'
 ---
 
 # Task-20 · Import: a card swapped while the view is open is read anew, and the footer has a Neu einlesen button
@@ -145,6 +145,13 @@ still offered.
   telling the two apart would need a second probe of the same kind. No external reviewer is configured.
 - Review round 2 on 6ba24f5: security clean; reviewer findings fixed — free space in the serial-0 id (above), a
   double-click getting past the question (`MIN_CONFIRM_MS`), the armed label naming a report that may be gone.
+- Review round 3 on 45c41f1: no confirmed defect. Two plausible limits recorded, not built for: serial-0 cards of one
+  size whose camera wrote no folder creation time share an id (CLAUDE.md says so, like cloned cards); a failed root
+  `readdir` of a serial-0 card flips its id for one poll — one extra read and its marks, the kind of round 1's
+  accepted failed `stat`.
+  Security on 45c41f1: the root scan `stat`-ed each entry, following a link on a prepared volume (NTFS with serial 0)
+  to a network share unasked — now `lstat` (fixed in round 3). Its uncapped entry count is a cost of a crafted root
+  only; left.
 
 ## Agent Breakdown
 
@@ -152,7 +159,7 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 4f8515f4-e5c2-4474-9a9e-d0e77c992250 | main | Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 27 | 62 | 0 | 48,016 | 5,927,288 | 29,508 | 0 | 0 | 0:05:12.584 | 0:07:32.442 | 2026-12-12 12:41:21 | 2026-12-12 12:53:12 |
-| a89c8d27fb3876f58 | reviewer | Review Task-20 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 20 | 42 | 113,747 | 0 | 1,661,313 | 26,610 | 0 | 0 | 0:05:10.525 | 0:05:17.187 | 2026-12-12 12:41:46 | 2026-12-12 12:51:00 |
-| a5bc0d20e2cddc856 | security | Security review Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 20 | 156,870 | 0 | 495,541 | 7,449 | 0 | 0 | 0:01:25.957 | 0:01:28.245 | 2026-12-12 12:41:51 | 2026-12-12 12:50:16 |
-| **Total** |  |  |  |  |  |  |  | 56 | 124 | 270,617 | 48,016 | 8,084,142 | 63,567 | 0 | 0 | 0:11:49.066 | 0:14:17.874 | 2026-12-12 12:41:21 | 2026-12-12 12:53:12 |
+| 4f8515f4-e5c2-4474-9a9e-d0e77c992250 | main | Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 36 | 82 | 0 | 58,091 | 8,163,214 | 34,632 | 0 | 0 | 0:06:16.138 | 0:09:21.376 | 2026-12-12 12:41:21 | 2026-12-12 12:55:32 |
+| a89c8d27fb3876f58 | reviewer | Review Task-20 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 23 | 50 | 124,878 | 0 | 2,022,987 | 29,933 | 0 | 0 | 0:05:49.439 | 0:05:56.711 | 2026-12-12 12:41:46 | 2026-12-12 12:54:40 |
+| a5bc0d20e2cddc856 | security | Security review Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 14 | 32 | 166,961 | 0 | 968,640 | 10,595 | 0 | 0 | 0:02:06.279 | 0:02:09.849 | 2026-12-12 12:41:51 | 2026-12-12 12:54:43 |
+| **Total** |  |  |  |  |  |  |  | 73 | 164 | 291,839 | 58,091 | 11,154,841 | 75,160 | 0 | 0 | 0:14:11.856 | 0:17:27.936 | 2026-12-12 12:41:21 | 2026-12-12 12:55:32 |

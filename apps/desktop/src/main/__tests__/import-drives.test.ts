@@ -35,10 +35,10 @@ vi.mock('node:fs/promises', async (original) => {
   return {
     ...actual,
     stat: vi.fn(async (p: unknown) => {
-      const m = medium(p);
-      const name = entry(p);
-      return { dev: m.dev, birthtimeMs: name ? m.entries![name]! : 0 };
+      if (entry(p)) throw new Error('an entry is never followed: lstat');
+      return { dev: medium(p).dev };
     }),
+    lstat: vi.fn(async (p: unknown) => ({ birthtimeMs: medium(p).entries![entry(p)]! })),
     statfs: vi.fn(async (p: unknown) => ({ bsize: 4096, ...medium(p) })),
     readdir: vi.fn(async (p: unknown) => Object.keys(medium(p).entries ?? {})),
   };

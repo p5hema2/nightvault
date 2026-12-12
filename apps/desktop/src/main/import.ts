@@ -14,6 +14,7 @@ import { execFile } from 'node:child_process';
 import { constants as fsConstants, createReadStream } from 'node:fs';
 import {
   access,
+  lstat,
   mkdir,
   open,
   readdir,
@@ -150,12 +151,15 @@ export function mediumId(dev: number, space: { bsize: number; blocks: number }, 
   return `0:${size}:${born}`;
 }
 
-/** The earliest birth time among a root's entries; 0 for an empty root. Reads only. */
+/**
+ * The earliest birth time among a root's entries; 0 for an empty root. Reads only, and follows no
+ * link: a plugged-in volume's link to a network share would otherwise be opened unasked.
+ */
 async function earliestEntry(root: string): Promise<number> {
   const names = await readdir(root).catch(() => [] as string[]);
   const born = await Promise.all(
     names.map((n) =>
-      stat(path.join(root, n)).then(
+      lstat(path.join(root, n)).then(
         (s) => s.birthtimeMs,
         () => Infinity,
       ),
