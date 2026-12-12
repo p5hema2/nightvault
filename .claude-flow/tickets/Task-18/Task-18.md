@@ -14,7 +14,7 @@ depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/ipc-handlers.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
 statusdate: '2026-12-12T13:31+01:00'
-touched: '2026-12-12T13:41+01:00'
+touched: '2026-12-12T13:43+01:00'
 ---
 
 # Task-18 · Import: every box opens its folder in Explorer, Finder or the file manager
@@ -97,7 +97,7 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| eff37a1b-f8a8-4974-bc38-8d9b4a16f317 | main | Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 39 | 84 | 0 | 153,156 | 5,548,113 | 26,664 | 0 | 0 | 0:04:57.753 | 0:07:28.174 | 2026-12-12 12:31:30 | 2026-12-12 12:40:40 |
-| a3675d4ca08378fc7 | reviewer | Review Task-18 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 32 | 88,663 | 0 | 1,040,143 | 11,676 | 0 | 0 | 0:02:18.011 | 0:02:23.342 | 2026-12-12 12:36:34 | 2026-12-12 12:40:42 |
-| a273bf6401ecae518 | security | Security review Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 8 | 18 | 77,549 | 0 | 474,208 | 10,997 | 0 | 0 | 0:02:07.966 | 0:02:10.104 | 2026-12-12 12:36:40 | 2026-12-12 12:40:33 |
-| **Total** |  |  |  |  |  |  |  | 62 | 134 | 166,212 | 153,156 | 7,062,464 | 49,337 | 0 | 0 | 0:09:23.730 | 0:12:01.620 | 2026-12-12 12:31:30 | 2026-12-12 12:40:42 |
+| eff37a1b-f8a8-4974-bc38-8d9b4a16f317 | main | Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 45 | 100 | 0 | 161,950 | 6,674,410 | 29,406 | 0 | 0 | 0:05:33.976 | 0:08:47.791 | 2026-12-12 12:31:30 | 2026-12-12 12:42:28 |
+| a3675d4ca08378fc7 | reviewer | Review Task-18 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 18 | 40 | 94,689 | 0 | 1,312,440 | 13,620 | 0 | 0 | 0:02:41.940 | 0:02:47.891 | 2026-12-12 12:36:34 | 2026-12-12 12:42:21 |
+| a273bf6401ecae518 | security | Security review Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 24 | 82,917 | 0 | 637,112 | 12,306 | 0 | 0 | 0:02:24.834 | 0:02:27.262 | 2026-12-12 12:36:40 | 2026-12-12 12:42:13 |
+| **Total** |  |  |  |  |  |  |  | 73 | 164 | 177,606 | 161,950 | 8,623,962 | 55,332 | 0 | 0 | 0:10:40.750 | 0:14:02.944 | 2026-12-12 12:31:30 | 2026-12-12 12:42:28 |

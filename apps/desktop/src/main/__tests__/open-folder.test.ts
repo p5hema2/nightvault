@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, afterAll, vi } from 'vitest';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openFolder } from '../open-folder';
@@ -29,11 +29,12 @@ describe('openFolder', () => {
   it('opens a directory and passes on what the shell answers', async () => {
     const { dir } = await tree();
     const open = vi.fn(async () => '');
-    expect(await openFolder(dir, open)).toEqual({ ok: true });
+    // A platform named, or on a Mac the temp folder resolves to /private/var and the path differs.
+    expect(await openFolder(dir, open, 'linux')).toEqual({ ok: true });
     expect(open).toHaveBeenCalledWith(dir);
 
     const refusing = vi.fn(async () => 'Failed to open path');
-    expect(await openFolder(dir, refusing)).toEqual({
+    expect(await openFolder(dir, refusing, 'linux')).toEqual({
       ok: false,
       missing: false,
       error: 'Failed to open path',
@@ -73,11 +74,14 @@ describe('openFolder', () => {
     }
     // A link to a bundle is judged, and would be opened, by where it leads.
     const link = path.join(dir, 'link');
-    await symlink(app, link);
+    // A junction: Windows makes one without admin rights; elsewhere the type is ignored.
+    await symlink(app, link, 'junction');
     expect(await openFolder(link, open, 'darwin')).toMatchObject({ ok: false, missing: false });
     expect(open).not.toHaveBeenCalled();
     // A plain folder still opens there, and elsewhere a bundle is only a folder.
     expect(await openFolder(dir, open, 'darwin')).toEqual({ ok: true });
+    // There the path checked is the path opened.
+    expect(open).toHaveBeenLastCalledWith(await realpath(dir));
     expect(await openFolder(app, open, 'win32')).toEqual({ ok: true });
   });
 
