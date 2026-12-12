@@ -1,0 +1,109 @@
+---
+id: Task-17
+title: 'Import: a fourth column, the share folder, showing per event whether it is shared yet'
+scope: [implementation]
+type: feature
+status: todo
+prio: P2
+target_version:
+milestone:
+released_in:
+effort: M
+estimate: 5000000
+depends: [Task-13]
+touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts]
+created: '2026-12-12T08:01+01:00'
+statusdate: '2026-12-12T08:01+01:00'
+touched: '2026-12-12T08:02+01:00'
+---
+
+# Task-17 · Import: a fourth column, the share folder, showing per event whether it is shared yet
+
+[Intro](#intro) · [User Story](#user-story) · [Acceptance Criteria](#acceptance-criteria) · [Demarcation](#demarcation) · [Developer Notice](#developer-notice) · [UAT](#uat) · [Needs input](#needs-input) · [Work log](#work-log) · [Agent Breakdown](#agent-breakdown)
+
+## Intro
+
+Martin's material goes through four places: the cards (sources), the sessions (where he assigns), the target
+(`D:\Aufnahmen\Zu Bearbeiten`, where culling and editing start) and the share (`G:\Meine Ablage\Aufnahmen`, a Google
+Drive folder shared with the DJs to download from). The import view of Task-13 shows the first three. He wants the
+fourth beside them:
+
+> "Diese Spalte ist dann meine Share-Ablage … Hat im Endeffekt dieselbe Darstellung wie Ziel. Hier soll erstmal noch
+> kein Feature hinzukommen, welches irgendetwas hin und her kopiert … es gibt bis jetzt keine goldene Regel, was ich
+> in den Share-Ordner übertrage … Allerdings … mindestens zu sehen, Event X hat im Ziel einen Ordner und hat im Share
+> einen Ordner, beziehungsweise hat im Share noch keinen Ordner, dass ich weiß, okay, hier muss ich noch
+> weiterarbeiten." (Martin, 2026-12-12)
+
+The share holds the same `YYYY-MM-DD - Event` folders (21 on 2026-12-12), but laid out by hand: files straight in the
+event folder (`2026-08-22 - Kunstland #10 Main - 1 - Silent Tip.mp3` and `.wav`), sub-folders per DJ (`Benksi`), and a
+`desktop.ini` from Drive — not Task-10's `Photo`/`Video`/`Audio`/device layout.
+
+## User Story
+
+As Martin, I want the import view to show my share folder as a fourth column beside the target, with each event marked
+as shared or not yet shared, so that I see at a glance which events I still have to work on and hand to the DJs.
+
+## Acceptance Criteria
+
+- **Fourth column *Share*:** right of *Ziel*, with the same header row (title · short info · ☰) and the same event
+  boxes (title, devices where known, the three rows *Videos*, *Fotos*, *Audio* with count and GB). Its folder is chosen
+  in its ☰ and remembered like the target folder; without one, the column says so and offers the choice.
+- **Read only:** the column copies, moves, renames and deletes nothing, and accepts no drop.
+- **Matching:** an event of the target and one of the share are the same event when date and name match, the name as
+  the target already compares names (case, NFC and `Überschall`/`Ueberschall`/`Uberschall` folded).
+- **Shared or not:** every target event box shows a hint *im Share* or *noch nicht im Share*; every share event box
+  without a target counterpart shows *nur im Share*. A matched pair is drawn on one height where the layout allows, or
+  linked by a thin grey line without an arrowhead (no data flow).
+- **Order:** the share events matching the target's upper list first, the rest folded under *Weitere im Share (N)*,
+  as the target folds its own.
+- **Counting:** a share event's rows count its files by type, recursively, whatever its sub-folders are called;
+  `desktop.ini` and hidden files are not counted.
+- **Layout:** four columns fit at 1440 px and still at 1280 px without horizontal scrolling; the sticky header row and
+  footer span all four.
+
+## Demarcation
+
+Touches: the import view's layout and arrows (a fourth column), reading a second root's events and their totals, the
+matching of target and share events. Not touched: any copy to or from the share (no rule yet, by Martin's word), the
+sessions, the run, the delete, renaming old folders (Task-12).
+
+## Developer Notice
+
+**Model:** the target column of Task-13 in `apps/desktop/src/renderer/src/components/ImportView.tsx` and its readers in
+`apps/desktop/src/main/import.ts` (`listEvents`, `eventTotals` / `totalsOf`); the name folding of Task-9 for matching.
+
+- **Totals by file, not by folder.** `totalsOf` counts the `Photo`/`Video`/`Audio` folders of Task-10's layout; a share
+  event has none of them, so it needs the same totals counted per file by its type (`media.ts`), recursively.
+- **G: is Google Drive for desktop, a streamed drive.** Listing and `stat` are served from Drive's metadata; reading a
+  file's content downloads it. Read names and sizes only — no exifr, no ExifTool, no hashing, no thumbnails — and
+  expect a listing to be slow or to fail when Drive is offline: the column then says so and the other three work on.
+- The share folder is a setting of its own beside the target folder, not derived from it.
+- No real device serial numbers anywhere: fixtures, tests, docs.
+
+**Estimate:** 5 M W at `high`, size M. Comparables among the landed import tickets: Task-6 (the event proposal, 3.1 M
+actual) and Task-13 (the three-column view, 13 M estimated). A fourth column reusing the target's box and readers,
+plus per-file totals and the matching: Task-6 and about half again.
+
+## UAT
+
+**What to do:**
+
+1. *Import*; target ☰: `D:\Aufnahmen\Zu Bearbeiten`; share ☰: `G:\Meine Ablage\Aufnahmen`.
+2. Read the hints: an event folder in both shows *im Share* on the target side, one only in the target *noch nicht im
+   Share*, an older one only in the share *nur im Share* under *Weitere im Share*.
+3. Compare the counts of one share event with Explorer (files by type, its DJ sub-folders included).
+4. Resize to 1280 px. Restart the app: the share folder is remembered.
+5. Pause Google Drive (offline), open *Import* again: the share column says it cannot read the folder; the rest
+   works.
+
+**What to expect:** four columns; nothing is written to the share.
+
+## Needs input
+
+## Work log
+
+## Agent Breakdown
+
+_Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
+
+_No agent runs recorded._
