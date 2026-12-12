@@ -11,7 +11,7 @@ import path from 'node:path';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
-const { eventTotals, parseWindowsVolumes } = await import('../import');
+const { eventTotals, listShare, parseWindowsVolumes } = await import('../import');
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -72,6 +72,58 @@ describe('eventTotals', () => {
   it('gives a missing folder nothing', async () => {
     const [totals] = await eventTotals([path.join(tmpdir(), 'no-such-event-folder-xyz')]);
     expect(totals!.totals.Photo).toEqual({ files: 0, bytes: 0 });
+    expect(totals!.devices).toEqual([]);
+  });
+});
+
+describe('the share folder (Task-17)', () => {
+  /** A share laid out by hand: files straight in the event, a folder per DJ, Drive's desktop.ini. */
+  async function share(): Promise<string> {
+    const root = await mkdtemp(path.join(tmpdir(), 'import-share-'));
+    roots.push(root);
+    const put = async (rel: string, bytes: number): Promise<void> => {
+      await mkdir(path.dirname(path.join(root, rel)), { recursive: true });
+      await writeFile(path.join(root, rel), Buffer.alloc(bytes));
+    };
+    const night = '2026-08-22 - Kunstland #10 Main';
+    await put(`${night}/2026-08-22 - Kunstland #10 Main - 1 - Silent Tip.mp3`, 20);
+    await put(`${night}/2026-08-22 - Kunstland #10 Main - 1 - Silent Tip.wav`, 40);
+    await put(`${night}/Benksi/2026-08-22 23-00-00-000.mp4`, 100);
+    await put(`${night}/Benksi/Fotos/2026-08-22 23-10-00-000.jpg`, 8);
+    await put(`${night}/desktop.ini`, 3);
+    await put(`${night}/.hidden/x.jpg`, 5);
+    await put('2026-09-05 - Überschall/a.jpg', 1);
+    await put('Vorlagen/b.jpg', 1);
+    await put('desktop.ini', 1);
+    return root;
+  }
+
+  it('lists the event folders by name, and nothing else', async () => {
+    const root = await share();
+    const listing = await listShare(root);
+    expect(listing.error).toBeUndefined();
+    expect(listing.events.map((e) => [e.name, e.date, e.event])).toEqual([
+      ['2026-08-22 - Kunstland #10 Main', '2026-08-22', 'Kunstland #10 Main'],
+      ['2026-09-05 - Überschall', '2026-09-05', 'Überschall'],
+    ]);
+    expect(listing.events[0]!.path).toBe(path.join(root, '2026-08-22 - Kunstland #10 Main'));
+  });
+
+  it('says why a share cannot be listed, as when Drive is offline', async () => {
+    const listing = await listShare(path.join(tmpdir(), 'no-such-share-xyz'));
+    expect(listing.events).toEqual([]);
+    expect(listing.error).toMatch(/ENOENT/);
+  });
+
+  it('counts a share event by file type, whatever its folders are called', async () => {
+    const root = await share();
+    const [totals] = await eventTotals([path.join(root, '2026-08-22 - Kunstland #10 Main')]);
+    // desktop.ini is no medium, a hidden folder is skipped; there are no device folders.
+    expect(totals!.totals).toEqual({
+      Photo: { files: 1, bytes: 8 },
+      Video: { files: 1, bytes: 100 },
+      Audio: { files: 2, bytes: 60 },
+    });
     expect(totals!.devices).toEqual([]);
   });
 });

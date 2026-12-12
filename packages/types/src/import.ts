@@ -100,6 +100,17 @@ export interface ExistingEvent {
   last: number | null;
 }
 
+/**
+ * The share folder's events (Task-17): its `YYYY-MM-DD - Event` folders, by name alone. The share
+ * is laid out by hand and often a streamed drive, so nothing below the folder is read here.
+ */
+export interface ShareListing {
+  root: string;
+  events: Pick<ExistingEvent, 'path' | 'name' | 'date' | 'event'>[];
+  /** Why the folder could not be listed: missing, offline, refused. */
+  error?: string;
+}
+
 export interface ImportPlanRequest {
   /** `<root>/YYYY-MM-DD - Event`, already validated. */
   eventFolder: string;

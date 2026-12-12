@@ -71,6 +71,8 @@ describe('store', () => {
         // The import's defaults: Martin's folder for events still to edit, and the
         // 90-minute session gap legacy/rename-by-date used.
         importRoot: 'D:\\Aufnahmen\\Zu Bearbeiten',
+        // No share folder until one is chosen: the column then offers the choice (Task-17).
+        importShareRoot: '',
         importGapMinutes: 90,
       });
     });

@@ -4,12 +4,13 @@ import {
   type Arrowhead,
   type BoxGeometry,
   type EventLink,
+  type PairLink,
   type SourceLink,
   type Stroke,
 } from '../../lib/flow-arrows';
 
 /**
- * The arrows between the three columns, an SVG layer over the content. It lives inside the page's
+ * The arrows between the columns, an SVG layer over the content. It lives inside the page's
  * one scroller, so scrolling moves it with the boxes and needs no new measure; a resize, a box
  * growing or any change of ticks, gap or assignment re-measures — after every render, and from a
  * ResizeObserver on the content and its columns.
@@ -22,11 +23,14 @@ export function FlowLayer({
   container,
   sourceLinks,
   eventLinks,
+  pairLinks,
   highlight,
 }: {
   container: React.RefObject<HTMLElement | null>;
   sourceLinks: readonly SourceLink[];
   eventLinks: readonly EventLink[];
+  /** Target and share events of one name: thin grey lines, no heads. */
+  pairLinks: readonly PairLink[];
   /** The hovered box: its paths stand out, the rest fade. */
   highlight: string | null;
 }): React.JSX.Element {
@@ -74,8 +78,8 @@ export function FlowLayer({
   }, [container, measure]);
 
   const { strokes, heads } = useMemo(
-    () => flow(boxes, sourceLinks, eventLinks),
-    [boxes, sourceLinks, eventLinks],
+    () => flow(boxes, sourceLinks, eventLinks, pairLinks),
+    [boxes, sourceLinks, eventLinks, pairLinks],
   );
 
   const lit = (item: { keys: string[] }): boolean =>
@@ -89,7 +93,13 @@ export function FlowLayer({
       const own = lines.filter((s) => s.lane === lane);
       own.forEach((s, i) =>
         out.push(
-          <path key={`h${on}${lane}${i}`} d={s.d} fill="none" stroke={HALO} strokeWidth={7} />,
+          <path
+            key={`h${on}${lane}${i}`}
+            d={s.d}
+            fill="none"
+            stroke={HALO}
+            strokeWidth={s.thin ? 5 : 7}
+          />,
         ),
       );
       own.forEach((s, i) =>
@@ -99,7 +109,7 @@ export function FlowLayer({
             d={s.d}
             fill="none"
             stroke={s.color}
-            strokeWidth={highlight !== null && on ? 2.5 : 2}
+            strokeWidth={s.thin ? 1 : highlight !== null && on ? 2.5 : 2}
             opacity={on ? 1 : 0.16}
             data-testid="flow-line"
             data-lane={lane}

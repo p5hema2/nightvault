@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts]
 created: '2026-12-12T08:01+01:00'
 statusdate: '2026-12-12T08:07+01:00'
-touched: '2026-12-12T08:07+01:00'
+touched: '2026-12-12T08:16+01:00'
 ---
 
 # Task-17 · Import: a fourth column, the share folder, showing per event whether it is shared yet
@@ -106,8 +106,40 @@ plus per-file totals and the matching: Task-6 and about half again.
 
 ## Work log
 
+### 2026-12-12 — analysed and built: Task-13 at `uat` on origin/main; no question open
+
+No code agent in the project (`agents.mjs`: "no agent for: code"), so the session builds every part itself. Design:
+no new round — the column is the target's header and box as they are (`docs/design/import/BRIEF-3.md`, rule 1), read
+only, laid out by the ticket's criteria; the design README says so. Technical decisions, by the architecture goal:
+
+- **A channel of its own, `LIST_SHARE`:** `listEvents` answers an unreadable root with `[]`, right for a target typed
+  half-way, wrong for a share on Drive, where offline is the common case and an empty column would read as "nothing
+  shared". `listShare` returns `{ root, events, error? }`; both share one `eventFoldersIn` (readdir + folder-name
+  parse). No span is read for a share: nothing needs it, and a streamed drive should be asked as little as possible.
+- **Totals reuse `EVENT_TOTALS`:** `totalsOf` already counts every medium below a folder by extension, recursively,
+  skipping hidden folders; `desktop.ini` is no medium. A share event has no `Photo/` etc., so its device line is `–`.
+  Its totals are a state of their own (`shareTotals`), kept through a copy, which never touches the share.
+- **Matching** is `name === name` on the folder name; hints only while the share listing is current and readable, and
+  *nur im Share* only while the target's listing is current, so neither side ever shows a wrong hint.
+- **Order:** the share's upper list follows the target's upper list (its existing events, in its order); the rest
+  folds under *Weitere im Share (N)*, newest first, as the target folds its own.
+- **Pairs:** a thin grey line without a head (`PairLink` in `flow-arrows.ts`, 1 px, `#6b7280`) wherever both boxes are
+  shown; aligning heights was not built, as the lines answer the criterion in every case.
+- **Layout:** tracks `1fr 1fr 1.25fr 1fr`, 48 px gaps, `max-w-[1600px]` on band, content and footer: the target's box
+  carries a fifth figure (+new) and needs ~287 px. Measured on the built renderer with a stubbed `window.api`: 1280 px
+  gives 258/258/322/258, 1440 px 296/296/369/296, no horizontal scroll and no clipped row. The *Quellen* ☰ menu is now
+  anchored left, as a 330 px menu right-anchored in a 258 px first column ran off the screen.
+- **The share root** is `importShareRoot` in the session store, default `''`: the column then says so and offers the
+  choice. Choosing it is no edit of the import (the run's report stays).
+
+Checks green: format:check, lint (no new warning), typecheck, test (desktop 520, image-utils 582, mock-card 18), build.
+No external reviewer is configured (`external-review.mjs --list`: exit 3).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 864334e2-be1d-4311-a55e-d96b7c4031e4 | main | Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 50 | 102 | 0 | 388,115 | 8,652,033 | 39,024 | 0 | 0 | 0:07:05.045 | 0:08:36.612 | 2026-12-12 07:07:27 | 2026-12-12 07:16:00 |
+| **Total** |  |  |  |  |  |  |  | 50 | 102 | 0 | 388,115 | 8,652,033 | 39,024 | 0 | 0 | 0:07:05.045 | 0:08:36.612 | 2026-12-12 07:07:27 | 2026-12-12 07:16:00 |

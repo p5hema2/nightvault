@@ -44,6 +44,7 @@ import type {
   ImportRunEvent,
   ImportRunRequest,
   ImportRunResult,
+  ShareListing,
 } from '@photo-culler/types';
 import {
   DESTINATIONS,
@@ -456,31 +457,48 @@ async function namesIn(dir: string): Promise<string[]> {
  * unreadable root gives none — the root may be typed half-way.
  */
 export async function listEvents(root: string): Promise<ExistingEvent[]> {
-  let entries;
+  let folders;
   try {
-    entries = await readdir(root, { withFileTypes: true });
+    folders = await eventFoldersIn(root);
   } catch {
     return [];
   }
-  const events = await Promise.all(
-    entries.map(async (entry): Promise<ExistingEvent | null> => {
-      const parsed = entry.isDirectory() ? parseEventFolderName(entry.name) : null;
-      if (!parsed) return null;
-      const folder = path.join(root, entry.name);
-      const names = await Promise.all(DESTINATIONS.map((d) => namesIn(path.join(folder, d))));
+  return Promise.all(
+    folders.map(async (folder): Promise<ExistingEvent> => {
+      const names = await Promise.all(DESTINATIONS.map((d) => namesIn(path.join(folder.path, d))));
       const span = captureSpan(names.flat());
-      return {
-        path: folder,
-        name: entry.name,
-        ...parsed,
-        first: span?.first ?? null,
-        last: span?.last ?? null,
-      };
+      return { ...folder, first: span?.first ?? null, last: span?.last ?? null };
     }),
   );
-  return events
-    .filter((e): e is ExistingEvent => e !== null)
+}
+
+/**
+ * The `YYYY-MM-DD - Event` folders directly under `root`, by name. Throws when `root` cannot be
+ * listed.
+ */
+async function eventFoldersIn(root: string): Promise<ShareListing['events']> {
+  const entries = await readdir(root, { withFileTypes: true });
+  return entries
+    .flatMap((entry) => {
+      const parsed = entry.isDirectory() ? parseEventFolderName(entry.name) : null;
+      return parsed ? [{ path: path.join(root, entry.name), name: entry.name, ...parsed }] : [];
+    })
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/**
+ * The share folder's events (Task-17), by name alone: the share is laid out by hand — files
+ * straight in the event folder, a folder per DJ — so there is no `Photo/` to take a span from, and
+ * it is usually Google Drive for desktop, where reading a file's content downloads it. Unlike the
+ * target, an unreadable share says why: Drive offline is the common case, and an empty column
+ * would read as "nothing shared".
+ */
+export async function listShare(root: string): Promise<ShareListing> {
+  try {
+    return { root, events: await eventFoldersIn(root) };
+  } catch (err) {
+    return { root, events: [], error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /** The type an existing event's file counts as, by its extension; null for anything else. */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { flow, lanes, route, type BoxGeometry } from '../lib/flow-arrows';
+import { PAIR_COLOR, flow, lanes, route, type BoxGeometry } from '../lib/flow-arrows';
 
 /** A box of the three columns, its rows 22 px apart. */
 const box = (left: number, top: number): BoxGeometry => ({
@@ -122,5 +122,23 @@ describe('flow', () => {
       [{ session: 'x:9', event: 'e:1', color: 'pink', keys: [] }],
     );
     expect(strokes).toHaveLength(0);
+  });
+
+  it('ties an event to its share folder by a thin grey line without a head (Task-17)', () => {
+    const { strokes, heads } = flow(
+      { ...boxes, 'h:1': box(1200, 0), 'h:2': box(1200, 200) },
+      [],
+      [],
+      [
+        { event: 'e:1', share: 'h:1', keys: ['e:1', 'h:1'] },
+        // Its share box not shown (folded): no line.
+        { event: 'e:1', share: 'h:9', keys: [] },
+      ],
+    );
+    expect(heads).toHaveLength(0);
+    expect(strokes).toHaveLength(1);
+    expect(strokes[0]).toMatchObject({ color: PAIR_COLOR, thin: true, keys: ['e:1', 'h:1'] });
+    // Level boxes: straight across, from the event's edge to the share's, at the middle row.
+    expect(strokes[0]!.d).toBe('M1100 92H1200');
   });
 });

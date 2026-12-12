@@ -14,6 +14,7 @@ import type {
   EventTotals,
   ImportDrive,
   ExistingEvent,
+  ShareListing,
   ImportPlanRequest,
   ImportPlanResult,
   ImportCheckResult,
@@ -64,6 +65,8 @@ export const IPC_CHANNELS = {
   READ_CARD_PROGRESS: 'import:read-card-progress',
   /** The event folders under the import root, with their capture-time spans. Reads only. */
   LIST_EVENTS: 'import:list-events',
+  /** The event folders of the share folder, by name; an unreadable one says why. Reads only. */
+  LIST_SHARE: 'import:list-share',
   /** What event folders hold, counted and sized by file type. Reads only. */
   EVENT_TOTALS: 'import:event-totals',
   /** The plan of an import into one event folder. Writes nothing. */
@@ -131,6 +134,8 @@ export interface SessionConfig {
   focusPeakingThreshold: number;
   /** Where event folders are created by an import. */
   importRoot: string;
+  /** The share folder the import view shows beside the target, read only; '' for none. */
+  importShareRoot: string;
   /** Minutes without a capture that start a new session, 1-1440. */
   importGapMinutes: number;
 }
@@ -496,6 +501,8 @@ export interface ElectronAPI {
    * names in its `Photo/`, `Video/`, `Audio/` and their device folders. `readdir` only; an unreadable root gives none.
    */
   listEvents: (root: string) => Promise<ExistingEvent[]>;
+  /** The `YYYY-MM-DD - Event` folders directly under the share folder `root`. `readdir` only. */
+  listShare: (root: string) => Promise<ShareListing>;
   /** What each of `folders` holds, counted and sized by file type. Reads only. */
   eventTotals: (folders: string[]) => Promise<EventTotals[]>;
   /** What importing files into an event folder would do. Reads only; nothing is written. */
