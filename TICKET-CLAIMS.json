@@ -12,6 +12,18 @@
       "status": "wip",
       "pr": "-",
       "title": "Import: a card swapped while the view is open is read anew, and the footer has a Neu einlesen button"
+    },
+    {
+      "id": "Task-19",
+      "lane": "DESKTOP-BFCGO7I/lane-2",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-12T12:47:29.000Z",
+      "branch": "feat/task-19-import-rename-an-existing-event-folder",
+      "size": "M",
+      "status": "wip",
+      "pr": "-",
+      "title": "Import: rename an existing event folder of the target or the share in its box"
     }
   ]
 }
