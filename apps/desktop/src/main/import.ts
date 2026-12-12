@@ -357,16 +357,26 @@ interface FileFacts {
 function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolean {
   if (media.has(entry.src)) return true;
   const owner = entry.companionOf;
-  if (owner === undefined || !media.has(owner)) return false;
-  if (path.dirname(entry.src) !== path.dirname(owner)) return false;
+  return owner !== undefined && media.has(owner) && companionStem(entry.src, owner) > 0;
+}
+
+/**
+ * The length of the stem by which `file` travels with the medium `owner` under the planner's rule,
+ * 0 when it does not: the planner offers a companion to the medium with the longest such stem.
+ */
+function companionStem(file: string, owner: string): number {
+  if (path.dirname(file) !== path.dirname(owner)) return 0;
+  const name = path.basename(file);
   // A companion is never media of its own: a clip the read put under Video, named like a take or a
   // photo, is not deleted on the strength of a file beside it — by a crafted request or otherwise.
-  if (isCardMedia(path.basename(entry.src))) return false;
+  if (isCardMedia(name)) return 0;
   const stem = path.parse(owner).name;
   const take = isAudioFile(owner) ? splitTake(stem)?.take : undefined;
   const proxy = isVideoFile(owner) ? proxyStem(stem) : null;
-  const name = path.basename(entry.src);
-  return [stem, take, proxy].some((s) => s && name.startsWith(`${s}.`));
+  return Math.max(
+    0,
+    ...[stem, take, proxy].map((s) => (s && name.startsWith(`${s}.`) ? s.length : 0)),
+  );
 }
 
 /**
@@ -751,6 +761,7 @@ interface Preflight extends ImportCheckResult {
  */
 async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): Promise<Preflight> {
   const { sources, events } = request;
+  const marked = request.marked ?? [];
   const checks: ImportCheck[] = [];
   const add = (name: string, problem: string | null, detail?: string): void => {
     checks.push(
@@ -773,12 +784,13 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
           : 'kein Ordner der Form JJJJ-MM-TT - Event';
     return problem === null ? null : `${eventFolder}: ${problem}`;
   };
+  // A run of marked files alone copies nothing, and has no event folder to name (Task-16).
   add(
     'Eventname',
-    events.length === 0
+    events.length === 0 && marked.length === 0
       ? 'kein Event-Ordner'
       : first(events.map((e) => nameProblem(e.eventFolder))),
-    events.map((e) => path.basename(e.eventFolder)).join(', '),
+    events.map((e) => path.basename(e.eventFolder)).join(', ') || 'keiner: nur Löschen',
   );
 
   // Main decides what it writes, whatever the renderer sent: only from the card that was read,
@@ -805,6 +817,22 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
   const stray = events.map(strayIn).find((e) => e !== undefined);
   const foreign = copies.find((e) => !sources.some((source) => below(e.src, source)));
   add('Ziele im Event-Ordner', stray ? `${stray.targetPath} liegt nicht darin` : null);
+  // A file is in a run as a copy or as marked, never both: a marked file that is also copied would
+  // have its original deleted on the strength of a mark, not of a verified copy.
+  if (marked.length > 0) {
+    const planned = new Set(events.flatMap((e) => e.entries.map((entry) => entry.src)));
+    const both = marked.find((m) => planned.has(m));
+    const astray = marked.find((m) => !sources.some((source) => below(m, source)));
+    add(
+      'Zum Löschen markiert',
+      both
+        ? `${both} ist markiert und geplant`
+        : astray
+          ? `${astray} liegt in keiner Quelle (${sources.join(', ')})`
+          : null,
+      `${marked.length} Dateien, nicht kopiert`,
+    );
+  }
   add(
     'Quellen auf der Karte',
     sources.length === 0
@@ -860,7 +888,7 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
     for (const a of anchors) add('Schreibprobe', await writeProbe(a), a);
   }
 
-  if (platform === 'win32') {
+  if (platform === 'win32' && destinations.length > 0) {
     const deepest = Math.max(
       ...destinations.map((f) => f.length),
       ...targetFolders.map((f) => f.length),
@@ -1033,9 +1061,59 @@ interface VerifiedCopy {
 }
 
 /**
- * The last run's verified copies: the only files `deleteImported` may ever remove. Kept here and
- * not taken from the renderer, which decides what to offer, never what is deleted. A restart
- * forgets it, and so does the next run — deleting is offered only in the run that copied.
+ * A file the user marked for deletion (Task-16), with its size and mtime as the read found them —
+ * null when no read of the run's sources found it: then it is reported, never deleted.
+ */
+interface MarkedFile {
+  src: string;
+  facts: FileFacts | null;
+}
+
+/**
+ * What a run deletes without a copy: each marked medium, and every file the walk saw that travels
+ * with one under the planner's rule — its XMP, a THM, a clip's proxy, a take's `.bin` — where no
+ * medium left unmarked has as good a claim on it (`companionStem`: the longest stem owns it). A
+ * file the run plans is never one of them; it is copied, and only a verified copy deletes it.
+ */
+function markedFiles(
+  marked: readonly string[],
+  readMedia: ReadonlySet<string>,
+  readFacts: ReadonlyMap<string, FileFacts>,
+  planned: ReadonlySet<string>,
+): MarkedFile[] {
+  const out: MarkedFile[] = [];
+  const mine = new Set<string>();
+  for (const src of new Set(marked)) {
+    if (planned.has(src)) continue;
+    const facts = readMedia.has(src) ? (readFacts.get(src) ?? null) : null;
+    out.push({ src, facts });
+    if (facts) mine.add(src);
+  }
+  const dirs = new Set([...mine].map((m) => path.dirname(m)));
+  const mediaIn = new Map<string, string[]>();
+  for (const m of readMedia) {
+    const dir = path.dirname(m);
+    if (dirs.has(dir)) mediaIn.set(dir, [...(mediaIn.get(dir) ?? []), m]);
+  }
+  for (const [file, facts] of readFacts) {
+    const dir = path.dirname(file);
+    if (!dirs.has(dir) || readMedia.has(file) || planned.has(file)) continue;
+    let best = 0;
+    let owners: string[] = [];
+    for (const m of mediaIn.get(dir) ?? []) {
+      const n = companionStem(file, m);
+      if (n > best) [best, owners] = [n, [m]];
+      else if (n > 0 && n === best) owners.push(m);
+    }
+    if (best > 0 && owners.every((o) => mine.has(o))) out.push({ src: file, facts });
+  }
+  return out;
+}
+
+/**
+ * The last run's verified copies and marked files: the only files `deleteImported` may ever remove.
+ * Kept here and not taken from the renderer, which decides what to offer, never what is deleted. A
+ * restart forgets it, and so does the next run — deleting is offered only in the run that copied.
  */
 let lastRun: {
   id: number;
@@ -1044,6 +1122,7 @@ let lastRun: {
   verified: VerifiedCopy[];
   /** The run's entries that are not in `verified`. */
   kept: number;
+  marked: MarkedFile[];
 } | null = null;
 let runCount = 0;
 
@@ -1179,12 +1258,19 @@ export async function executeImport(
   const count = (status: ImportCopyStatus): number =>
     results.filter((r) => r.status === status).length;
   const runId = ++runCount;
+  const marked = markedFiles(
+    request.marked ?? [],
+    readMedia,
+    readFacts,
+    new Set(entries.map(({ entry }) => entry.src)),
+  );
   lastRun = {
     id: runId,
     sources: request.sources,
     eventFolders: request.events.map((e) => e.eventFolder),
     verified,
     kept: entries.length - verified.length,
+    marked,
   };
   return {
     results,
@@ -1193,6 +1279,7 @@ export async function executeImport(
     failed: count('failed'),
     stopped,
     runId,
+    marked: marked.filter((m) => m.facts !== null).length,
   };
 }
 
@@ -1202,17 +1289,28 @@ export async function executeImport(
 const appleDouble = (file: string): string =>
   path.join(path.dirname(file), `._${path.basename(file)}`);
 
+/** Why an unlink was refused, in the report's words: a locked card is the common case. */
+function refusal(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  if (code === 'EROFS' || code === 'EPERM' || code === 'EACCES') {
+    return 'schreibgeschützt oder kein Zugriff — nicht gelöscht';
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
 /**
- * Delete from the card the originals of the run `runId`'s verified copies — those and nothing
- * else: an `already-there` file was matched by size and its first 64 kB only, a failed or
- * unreached one has no copy, and a file the run never planned is not known here at all. Ported
- * from rename-by-date's delete step (rename-by-date.pl:2284-2343).
+ * Delete from the card the originals of the run `runId`'s verified copies, and the files the user
+ * marked for deletion in it — those and nothing else: an `already-there` file was matched by size
+ * and its first 64 kB only, a failed or unreached one has no copy, and a file the run neither
+ * planned nor was told is marked is not known here at all. Ported from rename-by-date's delete step
+ * (rename-by-date.pl:2284-2343).
  *
  * Right before each unlink the copy must still be there, the original and the copy must both still
  * have the size the copy was verified at, and the original its mtime then: a card swapped at the
  * same mount point, where one camera's RAW frames all share a size, or a target culled since,
- * leaves its original where it is. The original's AppleDouble twin goes with it. Taken once — a second call
- * with the same id finds nothing to delete.
+ * leaves its original where it is. A marked file has no copy, so its size and mtime as the read
+ * found them are the whole guard, compared exactly. Each file's AppleDouble twin goes with it.
+ * Taken once — a second call with the same id finds nothing to delete.
  */
 export async function deleteImported(runId: number): Promise<ImportDeleteResult> {
   const run = lastRun;
@@ -1220,6 +1318,7 @@ export async function deleteImported(runId: number): Promise<ImportDeleteResult>
     return {
       deleted: 0,
       kept: 0,
+      marked: 0,
       failed: [],
       error: 'Löschen geht nur gleich nach dem Kopieren, im selben Lauf — nichts gelöscht',
     };
@@ -1232,6 +1331,7 @@ export async function deleteImported(runId: number): Promise<ImportDeleteResult>
         return {
           deleted: 0,
           kept: run.kept + run.verified.length,
+          marked: 0,
           failed: [],
           error: `${source} liegt in ${eventFolder} — nichts gelöscht`,
         };
@@ -1259,15 +1359,37 @@ export async function deleteImported(runId: number): Promise<ImportDeleteResult>
       failed.push({ src: file.src, reason: problem });
       continue;
     }
-    try {
-      await unlink(file.src);
-    } catch (err) {
-      failed.push({ src: file.src, reason: err instanceof Error ? err.message : String(err) });
+    if (await removed(file.src, failed)) deleted += 1;
+  }
+
+  let marked = 0;
+  for (const { src, facts } of run.marked) {
+    const now = facts ? await stat(src).catch(() => null) : null;
+    const problem = !facts
+      ? 'nicht beim Einlesen gefunden — nicht gelöscht'
+      : !now?.isFile()
+        ? 'nicht mehr vorhanden'
+        : now.size !== facts.size || now.mtimeMs !== facts.mtimeMs
+          ? 'anders als beim Einlesen (andere Karte?) — nicht gelöscht'
+          : null;
+    if (problem) {
+      failed.push({ src, reason: problem });
       continue;
     }
-    deleted += 1;
-    // Absent on most cards; a twin that will not go is harmless metadata, never reported.
-    await unlink(appleDouble(file.src)).catch(() => undefined);
+    if (await removed(src, failed)) marked += 1;
   }
-  return { deleted, kept: run.kept, failed };
+  return { deleted, kept: run.kept, marked, failed };
+}
+
+/** Unlink a file of the card and its AppleDouble twin; a refusal goes into `failed`. */
+async function removed(file: string, failed: ImportDeleteFailure[]): Promise<boolean> {
+  try {
+    await unlink(file);
+  } catch (err) {
+    failed.push({ src: file, reason: refusal(err) });
+    return false;
+  }
+  // Absent on most cards; a twin that will not go is harmless metadata, never reported.
+  await unlink(appleDouble(file)).catch(() => undefined);
+  return true;
 }

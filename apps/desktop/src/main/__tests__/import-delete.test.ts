@@ -4,6 +4,7 @@ import { describe, it, expect, afterAll, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
   appendFile,
+  chmod,
   copyFile,
   mkdir,
   mkdtemp,
@@ -227,7 +228,7 @@ describe('deleting the originals', () => {
       expect(await readdir(path.join(zwei, LUMIX))).toHaveLength(two!.length);
 
       const deleted = await deleteImported(result.runId!);
-      expect(deleted).toEqual({ deleted: result.copied, kept: 0, failed: [] });
+      expect(deleted).toEqual({ deleted: result.copied, kept: 0, marked: 0, failed: [] });
       for (const f of [...one!, ...two!, ...three!]) await expect(stat(f.path)).rejects.toThrow();
     },
     SLOW,
@@ -305,7 +306,7 @@ describe('deleting the originals', () => {
       const before = await tree(card);
 
       const deleted = await deleteImported(second.runId!);
-      expect(deleted).toEqual({ deleted: two!.length, kept: one!.length, failed: [] });
+      expect(deleted).toEqual({ deleted: two!.length, kept: one!.length, marked: 0, failed: [] });
       for (const f of one!) await expect(stat(f.path)).resolves.toBeDefined();
       for (const f of two!) await expect(stat(f.path)).rejects.toThrow();
       expect(await tree(card)).toHaveLength(before.length - two!.length);
@@ -343,7 +344,7 @@ describe('deleting the originals', () => {
       const result = await run(request);
       expect(result.copied).toBe(request.entries.length);
       const deleted = await deleteImported(result.runId!);
-      expect(deleted).toEqual({ deleted: request.entries.length, kept: 0, failed: [] });
+      expect(deleted).toEqual({ deleted: request.entries.length, kept: 0, marked: 0, failed: [] });
       await expect(stat(sidecar)).rejects.toThrow();
     },
     SLOW,
@@ -362,7 +363,12 @@ describe('deleting the originals', () => {
       const result = await run(request);
       expect(result.copied).toBe(request.entries.length);
       const deleted = await deleteImported(result.runId!);
-      expect(deleted).toEqual({ deleted: request.entries.length - 1, kept: 1, failed: [] });
+      expect(deleted).toEqual({
+        deleted: request.entries.length - 1,
+        kept: 1,
+        marked: 0,
+        failed: [],
+      });
       expect((await stat(sidecar)).isFile()).toBe(true);
     },
     SLOW,
@@ -383,7 +389,12 @@ describe('deleting the originals', () => {
 
       const result = await run(request);
       expect(result.copied).toBe(6);
-      expect(await deleteImported(result.runId!)).toEqual({ deleted: 6, kept: 0, failed: [] });
+      expect(await deleteImported(result.runId!)).toEqual({
+        deleted: 6,
+        kept: 0,
+        marked: 0,
+        failed: [],
+      });
       // What is left is the recorder's own: its system file and its empty folders.
       expect(await tree(card)).toEqual(['dr-1.sys']);
       // Take 0064 began before midnight, take 0065 after it: one event, named by each start.
@@ -414,7 +425,12 @@ describe('deleting the originals', () => {
 
       const result = await run(request);
       expect(result.copied).toBe(28);
-      expect(await deleteImported(result.runId!)).toEqual({ deleted: 28, kept: 0, failed: [] });
+      expect(await deleteImported(result.runId!)).toEqual({
+        deleted: 28,
+        kept: 0,
+        marked: 0,
+        failed: [],
+      });
       expect(await tree(card)).toEqual([]);
       expect((await tree(event)).filter((f) => f.endsWith('.lrv'))).toHaveLength(8);
     },
@@ -453,7 +469,7 @@ describe('deleting the originals', () => {
       });
       expect(result.copied).toBe(request.entries.length + 1);
       const deleted = await deleteImported(result.runId!);
-      expect(deleted).toEqual({ deleted: request.entries.length, kept: 1, failed: [] });
+      expect(deleted).toEqual({ deleted: request.entries.length, kept: 1, marked: 0, failed: [] });
       expect(await readFile(clip, 'utf8')).toBe('a video camera clip');
     },
     SLOW,
@@ -486,7 +502,199 @@ describe('deleting the originals', () => {
       ],
     });
     expect(result.copied).toBe(1);
-    expect(await deleteImported(result.runId!)).toEqual({ deleted: 0, kept: 1, failed: [] });
+    expect(await deleteImported(result.runId!)).toEqual({
+      deleted: 0,
+      kept: 1,
+      marked: 0,
+      failed: [],
+    });
     expect(await readFile(forged, 'utf8')).toBe('not a photo of the card');
   });
+});
+
+describe('deleting the files marked for deletion (Task-16)', () => {
+  it(
+    'never copies a marked session, and deletes it with the originals, its sidecars with it',
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
+      roots.push(root);
+      const card = path.join(root, 'card');
+      await writeMockCard('lumix-s5d', card, { sessions: [1, 2, 3], limit: 3 });
+      // A Lightroom sidecar beside a photo of the marked session and one of the copied session,
+      // and a file of no medium's stem: only the first follows its photo.
+      const first = (await readCard(card, () => undefined)).files;
+      const cut = buildSessions(first, 90).sessions.map((s) => s.files);
+      const sidecar = (f: CardFile): string => path.join(f.folder, `${f.name}.xmp`);
+      await writeFile(sidecar(cut[1]![0]!), 'marked sidecar');
+      await writeFile(sidecar(cut[0]![0]!), 'copied sidecar');
+      await writeFile(path.join(cut[1]![0]!.folder, 'notes.txt'), 'nobody’s');
+      const { files } = await readCard(card, () => undefined);
+      const [one, two, three] = buildSessions(files, 90).sessions.map((s) => s.files);
+
+      const event = path.join(root, 'out', '2026-09-27 - Eins');
+      const request = {
+        ...(await plan(card, event, one!)),
+        marked: two!.map((f) => f.path),
+      };
+      expect((await checkImport(request)).ok).toBe(true);
+      const result = await run(request);
+      expect(result.copied).toBe(one!.length + 1);
+      expect(result.marked).toBe(two!.length + 1);
+      // Not one byte of the marked session reached the event folder.
+      expect(await tree(event)).toHaveLength(one!.length + 1);
+
+      const before = await tree(card);
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted).toEqual({
+        deleted: one!.length + 1,
+        kept: 0,
+        marked: two!.length + 1,
+        failed: [],
+      });
+      for (const f of [...one!, ...two!]) await expect(stat(f.path)).rejects.toThrow();
+      await expect(stat(sidecar(two![0]!))).rejects.toThrow();
+      for (const f of three!) await expect(stat(f.path)).resolves.toBeDefined();
+      expect(await readFile(path.join(two![0]!.folder, 'notes.txt'), 'utf8')).toBe('nobody’s');
+      expect(await tree(card)).toHaveLength(before.length - (one!.length + two!.length + 2));
+    },
+    SLOW,
+  );
+
+  it(
+    'runs a run of marked files alone, which copies nothing and still deletes them',
+    async () => {
+      const { card, sessions } = await freshCard();
+      const request: ImportRunRequest = {
+        sources: [card],
+        events: [],
+        marked: sessions[2]!.map((f) => f.path),
+      };
+      const check = await checkImport(request);
+      expect(check).toMatchObject({ ok: true, copyFiles: 0 });
+      const result = await run(request);
+      expect(result).toMatchObject({ copied: 0, marked: sessions[2]!.length });
+      expect(await deleteImported(result.runId!)).toEqual({
+        deleted: 0,
+        kept: 0,
+        marked: sessions[2]!.length,
+        failed: [],
+      });
+      for (const f of sessions[2]!) await expect(stat(f.path)).rejects.toThrow();
+      for (const f of sessions[0]!) await expect(stat(f.path)).resolves.toBeDefined();
+      // Without marks a run of nothing is still refused.
+      expect((await checkImport({ sources: [card], events: [] })).ok).toBe(false);
+    },
+    SLOW,
+  );
+
+  it(
+    'keeps a marked file that changed since the read, or that the read never found',
+    async () => {
+      const { card, sessions } = await freshCard();
+      const [changed, touched, gone, ...rest] = sessions[1]!.concat(sessions[2]!);
+      const forged = path.join(card, 'PRIVATE', 'forged.JPG');
+      await mkdir(path.dirname(forged), { recursive: true });
+      await writeFile(forged, 'not a photo of the card');
+      const result = await run({
+        sources: [card],
+        events: [],
+        marked: [changed!, touched!, gone!, ...rest].map((f) => f.path).concat(forged),
+      });
+      expect(result.marked).toBe(3 + rest.length);
+      // Another card in the reader: the same path, another size, or the same size at another time.
+      await appendFile(changed!.path, 'another card');
+      await utimes(touched!.path, new Date(2026, 0, 1), new Date(2026, 0, 1));
+      await rm(gone!.path);
+      const twin = path.join(path.dirname(rest[0]!.path), `._${rest[0]!.name}`);
+      await writeFile(twin, 'AppleDouble');
+
+      const deleted = await deleteImported(result.runId!);
+      expect(deleted.marked).toBe(rest.length);
+      expect(deleted.failed).toEqual([
+        { src: changed!.path, reason: expect.stringMatching(/anders als beim Einlesen/) },
+        { src: touched!.path, reason: expect.stringMatching(/anders als beim Einlesen/) },
+        { src: gone!.path, reason: 'nicht mehr vorhanden' },
+        { src: forged, reason: expect.stringMatching(/nicht beim Einlesen gefunden/) },
+      ]);
+      await expect(stat(changed!.path)).resolves.toBeDefined();
+      await expect(stat(touched!.path)).resolves.toBeDefined();
+      expect(await readFile(forged, 'utf8')).toBe('not a photo of the card');
+      await expect(stat(twin)).rejects.toThrow();
+    },
+    SLOW,
+  );
+
+  it(
+    'refuses a run that marks a file it also copies, or one off its sources',
+    async () => {
+      const { root, card, sessions } = await freshCard();
+      const request = await plan(card, path.join(root, 'out', '2026-09-27 - Eins'), sessions[0]!);
+      const both = await checkImport({ ...request, marked: [sessions[0]![0]!.path] });
+      expect(both.checks.find((c) => c.name === 'Zum Löschen markiert')).toMatchObject({
+        ok: false,
+        detail: expect.stringMatching(/markiert und geplant/),
+      });
+      const off = await checkImport({ ...request, marked: [path.join(root, 'elsewhere.JPG')] });
+      expect(off.ok).toBe(false);
+      const result = await run({ ...request, marked: [sessions[0]![0]!.path] });
+      expect(result.error).toMatch(/Zum Löschen markiert/);
+      for (const f of sessions[0]!) await expect(stat(f.path)).resolves.toBeDefined();
+    },
+    SLOW,
+  );
+
+  it(
+    'deletes a marked GoPro clip with its thumbnail and its proxy, and an X8 take with its .bin',
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
+      roots.push(root);
+      const gopro = path.join(root, 'gopro');
+      const x8 = path.join(root, 'x8');
+      await writeMockCard('gopro-hero11', gopro, {});
+      await writeMockCard('tascam-x8', x8, { sessions: [2], limit: 3 });
+      const clips = (await readCard(gopro, () => undefined)).files.filter(
+        (f) => f.destination === 'Video',
+      );
+      const takes = (await readCard(x8, () => undefined)).files;
+      const clip = clips[0]!;
+      const take = takes.filter((f) => f.name.startsWith(takes[0]!.name.slice(0, 11)));
+      expect(take.length).toBe(2);
+      const result = await run({
+        sources: [gopro, x8],
+        events: [],
+        marked: [clip.path, ...take.map((f) => f.path)],
+      });
+      // The clip, its .THM and its GL….LRV; the take's two tracks and its .bin.
+      expect(result.marked).toBe(6);
+      const before = [...(await tree(gopro)), ...(await tree(x8))];
+      expect((await deleteImported(result.runId!)).marked).toBe(6);
+      expect([...(await tree(gopro)), ...(await tree(x8))]).toHaveLength(before.length - 6);
+      const stem = clip.name.slice(4, 8);
+      expect((await tree(gopro)).filter((f) => f.includes(stem))).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports the marked files of a write-protected card as not deleted, and nothing else fails',
+    async () => {
+      const { card, sessions } = await freshCard();
+      const marked = sessions[1]!;
+      const result = await run({ sources: [card], events: [], marked: marked.map((f) => f.path) });
+      const folder = marked[0]!.folder;
+      await chmod(folder, 0o555);
+      try {
+        const deleted = await deleteImported(result.runId!);
+        expect(deleted.error).toBeUndefined();
+        expect(deleted.marked).toBe(0);
+        expect(deleted.failed.map((f) => f.reason)).toEqual(
+          marked.map(() => 'schreibgeschützt oder kein Zugriff — nicht gelöscht'),
+        );
+      } finally {
+        await chmod(folder, 0o755);
+      }
+      for (const f of marked) await expect(stat(f.path)).resolves.toBeDefined();
+    },
+    SLOW,
+  );
 });

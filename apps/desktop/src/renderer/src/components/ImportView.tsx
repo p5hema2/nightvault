@@ -22,6 +22,7 @@ import {
   clampGapMinutes,
   eventNameProblem,
   gapStepIndex,
+  markKey,
   proposeEvent,
   runGroups,
   sameEventName,
@@ -67,7 +68,8 @@ export { DISARM_MS, MIN_CONFIRM_MS } from './import/RunSheet';
  * says which events are shared yet, matched by their folder names alone. A session is dragged onto an event or onto *Neues Event*; *Prüfen* and
  * *Kopieren* run once over every assignment. The copy is the main process's: it re-runs the check,
  * never overwrites, and verifies every file by MD5. A card changes only by the report's *Originale
- * löschen*, two clicks, and only by what that copy verified.
+ * löschen*, two clicks, and only by what that copy verified and what the user marked *Löschen*
+ * (Task-16): a session dropped there, or files ticked in its preview, are never copied.
  *
  * Its state is its own and never touches `usePhotoStore`: the culling view's store is keyed by the
  * open folder, and an import reads cards that are usually not that folder at all.
@@ -106,6 +108,14 @@ const sessionKey = (s: CardSession): string => s.files[0]!.path;
 
 /** What a group's plan depends on: its folder and its files. */
 const groupKey = (g: RunGroup): string => [g.folder, ...g.files.map((f) => f.path)].join('\u0000');
+
+/**
+ * The target of a file marked for deletion (Task-16): never planned or copied, deleted from the card
+ * by *Originale löschen*. A target like an event's, so a mark is kept per file as an assignment is.
+ */
+const DELETE = 'd';
+/** The lane, arrow and port of the files marked for deletion. */
+const DELETE_COLOR = '#ef4444';
 
 /** Wait this long after the last change before planning: the plan reads the target folder. */
 const PLAN_DEBOUNCE_MS = 300;
@@ -149,7 +159,7 @@ export function ImportView({
   const [listed, setListed] = useState<{ root: string; events: ExistingEvent[] }>(NO_EVENTS);
   /** What the shown events hold, by path; forgotten after a copy. */
   const [eventTotals, setEventTotals] = useState<ReadonlyMap<string, EventTotals>>(new Map());
-  /** Each file's target, `e:<event path>` or `n:<draft id>`, by path. */
+  /** Each file's target, `e:<event path>`, `n:<draft id>` or `DELETE`, by path. */
   const [targets, setTargets] = useState<ReadonlyMap<string, string>>(new Map());
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -343,9 +353,24 @@ export function ImportView({
     }
     return list;
   }, [drives, folders]);
-  // A drive pulled out takes its read with it.
+  // A drive pulled out takes its read with it, and its files' marks for deletion: a card put back
+  // is marked anew, not by what was marked on whatever card sat there before.
   useEffect(() => {
-    forget([...readsRef.current.keys()].filter((p) => !sources.some((s) => s.path === p)));
+    const pulled = [...readsRef.current.keys()].filter((p) => !sources.some((s) => s.path === p));
+    const unmarked = new Set<string>();
+    for (const p of pulled) {
+      const r = readsRef.current.get(p);
+      if (r && !r.reading) for (const f of r.result.files) unmarked.add(f.path);
+    }
+    if (unmarked.size > 0) {
+      setTargets((prev) => {
+        if (![...unmarked].some((f) => prev.get(f) === DELETE)) return prev;
+        const next = new Map(prev);
+        for (const f of unmarked) if (next.get(f) === DELETE) next.delete(f);
+        return next;
+      });
+    }
+    forget(pulled);
   }, [sources, forget]);
   for (const s of sources) {
     if (!colors.current.has(s.path)) {
@@ -516,10 +541,11 @@ export function ImportView({
   const eventByPath = useMemo(() => new Map(events.map((e) => [e.path, e])), [events]);
   const draftById = useMemo(() => new Map(drafts.map((d) => [d.id, d])), [drafts]);
 
-  /** A target that still names something: an event of this root, a draft of this run. */
+  /** A target that still names something: an event of this root, a draft of this run, *Löschen*. */
   const valid = useCallback(
     (target: string): boolean =>
-      target.startsWith('e:') ? eventByPath.has(target.slice(2)) : draftById.has(target.slice(2)),
+      target === DELETE ||
+      (target.startsWith('e:') ? eventByPath.has(target.slice(2)) : draftById.has(target.slice(2))),
     [eventByPath, draftById],
   );
 
@@ -532,13 +558,24 @@ export function ImportView({
     [sessions, targets, valid],
   );
 
+  // A file marked for deletion goes to no event folder: it is never planned.
   const specOf = useCallback(
     (target: string): TargetSpec | null =>
-      target.startsWith('e:')
-        ? { folder: target.slice(2) }
-        : { name: draftById.get(target.slice(2))?.name.trim() ?? '' },
+      target === DELETE
+        ? null
+        : target.startsWith('e:')
+          ? { folder: target.slice(2) }
+          : { name: draftById.get(target.slice(2))?.name.trim() ?? '' },
     [draftById],
   );
+
+  /** The files of the ticked, read sources marked for deletion: what the run hands to main. */
+  const marked = useMemo(
+    () => files.filter((f) => targets.get(f.path) === DELETE),
+    [files, targets],
+  );
+  const markedPaths = useMemo(() => marked.map((f) => f.path), [marked]);
+  const markedKey = markedPaths.join('\u0000');
 
   /** The event folders of the run: Task-9's rules for named drafts, a drop's folder as it is. */
   const computedGroups = useMemo(
@@ -596,7 +633,11 @@ export function ImportView({
       planCacheRef.current = { reads: finished, revision: planRevision, plans: new Map() };
     }
     const cache = planCacheRef.current.plans;
-    if (groups.length === 0) return;
+    // Nothing to copy: a plan of no folder, which a run of marked files alone checks and runs.
+    if (groups.length === 0) {
+      setPlan([]);
+      return;
+    }
     let cancelled = false;
     const timer = setTimeout(() => {
       setPlanning(true);
@@ -640,7 +681,8 @@ export function ImportView({
   // A check holds for the plan it checked, and a run's report until the user changes the import:
   // a tick, the root, the gap, a name or a target. Not what the view does on its own — a copy
   // turning its new events into their folders, a re-read after a delete.
-  useEffect(() => setCheck(null), [plan]);
+  // The check also holds for the marked files it was shown: a mark more, and it is checked anew.
+  useEffect(() => setCheck(null), [plan, markedKey]);
   useEffect(() => setRunResult(null), [edits]);
 
   /** The sources of the run: every ticked source that was read. */
@@ -660,13 +702,14 @@ export function ImportView({
       const result = await window.api.checkImport({
         sources: runSources.map((s) => s.path),
         events: plan,
+        marked: markedPaths,
       });
       // A check holds only for the plan it checked; a newer plan waits for its own.
       if (planRef.current === plan) setCheck(result);
     } finally {
       setChecking(false);
     }
-  }, [plan, runSources]);
+  }, [plan, runSources, markedPaths]);
 
   const runCopy = useCallback(async () => {
     if (!plan) return;
@@ -681,7 +724,11 @@ export function ImportView({
     const sourcePaths = runSources.map((s) => s.path);
     let result: ImportRunResult;
     try {
-      result = await window.api.executeImport({ sources: sourcePaths, events: plan });
+      result = await window.api.executeImport({
+        sources: sourcePaths,
+        events: plan,
+        marked: markedPaths,
+      });
     } catch (err) {
       // Main reports every file itself; this is the call failing, with part of the copy maybe done.
       result = {
@@ -713,16 +760,18 @@ export function ImportView({
       for (const f of g.files) moved.set(f.path, `e:${g.folder}`);
     }
     if (moved.size > 0) setTargets((prev) => new Map([...prev, ...moved]));
-    if (result.runId !== undefined && result.copied > 0) {
+    // A run of marked files alone copies nothing and still has them to delete.
+    if (result.runId !== undefined && (result.copied > 0 || (result.marked ?? 0) > 0)) {
       setOffer({
         runId: result.runId,
         count: result.copied,
+        marked: result.marked ?? 0,
         sources: sourcePaths,
         titles: runSources.map((s) => s.title),
         readOnly: runSources.filter((s) => s.readOnly).map((s) => s.title),
       });
     }
-  }, [plan, runSources, groups]);
+  }, [plan, runSources, groups, markedPaths]);
 
   const runDelete = useCallback(
     async (runId: number) => {
@@ -734,11 +783,12 @@ export function ImportView({
       const runFrom = offer?.sources ?? [];
       try {
         result = await window.api.deleteImported(runId);
-        changed = result.deleted > 0;
+        changed = result.deleted > 0 || result.marked > 0;
       } catch (err) {
         result = {
           deleted: 0,
           kept: 0,
+          marked: 0,
           failed: [],
           error: `Löschen abgebrochen: ${err instanceof Error ? err.message : String(err)}`,
         };
@@ -764,8 +814,30 @@ export function ImportView({
   /* --------------------------------------------------------- assignments -- */
 
   const sessionByKey = useMemo(() => new Map(sessions.map((s) => [sessionKey(s), s])), [sessions]);
+  const sessionOf = useMemo(
+    () => new Map(sessions.flatMap((s) => s.files.map((f) => [f.path, s] as const))),
+    [sessions],
+  );
 
-  /** Send every file of a session to a target: an event's, a new draft's, or none. */
+  /** The files marked for deletion together (`markKey`): a RAW with its JPEG, a take's tracks. */
+  const markGroups = useMemo(() => {
+    const of = new Map<string, CardFile[]>();
+    for (const f of files) of.set(markKey(f), [...(of.get(markKey(f)) ?? []), f]);
+    return of;
+  }, [files]);
+  /** `own` and every file marked together with one of them, each once. */
+  const withMates = useCallback(
+    (own: readonly CardFile[]): CardFile[] => [
+      ...new Set(own.flatMap((f) => markGroups.get(markKey(f)) ?? [f])),
+    ],
+    [markGroups],
+  );
+
+  /**
+   * Send every file of a session to a target: an event's, a new draft's, *Löschen*, or none. A file
+   * of another session marked together with one of them follows where a mark is set or lifted, so
+   * a JPEG is never copied while its RAW is deleted.
+   */
   const assign = useCallback(
     (key: string, target: 'none' | 'new' | string) => {
       const session = sessionByKey.get(key);
@@ -777,9 +849,12 @@ export function ImportView({
         to = `n:${id}`;
         focusDraft.current = id;
       }
+      const own = new Set(session.files);
+      const touched = withMates(session.files);
       setTargets((prev) => {
         const next = new Map(prev);
-        for (const f of session.files) {
+        for (const f of touched) {
+          if (!own.has(f) && to !== DELETE && prev.get(f.path) !== DELETE) continue;
           if (to === 'none') next.delete(f.path);
           else next.set(f.path, to);
         }
@@ -788,8 +863,42 @@ export function ImportView({
       setStatus('');
       edited();
     },
-    [sessionByKey, edited],
+    [sessionByKey, withMates, edited],
   );
+
+  /**
+   * Tick or untick files *Löschen* in the preview, with the files marked together with them.
+   * Unticked, a file takes its session's target back: the one most of its other files have, none
+   * when they have none.
+   */
+  const markFiles = useCallback(
+    (own: readonly CardFile[], on: boolean) => {
+      const touched = withMates(own);
+      const paths = new Set(touched.map((f) => f.path));
+      setTargets((prev) => {
+        const next = new Map(prev);
+        for (const f of touched) {
+          if (on) {
+            next.set(f.path, DELETE);
+            continue;
+          }
+          const counts = new Map<string, number>();
+          for (const g of sessionOf.get(f.path)?.files ?? []) {
+            const t = prev.get(g.path);
+            if (paths.has(g.path) || t === undefined || t === DELETE || !valid(t)) continue;
+            counts.set(t, (counts.get(t) ?? 0) + 1);
+          }
+          const back = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+          if (back === undefined) next.delete(f.path);
+          else next.set(f.path, back);
+        }
+        return next;
+      });
+      edited();
+    },
+    [withMates, sessionOf, valid, edited],
+  );
+  const isMarked = useCallback((f: CardFile) => targets.get(f.path) === DELETE, [targets]);
 
   const { drag, onPointerDown, justDropped } = useSessionDrag({
     scroller: () => scrollerRef.current,
@@ -1044,12 +1153,12 @@ export function ImportView({
       const key = sessionKey(s);
       const srcs = [...new Set(s.files.map((f) => `s:${sourceOf.get(f.path)!}`))];
       for (const box of sessionTargets.get(key)?.boxes ?? []) {
-        const number = numbers.get(box);
-        if (!number) continue;
+        const color = box === DELETE ? DELETE_COLOR : numbers.get(box)?.color;
+        if (!color) continue;
         links.push({
           session: `x:${key}`,
           event: box,
-          color: number.color,
+          color,
           keys: [`x:${key}`, box, ...srcs],
         });
       }
@@ -1110,6 +1219,7 @@ export function ImportView({
     if (!target) return '';
     if (target === 'new') return 'Neues Event';
     if (target === 'more') return 'Weitere im Ziel…';
+    if (target === DELETE) return 'Löschen';
     if (target.startsWith('e:')) return eventByPath.get(target.slice(2))?.name ?? '';
     const d = draftById.get(target.slice(2));
     return d ? `${draftDate(d.id) ?? ''} - ${d.name || '…'}` : '';
@@ -1191,7 +1301,7 @@ export function ImportView({
     !busy &&
     !reading &&
     unnamed.length === 0 &&
-    groups.length > 0;
+    (groups.length > 0 || marked.length > 0);
   const canCopy = !!check?.ok && !planning && !busy && !reading && unnamed.length === 0;
 
   /* -------------------------------------------------------------- boxes -- */
@@ -1292,8 +1402,8 @@ export function ImportView({
     const key = sessionKey(s);
     const box = `x:${key}`;
     const own = sessionTargets.get(key)!;
-    const first = own.boxes.find((b) => numbers.has(b));
-    const firstColor = first ? numbers.get(first)!.color : null;
+    const first = own.boxes.find((b) => numbers.has(b) || b === DELETE);
+    const firstColor = !first ? null : first === DELETE ? DELETE_COLOR : numbers.get(first)!.color;
     const title = spanLabel(s.start, s.end);
     const dragging = drag?.session === key;
     const names = own.boxes.map((b) => dropTitle(b)).join(', ');
@@ -1556,6 +1666,45 @@ export function ImportView({
     );
   };
 
+  /**
+   * *Löschen* (Task-16): a target like an event's, at the end of the column. What is sent here is
+   * never copied, and goes from the card with the originals, by the report's *Originale löschen*.
+   */
+  const deleteBox = (): React.JSX.Element => {
+    const z = zone(DELETE);
+    const own = totalsOf(marked);
+    const count = KINDS.reduce((n, k) => n + own[k.type].files, 0);
+    const parts = (['Photo', 'Video', 'Audio'] as const)
+      .map((type) => KINDS.find((k) => k.type === type)!)
+      .filter((k) => own[k.type].files > 0)
+      .map((k) => `${formatCount(own[k.type].files)} ${kindWord(k, own[k.type].files)}`);
+    return (
+      <div
+        data-box={DELETE}
+        data-drop={DELETE}
+        data-testid="import-delete-target"
+        onPointerEnter={enter(DELETE)}
+        onPointerLeave={leave}
+        className={`relative rounded-[10px] border-2 px-[11px] py-2.5 ${
+          z.className ||
+          (count > 0 ? 'border-red-500/70 bg-gray-800' : 'border-dashed border-gray-600')
+        }`}
+      >
+        <div className="h-7 flex items-center gap-2 font-semibold text-red-300">
+          <Token color={DELETE_COLOR} label="✕" />
+          <span className="truncate">Löschen</span>
+        </div>
+        <div className="pl-[26px] text-xs text-gray-300" data-testid="import-delete-target-info">
+          {count > 0
+            ? `${parts.join(', ')} ${count === 1 ? 'wird' : 'werden'} gelöscht`
+            : z.over
+              ? 'Loslassen: wird nicht kopiert'
+              : 'Session hierher ziehen: nicht kopieren, mit den Originalen löschen'}
+        </div>
+      </div>
+    );
+  };
+
   const newZone = zone('new');
   const moreZone = zone('more');
   // Four columns down to 1280 px without a horizontal scroll: the target's box carries a fifth
@@ -1812,6 +1961,7 @@ export function ImportView({
               </button>
             )}
             {moreOpen && others.map((e) => existingBox(e, false))}
+            {deleteBox()}
             {root.trim() === '' && (
               <p className="m-0 text-xs text-gray-400">Den Zielordner wählt ☰ dieser Spalte.</p>
             )}
@@ -1885,8 +2035,15 @@ export function ImportView({
                         `${formatCount(runTotals[k.type].files)} ${kindWord(k, runTotals[k.type].files)} ${formatGb(runTotals[k.type].bytes)}`,
                     )
                     .join(' · ') || 'nichts Neues')
-                : 'Noch nichts zugeordnet'}
+                : marked.length > 0
+                  ? 'Nichts zu kopieren'
+                  : 'Noch nichts zugeordnet'}
             </span>
+            {marked.length > 0 && (
+              <span className="text-xs text-red-300" data-testid="import-marked">
+                {formatCount(marked.length)} {marked.length === 1 ? 'Datei' : 'Dateien'} zum Löschen
+              </span>
+            )}
             {loose > 0 && (
               <span className="text-xs text-gray-400" data-testid="import-unassigned">
                 {loose} {loose === 1 ? 'Session' : 'Sessions'} ohne Ziel
@@ -1976,6 +2133,10 @@ export function ImportView({
           subtitle={`${deviceLine(pickerSession.files.map((f) => f.device))} · ${formatCount(pickerSession.files.length)} Dateien`}
           newDate={pickerSession.date}
           unassigned={(sessionTargets.get(picker.session)?.boxes.length ?? 0) === 0}
+          deleting={(() => {
+            const own = sessionTargets.get(picker.session);
+            return !!own && !own.loose && own.boxes.length === 1 && own.boxes[0] === DELETE;
+          })()}
           events={pickerEvents(pickerSession)}
           anchor={picker.anchor}
           onPick={(target) => {
@@ -1986,7 +2147,14 @@ export function ImportView({
         />
       )}
 
-      {preview && <SessionPreview session={preview} onClose={() => setPreview(null)} />}
+      {preview && (
+        <SessionPreview
+          session={preview}
+          isMarked={isMarked}
+          onMark={markFiles}
+          onClose={() => setPreview(null)}
+        />
+      )}
 
       {drag &&
         drag.sx !== null &&

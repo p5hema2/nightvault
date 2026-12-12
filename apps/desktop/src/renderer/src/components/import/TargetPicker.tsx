@@ -3,12 +3,12 @@ import { Token } from './MediaBox';
 
 /**
  * Where a session goes, without dragging: *Ohne Ziel*, *Neues Event*, then the events of the run
- * and the rest of the target, those that fit in time first. Opened from a session's port, or by a
- * drop on *Weitere im Ziel*.
+ * and the rest of the target, those that fit in time first, and last *Löschen* (Task-16). Opened
+ * from a session's port, or by a drop on *Weitere im Ziel*.
  */
 
 export interface PickerEvent {
-  /** The target it sets: `e:<path>` or `n:<id>`. */
+  /** The target it sets: `e:<path>` or `n:<id>`; `d`, *Löschen*, is a tile of its own. */
   target: string;
   title: string;
   color?: string;
@@ -27,6 +27,7 @@ export function TargetPicker({
   subtitle,
   newDate,
   unassigned,
+  deleting,
   events,
   anchor,
   onPick,
@@ -38,6 +39,8 @@ export function TargetPicker({
   newDate: string;
   /** The session has no target at all. */
   unassigned: boolean;
+  /** Every file of the session is marked for deletion. */
+  deleting: boolean;
   events: readonly PickerEvent[];
   /** Where it opens: the right and top edge of what opened it, in the viewport. */
   anchor: { x: number; y: number } | null;
@@ -169,6 +172,15 @@ export function TargetPicker({
           <span className="text-xs text-gray-400">
             {shown.length - MAX_TILES} weitere: Suche verfeinern
           </span>
+        )}
+        {tile(
+          'delete',
+          <span className="text-red-300">Löschen</span>,
+          deleting ? 'aktuell' : 'nicht kopieren, mit den Originalen löschen',
+          <Token color="#ef4444" label="✕" />,
+          () => onPick('d'),
+          deleting,
+          'import-pick-delete',
         )}
       </div>
     </>

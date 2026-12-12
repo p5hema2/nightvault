@@ -14,7 +14,7 @@ depends: [Task-15]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-12T07:50+01:00'
 statusdate: '2026-12-12T08:47+01:00'
-touched: '2026-12-12T08:47+01:00'
+touched: '2026-12-12T09:00+01:00'
 ---
 
 # Task-16 · Import: mark a session or single files for deletion, so they are never copied and are deleted from the card with the originals
@@ -110,8 +110,51 @@ tests: about Task-6 twice.
 
 ## Work log
 
+### 2026-12-12 — analysed: Task-15 at `uat` on origin/main; no question open
+
+Martin's decision of 2026-12-12 in the Intro settles the one architecture question (a delete the app did not do
+before); it is recorded in `docs/nightvault-plan.md` ("Entscheidungen"). The project has no code agent (`agents.mjs`:
+"no agent for: code"), so the session builds every part itself. No new design round: as Task-17 did, the *Löschen* box
+takes the target column's own boxes and Tailwind classes, measured against the criteria. Technical decisions, by the
+architecture goal:
+
+- **A mark is a target:** `'d'` in the view's per-file `targets` map, beside `e:<path>` and `n:<id>`. So `splitByTarget`
+  keeps it through a new gap, the parts give the red lane and arrow, `runGroups` plans nothing for it (`specOf` → null),
+  and *Ohne Ziel* lifts it. Unticked in the preview, a file takes the target most of its session's other files have.
+- **What is marked together:** `markKey` in `image-utils` (pure, tested): photos or videos of one folder and stem — a
+  RAW with its JPEG — and the tracks of one take. Non-media companions (XMP, THM, LRV, LRF, `.bin`) are found in MAIN,
+  from the walk's own file list (`lastRead.facts`) by the planner's rule (`companionStem`, the test `fromTheRead` now
+  shares), and only where no unmarked medium has as long a stem on the file and the run does not plan it.
+- **Main decides:** `ImportRunRequest.marked` (optional, so no old caller changes); the preflight refuses a mark that is
+  also planned or outside the sources, and lets a run of marks alone through without an event folder;
+  `executeImport` keeps the marks with their size and mtime as read in `lastRun.marked` and reports their count
+  (`ImportRunResult.marked`); `deleteImported` compares size and mtime exactly before each `unlink`, takes the `._`
+  twin, reports a path the read never found, and words a refused unlink (EROFS, EPERM, EACCES) as write-protected.
+  `ImportDeleteResult.marked` counts what went.
+
+### 2026-12-12 — built and tested: *Löschen* target, preview ticks, marked delete in main
+
+- `ImportView.tsx`: the *Löschen* box at the end of the target column (drop zone `d`, "12 Fotos, 1 Video werden
+  gelöscht"), its tile in `TargetPicker`, a red port and lane, "N Dateien zum Löschen" in the footer, the marks sent
+  with the check and the run, a check reset by a new mark, an empty plan so marks alone can be checked and run, the
+  offer after a run with marks and no copy; a drive pulled out drops its files' marks.
+- `SessionPreview.tsx`: a *Löschen* tick under every photo and video tile, in the large view and on every take (all its
+  tracks); a ticked file is struck through and red.
+- `RunSheet.tsx`: "Originale löschen (N geprüft kopiert, M markiert)"; armed "Wirklich N kopierte Originale und M
+  markierte Dateien ohne Kopie endgültig aus … löschen?"; the report counts the marked ones apart.
+- Tests: `image-utils` `markKey`; main `import-delete.test.ts` +6 on real mock cards (a marked session with its XMP
+  deleted and an unmarked photo's XMP kept, a run of marks alone, changed / touched / gone / never-read marks kept and
+  reported, a mark that is also planned refused, a GoPro clip with THM and LRV and an X8 take with its `.bin`, a
+  write-protected folder reporting every file); renderer `import-view.test.ts` +6 (picker, drop, marks alone, gap and
+  pulled drive, preview tick and untick, RAW and take tracks). `pnpm format:check`, `lint` (no new warning),
+  `typecheck`, `test` (mock-card 18, image-utils 584, desktop 546) and `build` green; renderer CSS 49 kB, no WASI.
+- `CLAUDE.md`: the import overview and the delete trap name the marks and their guard.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 56 | 112 | 0 | 264,650 | 11,940,137 | 61,266 | 0 | 0 | 0:10:31.713 | 0:12:26.687 | 2026-12-12 07:47:36 | 2026-12-12 07:59:57 |
+| **Total** |  |  |  |  |  |  |  | 56 | 112 | 0 | 264,650 | 11,940,137 | 61,266 | 0 | 0 | 0:10:31.713 | 0:12:26.687 | 2026-12-12 07:47:36 | 2026-12-12 07:59:57 |
