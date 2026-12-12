@@ -3,7 +3,7 @@ id: Task-15
 title: 'Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/renderer/src/hooks/useThumbnailWorker.ts, apps/desktop/src/main/protocol.ts]
 created: '2026-12-12T07:45+01:00'
-statusdate: '2026-12-12T07:45+01:00'
-touched: '2026-12-12T07:46+01:00'
+statusdate: '2026-12-12T08:06+01:00'
+touched: '2026-12-12T08:06+01:00'
 ---
 
 # Task-15 · Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable
