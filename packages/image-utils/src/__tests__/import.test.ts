@@ -19,6 +19,7 @@ import {
   captureSpan,
   parseEventFolderName,
   planImport,
+  previewOf,
   proposeEvent,
   sameEventName,
   suggestEventNames,
@@ -244,6 +245,48 @@ describe('buildSessions', () => {
 });
 
 /* -------------------------------------------------------------------- event -- */
+
+describe('previewOf', () => {
+  it('shows photos and videos in capture order, and each take as one row playing its MIX', () => {
+    const take = { ...at('2026:11:14 20:45:02'), Duration: '3599.904' };
+    const later = { ...at('2026:11:14 21:45:02'), Duration: '120.5' };
+    const files = classifyCard([
+      record('/card/DCIM/P1000001.JPG', at('2026:11:14 20:40:00')),
+      record('/card/DCIM/P1000002.MP4', at('2026:11:14 20:41:00')),
+      record('/card/DCIM/P1000003.JPG', at('2026:11:14 20:42:00')),
+      record('/card/SOUND/261114_0050_3-4.wav', take),
+      record('/card/SOUND/261114_0050_MIX.wav', take),
+      record('/card/SOUND/261114_0051_3-4.wav', later),
+      record('/card/SOUND/261114_0051_5-6.wav', later),
+      // A dictaphone's two recordings: two times, so two takes, not one.
+      record('/card/VOICE/Rec_1.wav', at('2026:11:14 22:00:00')),
+      record('/card/VOICE/Rec_2.wav', at('2026:11:14 22:10:00')),
+    ]).files;
+    const { sessions } = buildSessions(files, 90);
+    const preview = previewOf(sessions[0]!.files);
+
+    expect(preview.photos.map((f) => f.name)).toEqual(['P1000001.JPG', 'P1000003.JPG']);
+    expect(preview.videos.map((f) => f.name)).toEqual(['P1000002.MP4']);
+    expect(
+      preview.takes.map((t) => [t.start, t.duration, t.play.name, t.tracks.map((f) => f.name)]),
+    ).toEqual([
+      [
+        '2026-11-14 20-45-02-000',
+        3599.904,
+        '261114_0050_MIX.wav',
+        ['261114_0050_3-4.wav', '261114_0050_MIX.wav'],
+      ],
+      [
+        '2026-11-14 21-45-02-000',
+        120.5,
+        '261114_0051_3-4.wav',
+        ['261114_0051_3-4.wav', '261114_0051_5-6.wav'],
+      ],
+      ['2026-11-14 22-00-00-000', null, 'Rec_1.wav', ['Rec_1.wav']],
+      ['2026-11-14 22-10-00-000', null, 'Rec_2.wav', ['Rec_2.wav']],
+    ]);
+  });
+});
 
 describe('the event folder', () => {
   it('refuses names Windows refuses', () => {

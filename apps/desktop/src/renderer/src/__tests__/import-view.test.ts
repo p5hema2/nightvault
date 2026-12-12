@@ -14,6 +14,10 @@ import type {
   ShareListing,
 } from '@photo-culler/types';
 import { DISARM_MS, ImportView, MIN_CONFIRM_MS } from '../components/ImportView';
+import { extractVideoPoster } from '../lib/video-poster';
+
+// A poster frame needs a decoder jsdom does not have: the request is what is asserted.
+vi.mock('../lib/video-poster', () => ({ extractVideoPoster: vi.fn(() => new Promise(() => {})) }));
 
 /**
  * The import view against a stubbed main process: sources read one after the other, the sessions
@@ -862,5 +866,127 @@ describe('ImportView: the share column (Task-17)', () => {
     expect(setSession).toHaveBeenCalledWith({ importShareRoot: SHARE });
     expect(listShare).toHaveBeenCalledWith(SHARE);
     await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+  });
+});
+
+describe('the session preview', () => {
+  let readPreviewThumbSource: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    // The preview's thumbnail pool: workers that never answer, so the tiles stay loading.
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage = null;
+        postMessage = vi.fn();
+        terminate = vi.fn();
+      },
+    );
+    readPreviewThumbSource = vi.fn(async () => ({
+      kind: 'full-file',
+      buffer: new ArrayBuffer(4),
+      bytesRead: 4,
+      fallback: 'no-mpf-preview',
+    }));
+    Object.assign(window.api, {
+      readPreviewThumbSource,
+      readFile: vi.fn(),
+      loadThumbCache: vi.fn(),
+      saveThumbCache: vi.fn(),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const openPreview = (view: View, index: number): void => {
+    fireEvent.click(view.getAllByTestId('import-session-preview')[index]!);
+  };
+
+  it('opens over the view with the session’s title, its photos, videos and takes', async () => {
+    const view = await openAndRead();
+    openPreview(view, 0);
+    expect(view.getByTestId('session-preview-title').textContent).toBe(
+      'Sa 31.10. 21:30 – So 00:09',
+    );
+    expect(view.getAllByTestId('preview-photo').map((el) => el.textContent)).toEqual(['21:30:00']);
+    expect(view.getAllByTestId('preview-video')).toHaveLength(1);
+    // The thumbnails come through what main holds to the read, and nothing is cached.
+    await waitFor(() =>
+      expect(readPreviewThumbSource).toHaveBeenCalledWith('/card/DCIM/P1.JPG', expect.any(Number)),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(extractVideoPoster)).toHaveBeenCalledWith(
+        'app://preview/card/DCIM/P2.MP4',
+        expect.any(Number),
+      ),
+    );
+    expect(window.api.loadThumbCache).not.toHaveBeenCalled();
+    expect(window.api.saveThumbCache).not.toHaveBeenCalled();
+    expect(window.api.readFile).not.toHaveBeenCalled();
+
+    fireEvent.click(view.getByTestId('session-preview-close'));
+    expect(view.queryByTestId('session-preview')).toBeNull();
+    openPreview(view, 1);
+    const take = view.getByTestId('preview-take');
+    expect(take.textContent).toContain('20:45:02');
+    expect(take.textContent).toContain('A_MIX.wav');
+    expect(view.getByTestId('preview-take-player').getAttribute('src')).toBe(
+      'app://preview/card/DCIM/A_MIX.wav',
+    );
+  });
+
+  it('shows a photo large, steps with the arrows, and Escape goes back, then closes', async () => {
+    readCard.mockResolvedValueOnce({
+      root: '/card',
+      files: [
+        file('/card', 'P1.JPG', '2026-10-31 21-30-00-000', 'Photo', 100 * H),
+        file('/card', 'P2.JPG', '2026-10-31 21-31-00-000', 'Photo', 100 * H + 60),
+        file('/card', 'P3.JPG', '2026-10-31 21-32-00-000', 'Photo', 100 * H + 120),
+      ],
+      skipped: [],
+    });
+    const view = await openAndRead();
+    pick(view, 0, 'new');
+    openPreview(view, 0);
+    fireEvent.click(view.getAllByTestId('preview-photo')[1]!);
+    const photo = (): string | null =>
+      view.getByTestId('session-preview-photo').getAttribute('src');
+    expect(photo()).toBe('app://preview/card/DCIM/P2.JPG');
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(photo()).toBe('app://preview/card/DCIM/P3.JPG');
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(photo()).toBe('app://preview/card/DCIM/P3.JPG');
+    fireEvent.keyDown(document, { key: 'ArrowLeft' });
+    fireEvent.keyDown(document, { key: 'ArrowLeft' });
+    expect(photo()).toBe('app://preview/card/DCIM/P1.JPG');
+
+    // Escape: back to the grid, then the preview closes — never the view behind, whose
+    // assignment stays.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(view.queryByTestId('session-preview-large')).toBeNull();
+    expect(view.getByTestId('session-preview')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(view.queryByTestId('session-preview')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(view.getByTestId('import-port').getAttribute('data-assigned')).toBe('true');
+  });
+
+  it('closes on a click outside it, and its button starts no drag', async () => {
+    const view = await openAndRead();
+    openPreview(view, 0);
+    fireEvent.click(view.getByTestId('session-preview'));
+    expect(view.getByTestId('session-preview')).toBeTruthy();
+    fireEvent.click(view.getByTestId('session-preview-backdrop'));
+    expect(view.queryByTestId('session-preview')).toBeNull();
+
+    // A press on the button that moves on is no drag: the session stays where it was.
+    const at = (type: string, x: number): MouseEvent =>
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10, button: 0 }), {
+        pointerType: 'mouse',
+      });
+    fireEvent(view.getAllByTestId('import-session-preview')[0]!, at('pointerdown', 10));
+    act(() => window.dispatchEvent(at('pointermove', 60)));
+    expect(sessions(view)[0]!.style.opacity).toBe('1');
+    await act(async () => window.dispatchEvent(at('pointerup', 60)));
   });
 });

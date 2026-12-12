@@ -54,6 +54,7 @@ import type { EventLink, PairLink, SourceLink } from '../lib/flow-arrows';
 import { DeviceLine, HintLine, Pill, Token, TypeRows } from './import/MediaBox';
 import { FlowLayer } from './import/FlowLayer';
 import { RunSheet, type DeleteOffer } from './import/RunSheet';
+import { SessionPreview } from './import/SessionPreview';
 import { TargetPicker, type PickerEvent } from './import/TargetPicker';
 import { useSessionDrag } from './import/useSessionDrag';
 
@@ -165,6 +166,11 @@ export function ImportView({
     anchor: { x: number; y: number } | null;
   } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  /**
+   * The session whose preview is open, as it was when *Vorschau* was clicked: a gap moved meanwhile
+   * re-cuts the sessions behind it, not the files it shows.
+   */
+  const [preview, setPreview] = useState<CardSession | null>(null);
   /** A short line in the footer: what a drop did not do, a folder already a source. */
   const [status, setStatus] = useState('');
 
@@ -302,6 +308,8 @@ export function ImportView({
       clearInterval(timer);
       window.api.removeReadCardProgressListener();
       window.api.removeImportProgressListener();
+      // A preview of a read the next opening makes anew does not come back with the view.
+      setPreview(null);
     };
   }, [open, refreshDrives, forget]);
 
@@ -1295,6 +1303,18 @@ export function ImportView({
           <span className="truncate" data-testid="import-session-title">
             {title}
           </span>
+          {/* A button, so a press on it starts no drag (`useSessionDrag`). */}
+          <button
+            type="button"
+            onClick={() => {
+              if (!justDropped()) setPreview(s);
+            }}
+            title={`Vorschau von ${title}`}
+            className="ml-auto flex-none rounded-md px-2 py-0.5 text-xs font-semibold text-gray-300 bg-gray-700 hover:bg-gray-600"
+            data-testid="import-session-preview"
+          >
+            Vorschau
+          </button>
         </div>
         <DeviceLine text={deviceLine(s.files.map((f) => f.device))} />
         <TypeRows
@@ -1945,6 +1965,8 @@ export function ImportView({
           onClose={() => setPicker(null)}
         />
       )}
+
+      {preview && <SessionPreview session={preview} onClose={() => setPreview(null)} />}
 
       {drag &&
         drag.sx !== null &&

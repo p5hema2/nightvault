@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/renderer/src/hooks/useThumbnailWorker.ts, apps/desktop/src/main/protocol.ts]
 created: '2026-12-12T07:45+01:00'
 statusdate: '2026-12-12T08:06+01:00'
-touched: '2026-12-12T08:06+01:00'
+touched: '2026-12-12T08:18+01:00'
 ---
 
 # Task-15 · Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable
@@ -105,8 +105,48 @@ reusing the culler's decoders, plus the cache-free thumbnail path and an audio p
 
 ## Work log
 
+### 2026-12-12 — analysed: Task-13 at `uat` on origin/main; no question open
+
+The project has no code agent (`agents.mjs`: "no agent for: code"), so the session builds every part itself. No design
+draft, as the Developer Notice says: the overlay follows the import view's own boxes and Tailwind classes (coding
+standards, "The design source"). Technical decisions, by the architecture goal:
+
+- **Read-limited by `lastRead`, in main:** a new `isReadMedia(path)` in `main/import.ts` answers whether the last read of
+  any source found the file. Both ways the preview reads go through it: a new channel `READ_PREVIEW_THUMB_SOURCE`
+  (the embedded-preview reader `readThumbSource`, behind the check) and a new host `app://preview/…` in
+  `main/protocol.ts` (403 otherwise). `app://file/…` stays the culler's, unchanged; no existing contract moves.
+- **No cache on the card:** `useThumbnailWorker` gains `lookOnly`, which skips `loadThumbCache` and `saveThumbCache`
+  and reads through the channel above, its whole-file retry included (an edge no preview has, never `READ_FILE`), and
+  the video poster through `app://preview`. The culler's path is untouched.
+- **Audio:** `app://` streams audio by its ranges as it does video, with audio content types; a take is one row
+  (`previewOf` in `image-utils`, grouping `<take>_<track>` of one folder and start, as `findTakes`), playing `MIX`,
+  else the first track by name; its length from the read's `Duration` tag, else from the element.
+- **Large sessions:** the tiles ask for a thumbnail only while on screen (an `IntersectionObserver` per tile, 200 px
+  margin), and report what is on screen as the hook's visible range, so that is decoded first. 1000 plain tiles are
+  cheap DOM; a virtualizer was not needed.
+- **RAW, HEIC and undecodable containers** get the culler's placeholder tile with their extension and are never read.
+
+### 2026-12-12 — built and tested: overlay, read-limited preview path, audio streaming
+
+- `SessionPreview.tsx` (new): the overlay over the import view, titled with the session's span and device line;
+  videos, photos, takes; a photo or clip large with ←/→ and *← Übersicht*; ✕, Esc (large view first, then the
+  overlay, never the view behind: a window capture listener) and a click on the backdrop close it. *Vorschau* is a
+  button in the session box, which `useSessionDrag` already ignores, so it starts no drag.
+- Found and fixed in the shared hook: a tile mounted in the same commit as the hook's owner asked before the worker
+  pool existed (a child's effect runs first) and stayed queued for ever; `initWorkers` now hands the queue to the new
+  workers. The test that pins it fails without the line.
+- Tests: `previewOf` (image-utils), `lookOnly` and the early request (thumbnail-worker), `isReadMedia` and
+  `app://preview` on a real temp card with a 206 for a WAV range (`import-preview.test.ts`, new), the overlay in
+  `import-view.test.ts` (title, tiles, no cache or `readFile` call, ←/→, Esc order, backdrop, no drag).
+- Green: `pnpm format:check`, `pnpm lint` (the 6 warnings are all older), `pnpm typecheck`, `pnpm test` (image-utils
+  583, desktop 520, mock-card 18), `pnpm build` (renderer CSS 48 kB, no WASI line). CLAUDE.md: the audio sentence, the
+  preview's paragraph in the import part, and a trap paragraph after the `app://` one.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 65 | 130 | 0 | 226,949 | 12,550,184 | 54,190 | 0 | 0 | 0:09:56.378 | 0:11:52.756 | 2026-12-12 07:06:23 | 2026-12-12 07:18:10 |
+| **Total** |  |  |  |  |  |  |  | 65 | 130 | 0 | 226,949 | 12,550,184 | 54,190 | 0 | 0 | 0:09:56.378 | 0:11:52.756 | 2026-12-12 07:06:23 | 2026-12-12 07:18:10 |

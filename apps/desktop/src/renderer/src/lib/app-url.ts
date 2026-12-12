@@ -23,7 +23,19 @@
  * authority.
  */
 export function appUrlFor(filePath: string): string {
+  return urlUnder('file', filePath);
+}
+
+/**
+ * `app://preview/<encoded>/<segments>`: the import view's preview, which main serves only for a
+ * file the last card read found — see `registerProtocolHandlers`.
+ */
+export function previewUrlFor(filePath: string): string {
+  return urlUnder('preview', filePath);
+}
+
+function urlUnder(host: string, filePath: string): string {
   const slashed = filePath.replace(/\\/g, '/');
   const rooted = slashed.startsWith('/') ? slashed : `/${slashed}`;
-  return `app://file${rooted.split('/').map(encodeURIComponent).join('/')}`;
+  return `app://${host}${rooted.split('/').map(encodeURIComponent).join('/')}`;
 }

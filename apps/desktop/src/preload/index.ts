@@ -56,6 +56,8 @@ const api: ElectronAPI = {
   statFolder: (folderPath) => ipcRenderer.invoke(IPC_CHANNELS.STAT_FOLDER, folderPath),
   listDrives: () => ipcRenderer.invoke(IPC_CHANNELS.LIST_DRIVES),
   readCard: (root, readId) => ipcRenderer.invoke(IPC_CHANNELS.READ_CARD, root, readId),
+  readPreviewThumbSource: (filePath, minEdge) =>
+    ipcRenderer.invoke(IPC_CHANNELS.READ_PREVIEW_THUMB_SOURCE, filePath, minEdge),
   onReadCardProgress: (listener) => {
     ipcRenderer.on(IPC_CHANNELS.READ_CARD_PROGRESS, (_event, progress: CardReadProgress) =>
       listener(progress),

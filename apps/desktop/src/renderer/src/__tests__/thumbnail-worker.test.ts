@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderHook, render, act, waitFor } from '@testing-library/react';
+import { createElement, useEffect } from 'react';
 import { useThumbnailWorker, storeBitmap, MAX_CACHED_BITMAPS } from '../hooks/useThumbnailWorker';
 import { THUMB_MAX_EDGE, THUMB_MIME } from '../lib/thumbnail-geometry';
 
@@ -521,6 +522,69 @@ describe('useThumbnailWorker', () => {
     });
     expect(stub.closeSpy(held)).not.toHaveBeenCalled();
     expect(decodedCount(result.current, ids)).toBe(MAX_CACHED_BITMAPS);
+  });
+});
+
+describe('useThumbnailWorker for files only looked at', () => {
+  const posted = (): MockWorker | undefined =>
+    mockWorkers.find((w) => w.postMessage.mock.calls.length > 0);
+
+  beforeEach(() => {
+    Object.assign(window.api, {
+      readThumbSource: vi.fn(),
+      readPreviewThumbSource: vi.fn().mockResolvedValue({
+        kind: 'mpf-preview',
+        buffer: new ArrayBuffer(8),
+        bytesRead: 8,
+        width: 1620,
+        height: 1080,
+      }),
+    });
+  });
+
+  it('reads through the preview channel and neither reads nor writes the disk cache', async () => {
+    const { result } = renderHook(() => useThumbnailWorker({ lookOnly: true }));
+    act(() => result.current.requestThumbnail('/card/P1.JPG', '', THUMB_MAX_EDGE));
+    await waitFor(() => expect(posted()).toBeDefined());
+    expect(window.api.readPreviewThumbSource).toHaveBeenCalledWith('/card/P1.JPG', THUMB_MAX_EDGE);
+
+    const bitmap = { width: 10, height: 10, close: vi.fn() } as unknown as ImageBitmap;
+    act(() =>
+      posted()!.simulateMessage({ id: '/card/P1.JPG', bitmap, thumbBuffer: new ArrayBuffer(4) }),
+    );
+    expect(result.current.getThumbnail('/card/P1.JPG')).toBe(bitmap);
+    expect(window.api.loadThumbCache).not.toHaveBeenCalled();
+    expect(window.api.saveThumbCache).not.toHaveBeenCalled();
+    expect(window.api.readThumbSource).not.toHaveBeenCalled();
+    expect(window.api.readFile).not.toHaveBeenCalled();
+  });
+
+  it('retries a rejected embedded preview with the whole file, through the same channel', async () => {
+    const { result } = renderHook(() => useThumbnailWorker({ lookOnly: true }));
+    act(() => result.current.requestThumbnail('/card/P1.JPG', '', THUMB_MAX_EDGE));
+    await waitFor(() => expect(posted()).toBeDefined());
+    act(() => posted()!.simulateMessage({ id: '/card/P1.JPG', error: true }));
+    await waitFor(() => expect(window.api.readPreviewThumbSource).toHaveBeenCalledTimes(2));
+    expect(window.api.readPreviewThumbSource).toHaveBeenLastCalledWith(
+      '/card/P1.JPG',
+      Number.MAX_SAFE_INTEGER,
+    );
+    expect(window.api.readFile).not.toHaveBeenCalled();
+  });
+
+  it('serves a request made before the pool existed, in the same commit', async () => {
+    // A child's effect runs before its parent's: the tile asks before the workers are made.
+    function Tile({ api }: { api: ReturnType<typeof useThumbnailWorker> }): null {
+      const { requestThumbnail } = api;
+      useEffect(() => requestThumbnail('/card/P1.JPG', '', THUMB_MAX_EDGE), [requestThumbnail]);
+      return null;
+    }
+    function Owner(): React.JSX.Element {
+      const api = useThumbnailWorker({ lookOnly: true });
+      return createElement(Tile, { api });
+    }
+    render(createElement(Owner));
+    await waitFor(() => expect(posted()).toBeDefined());
   });
 });
 

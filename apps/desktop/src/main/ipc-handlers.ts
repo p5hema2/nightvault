@@ -47,6 +47,7 @@ import {
   deleteImported,
   executeImport,
   eventTotals,
+  isReadMedia,
   listDrives,
   listEvents,
   listShare,
@@ -920,6 +921,16 @@ export function registerIpcHandlers(): void {
       }
     });
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.READ_PREVIEW_THUMB_SOURCE,
+    async (_event, filePath: string, minEdge: number): Promise<ThumbSource> => {
+      if (typeof filePath !== 'string' || !isReadMedia(filePath)) {
+        throw new Error('Not a file of the last card read');
+      }
+      return withFileLock(filePath, () => readThumbSource(filePath, minEdge));
+    },
+  );
 
   ipcMain.handle(IPC_CHANNELS.LIST_EVENTS, async (_event, root: string) => listEvents(root));
 

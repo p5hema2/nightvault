@@ -474,6 +474,69 @@ export function buildSessions(
   return { sessions, undated };
 }
 
+/** A file name without its extension. */
+function stemOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+/** An audio take as the preview plays it: one row however many tracks it has. */
+export interface PreviewTake {
+  /** The take's start (`YYYY-MM-DD HH-MM-SS-fff`), the capture-time stem of its files. */
+  start: string | null;
+  /** Its length in seconds, from the tags the read gave; null when they gave none. */
+  duration: number | null;
+  /** The track that is played: `MIX`, else the first. */
+  play: CardFile;
+  /** Every track of the take, by name. */
+  tracks: CardFile[];
+}
+
+/** What the preview of a session shows, each in capture order. */
+export interface SessionPreview {
+  photos: CardFile[];
+  videos: CardFile[];
+  takes: PreviewTake[];
+}
+
+/**
+ * A session's files as its preview shows them: photos, videos and audio takes. The tracks of a
+ * take — `<take>_<track>` in one folder with the very same start, as `findTakes` forms them — are
+ * one take, played by its `MIX` track, else by its first. A file of no take is a take of its own.
+ */
+export function previewOf(files: readonly CardFile[]): SessionPreview {
+  const photos: CardFile[] = [];
+  const videos: CardFile[] = [];
+  const takes = new Map<string, CardFile[]>();
+  for (const file of files) {
+    if (file.destination === 'Photo') photos.push(file);
+    else if (file.destination === 'Video') videos.push(file);
+    else {
+      const take = splitTake(stemOf(file.name))?.take ?? file.name;
+      const key = `${file.folder}\0${take}\0${file.stamp ?? file.path}`;
+      const tracks = takes.get(key);
+      if (tracks) tracks.push(file);
+      else takes.set(key, [file]);
+    }
+  }
+  return {
+    photos,
+    videos,
+    takes: [...takes.values()].map((group): PreviewTake => {
+      const tracks = [...group].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      const play =
+        tracks.find((t) => splitTake(stemOf(t.name))?.track.toUpperCase() === 'MIX') ?? tracks[0]!;
+      const duration = Number(play.tags.Duration);
+      return {
+        start: play.stamp,
+        duration: Number.isFinite(duration) && duration > 0 ? duration : null,
+        play,
+        tracks,
+      };
+    }),
+  };
+}
+
 /* --------------------------------------------------------------------- event -- */
 
 /**
