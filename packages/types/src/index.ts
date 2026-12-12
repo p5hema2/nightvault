@@ -56,6 +56,7 @@ export type {
   ImportDestination,
   ImportDrive,
   ExistingEvent,
+  ShareListing,
   EventTotals,
   TypeTotal,
   CardFile,

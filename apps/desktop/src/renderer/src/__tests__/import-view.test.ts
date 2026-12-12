@@ -11,6 +11,7 @@ import type {
   ImportPlanRequest,
   ImportRunRequest,
   ImportRunResult,
+  ShareListing,
 } from '@photo-culler/types';
 import { DISARM_MS, ImportView, MIN_CONFIRM_MS } from '../components/ImportView';
 
@@ -722,5 +723,144 @@ describe('ImportView', () => {
     await act(async () => fireEvent.click(view.getByTestId('import-choose-root')));
     expect(view.queryByTestId('import-event')).toBeNull();
     expect(setSession).toHaveBeenCalledWith({ importRoot: 'E:\\Anderswo' });
+  });
+});
+
+describe('ImportView: the share column (Task-17)', () => {
+  const SHARE = 'G:\\Meine Ablage\\Aufnahmen';
+  const shared = (name: string): ShareListing['events'][number] => ({
+    path: `${SHARE}\\${name}`,
+    name,
+    date: name.slice(0, 10),
+    event: name.slice(13),
+  });
+  let listShare: ReturnType<typeof vi.fn<(root: string) => Promise<ShareListing>>>;
+
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    listShare = vi.fn(async (root: string) => ({
+      root,
+      events: [
+        shared('2026-10-31 - Gig'),
+        // Spelled a little differently from the target's: not the same event.
+        shared('2026-11-13 - test'),
+        shared('2025-06-01 - Sommer'),
+      ],
+    }));
+    Object.assign(window.api, {
+      listShare,
+      getSession: vi.fn(async () => ({
+        importRoot: ROOT,
+        importShareRoot: SHARE,
+        importGapMinutes: 90,
+      })),
+    });
+    events = [
+      existing('2026-10-31 - Gig', 100 * H, 101 * H),
+      existing('2026-11-13 - Test', 398 * H, 399 * H + 1800),
+      existing('2025-01-01 - Alt', 0, 1),
+    ];
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const hintOf = (el: HTMLElement): string => el.querySelector('.flex-wrap')?.textContent ?? '';
+
+  it('marks each target event shared or not, by the identical folder name alone', async () => {
+    const view = await openAndRead();
+    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+    const [gig, test] = view.getAllByTestId('import-event');
+    expect(hintOf(gig!)).toContain('im Share');
+    expect(hintOf(gig!)).not.toContain('noch nicht');
+    expect(hintOf(test!)).toContain('noch nicht im Share');
+    // The folded target events carry the hint too.
+    fireEvent.click(view.getByTestId('import-more'));
+    expect(hintOf(view.getByLabelText('2025-01-01 - Alt'))).toBe('noch nicht im Share');
+    expect(view.getByTestId('import-head-shr').textContent).toBe('· Aufnahmen');
+  });
+
+  it('lists the share events of the upper list first and folds the rest, each nur im Share', async () => {
+    const view = await openAndRead();
+    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+    const upper = view.getAllByTestId('import-share-event')[0]!;
+    expect(upper.textContent).toContain('2026-10-31 - Gig');
+    expect(hintOf(upper)).toBe('');
+    // Read only: no drop zone, no number.
+    expect(upper.hasAttribute('data-drop')).toBe(false);
+    await waitFor(() => expect(eventTotals).toHaveBeenCalledWith([`${SHARE}\\2026-10-31 - Gig`]));
+    await waitFor(() => expect(upper.textContent).toContain('12Fotos'));
+
+    expect(view.getByTestId('import-share-more').textContent).toContain('Weitere im Share (2)');
+    fireEvent.click(view.getByTestId('import-share-more'));
+    const folded = view.getAllByTestId('import-share-event').slice(1);
+    // Newest first, as the target folds its own.
+    expect(folded.map((el) => el.getAttribute('aria-label'))).toEqual([
+      '2026-11-13 - test',
+      '2025-06-01 - Sommer',
+    ]);
+    for (const el of folded) expect(hintOf(el)).toBe('nur im Share');
+  });
+
+  it('asks for the share totals once, whatever renders while the walk runs', async () => {
+    // A walk of a share event that does not come back: Drive, slow.
+    const local = eventTotals.getMockImplementation() as (f: string[]) => Promise<EventTotals[]>;
+    eventTotals.mockImplementation((folders: string[]) =>
+      folders[0]!.startsWith(SHARE) ? new Promise(() => undefined) : local(folders),
+    );
+    const view = await openAndRead();
+    await waitFor(() => expect(eventTotals).toHaveBeenCalledWith([`${SHARE}\\2026-10-31 - Gig`]));
+    for (let i = 0; i < 3; i++) {
+      view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => undefined);
+    }
+    // Nor whatever the user edits that leaves the shown share events as they are.
+    await toNewEvent(view, 2, 'N');
+    for (const name of ['Ne', 'Neu']) {
+      await act(async () =>
+        fireEvent.change(view.getByTestId('import-draft-name'), { target: { value: name } }),
+      );
+    }
+    const asked = eventTotals.mock.calls.filter(([f]) => (f as string[])[0]!.startsWith(SHARE));
+    expect(asked).toHaveLength(1);
+  });
+
+  it('shows no hint of the last opening while the share is read again', async () => {
+    const view = await openAndRead();
+    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+    listShare.mockImplementation(() => new Promise(() => undefined));
+    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    await waitFor(() => view.getByTestId('import-share-reading'));
+    expect(view.queryAllByTestId('import-share-event')).toHaveLength(0);
+    expect(view.getAllByTestId('import-event').map(hintOf).join('')).not.toContain('Share');
+  });
+
+  it('says when the share cannot be read, and the other columns work on', async () => {
+    listShare.mockResolvedValue({ root: SHARE, events: [], error: 'ENOENT: no such directory' });
+    const view = await openAndRead();
+    await waitFor(() => view.getByTestId('import-share-error'));
+    expect(view.getByTestId('import-share-error').textContent).toContain('nicht lesbar');
+    // No hint rather than a wrong one.
+    expect(view.getAllByTestId('import-event').map(hintOf).join('')).not.toContain('Share');
+    await toNewEvent(view, 2, 'Neu');
+    await checkable(view);
+  });
+
+  it('offers the choice without a share folder, and remembers the one chosen', async () => {
+    Object.assign(window.api, {
+      getSession: vi.fn(async () => ({
+        importRoot: ROOT,
+        importShareRoot: '',
+        importGapMinutes: 90,
+      })),
+    });
+    const view = await openAndRead();
+    expect(listShare).not.toHaveBeenCalled();
+    expect(view.getByTestId('import-head-shr').textContent).toBe('· kein Share-Ordner');
+    selectFolder.mockResolvedValueOnce(SHARE);
+    await act(async () => fireEvent.click(view.getByTestId('import-share-choose')));
+    expect(setSession).toHaveBeenCalledWith({ importShareRoot: SHARE });
+    expect(listShare).toHaveBeenCalledWith(SHARE);
+    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
   });
 });

@@ -22,9 +22,9 @@ and not even played: the loupe names the file. Renaming is the second thing that
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
-**Import** (File → Import…, the toolbar's *Import*) is three columns (`docs/design/import/`, Task-13): the SOURCES
+**Import** (File → Import…, the toolbar's *Import*) is four columns (`docs/design/import/`, Task-13, Task-17): the SOURCES
 on the left — every removable drive plugged in, and any folder added by ☰ —, the SESSIONS formed across every ticked
-source in the middle, the target root's EVENTS on the right, and SVG arrows between them, computed from the boxes'
+source in the middle, the target root's EVENTS right of them, the read-only SHARE last, and SVG arrows between them, computed from the boxes'
 measured positions (`lib/flow-arrows.ts`). A session goes to an event by dragging it there (Pointer Events: a mouse
 after 5 px, a touch after a 320 ms hold; the drop zone is the `[data-drop]` under the pointer) or by its port's
 picker; dropped on *Neues Event* it becomes a draft with a name field. The assignment is kept per FILE
@@ -42,6 +42,15 @@ second); on
 macOS `/Volumes` but the boot volume, on Linux `/media/<user>` and `/run/media/<user>`. A drive is read-only by its
 partition or disk flag, or `access(W_OK)` returning EROFS — nothing is written to find out. What an event already
 holds per type comes from `EVENT_TOTALS`, a `readdir` walk asked only for the events shown.
+The fourth column, the SHARE (`importShareRoot`, a setting of its own, '' until chosen; Martin's is a Google Drive
+for desktop folder the DJs download from), is READ ONLY: no drop, no copy, no write. `LIST_SHARE` lists its
+`YYYY-MM-DD - Event` folders by `readdir` alone and, unlike `LIST_EVENTS`, says why it could not — Drive offline is
+the common case, and an empty column would read as "nothing shared". Its boxes count through `EVENT_TOTALS` too
+(by file type, recursively, whatever the folders are called — the share is laid out by hand), names and sizes only,
+because reading a streamed file's content downloads it. A target event and a share event are the same only by an
+IDENTICAL folder name — no case, no `Überschall` folding (Martin, 2026-12-12): a near miss shows *noch nicht im
+Share* on one side and *nur im Share* on the other, and aligning the names is his manual task. A pair is tied by a
+thin grey line without a head (`PairLink`): nothing flows there.
 The event folder of a session is `<root>/YYYY-MM-DD - Event/{Photo,Video,Audio}/<device>`, by `runGroups`: a session
 dropped on an existing event goes to that folder as it is; a draft's name goes through Task-9's rules.
 A session whose name equals an existing event within its OWN gap joins that folder; the sessions of a name that

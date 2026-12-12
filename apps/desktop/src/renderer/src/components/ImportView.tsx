@@ -13,6 +13,7 @@ import type {
   ImportRunEvent,
   ImportRunResult,
   ImportStatus,
+  ShareListing,
 } from '@photo-culler/types';
 import {
   DEFAULT_SESSION_GAP_MINUTES,
@@ -49,7 +50,7 @@ import {
   totalsOf,
   type Totals,
 } from '../lib/import-format';
-import type { EventLink, SourceLink } from '../lib/flow-arrows';
+import type { EventLink, PairLink, SourceLink } from '../lib/flow-arrows';
 import { DeviceLine, HintLine, Pill, Token, TypeRows } from './import/MediaBox';
 import { FlowLayer } from './import/FlowLayer';
 import { RunSheet, type DeleteOffer } from './import/RunSheet';
@@ -60,8 +61,9 @@ export { DISARM_MS, MIN_CONFIRM_MS } from './import/RunSheet';
 
 /**
  * The import view (`docs/design/import/`): the sources on the left, the sessions formed across
- * every ticked source in the middle, the target folder's events on the right, and arrows showing
- * where the files go. A session is dragged onto an event or onto *Neues Event*; *Prüfen* and
+ * every ticked source in the middle, the target folder's events right of them, and arrows showing
+ * where the files go. The fourth column, the share folder's events (Task-17), is read only: it
+ * says which events are shared yet, matched by their folder names alone. A session is dragged onto an event or onto *Neues Event*; *Prüfen* and
  * *Kopieren* run once over every assignment. The copy is the main process's: it re-runs the check,
  * never overwrites, and verifies every file by MD5. A card changes only by the report's *Originale
  * löschen*, two clicks, and only by what that copy verified.
@@ -112,6 +114,21 @@ const DRIVE_POLL_MS = 4000;
 
 const NO_EVENTS: { root: string; events: ExistingEvent[] } = { root: '', events: [] };
 
+type ShareEvent = ShareListing['events'][number];
+const NO_SHARE_EVENTS: ShareEvent[] = [];
+
+/**
+ * The same array while its paths stay the same. The totals effects depend on it, and their
+ * cleanup drops a walk still on its way: an edit (a name typed, a session assigned) makes the
+ * lists anew with the same paths, and must not start the same walk again — on a share on Google
+ * Drive that is seconds per event, and main cancels nothing.
+ */
+function useByValue(paths: string[]): string[] {
+  const ref = useRef(paths);
+  if (ref.current.join('\u0000') !== paths.join('\u0000')) ref.current = paths;
+  return ref.current;
+}
+
 /** A file a plan copies: one it says nothing about yet counts, as it will most likely be new. */
 const arrives = (status: ImportStatus | undefined): boolean =>
   status === undefined || status === 'new' || status === 'hash-suffix';
@@ -135,7 +152,14 @@ export function ImportView({
   const [targets, setTargets] = useState<ReadonlyMap<string, string>>(new Map());
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [menu, setMenu] = useState<'src' | 'ses' | 'tgt' | null>(null);
+  /** The share folder, read only: a setting of its own, never derived from the target. */
+  const [shareRoot, setShareRoot] = useState('');
+  /** Its event folders, with the root they were read for; null until a listing is back. */
+  const [shareListed, setShareListed] = useState<ShareListing | null>(null);
+  /** What the shown share events hold, by path; kept through a copy, which never touches it. */
+  const [shareTotals, setShareTotals] = useState<ReadonlyMap<string, EventTotals>>(new Map());
+  const [shareMoreOpen, setShareMoreOpen] = useState(false);
+  const [menu, setMenu] = useState<'src' | 'ses' | 'tgt' | 'shr' | null>(null);
   const [picker, setPicker] = useState<{
     session: string;
     anchor: { x: number; y: number } | null;
@@ -251,12 +275,14 @@ export function ImportView({
     // counted anew.
     forget([...readsRef.current.keys()]);
     setEventTotals(new Map());
+    setShareTotals(new Map());
     refreshDrives();
     const timer = setInterval(() => {
       if (!busyRef.current) refreshDrives();
     }, DRIVE_POLL_MS);
     void window.api.getSession().then((session) => {
       setRoot(session.importRoot);
+      setShareRoot(session.importShareRoot ?? '');
       setGapMinutes(clampGapMinutes(session.importGapMinutes));
     });
     window.api.onReadCardProgress((p) => {
@@ -425,6 +451,41 @@ export function ImportView({
       cancelled = true;
     };
   }, [open, root, planRevision]);
+
+  /* --------------------------------------------------------------- share -- */
+
+  const chooseShare = useCallback(async () => {
+    setMenu(null);
+    const folder = await window.api.selectFolder();
+    if (!folder) return;
+    setShareRoot(folder);
+    setShareMoreOpen(false);
+    // Not an edit of the import: the run and its report do not depend on the share.
+    void window.api.setSession({ importShareRoot: folder });
+  }, []);
+
+  // Read on every open: the share is filled by hand between imports. A slow or offline drive
+  // holds up this column alone.
+  useEffect(() => {
+    const trimmed = shareRoot.trim();
+    if (!open || trimmed === '') return;
+    let cancelled = false;
+    void window.api.listShare(trimmed).then((listing) => {
+      if (!cancelled) setShareListed(listing);
+    });
+    return () => {
+      cancelled = true;
+      // Forgotten as the view closes or the root changes, not as the next read starts: the next
+      // opening must not paint one frame of this one's hints.
+      setShareListed(null);
+    };
+  }, [open, shareRoot]);
+
+  const shareListing =
+    shareListed && shareRoot.trim() !== '' && shareListed.root === shareRoot.trim()
+      ? shareListed
+      : null;
+  const shareEvents = shareListing?.events ?? NO_SHARE_EVENTS;
 
   const events =
     listed.root !== '' && listed.root === root.trim() ? listed.events : NO_EVENTS.events;
@@ -779,7 +840,15 @@ export function ImportView({
     [computedGroups, parts],
   );
 
-  const shownDrafts = drafts.filter((d) => parts.some((p) => p.target === `n:${d.id}`));
+  /**
+   * The same array while drafts and parts stay the same: the lists below derive from it, and a new
+   * one on every render (a hover, a read's progress) re-ran the totals effects, each cancelling its
+   * walk and starting it again — on a share on Google Drive, seconds per event, for ever.
+   */
+  const shownDrafts = useMemo(
+    () => drafts.filter((d) => parts.some((p) => p.target === `n:${d.id}`)),
+    [drafts, parts],
+  );
 
   /** The target column's upper list: the run's events and drafts, and what fits, by date. */
   const mainList = useMemo(() => {
@@ -817,13 +886,10 @@ export function ImportView({
   }, [events, mainList]);
 
   // What the shown events hold: the upper list at once, the folded ones once unfolded.
-  const wantedTotals = useMemo(
-    () => [
-      ...mainList.filter((i) => i.existing).map((i) => i.box.slice(2)),
-      ...(moreOpen ? others.map((e) => e.path) : []),
-    ],
-    [mainList, moreOpen, others],
-  );
+  const wantedTotals = useByValue([
+    ...mainList.filter((i) => i.existing).map((i) => i.box.slice(2)),
+    ...(moreOpen ? others.map((e) => e.path) : []),
+  ]);
   useEffect(() => {
     const missing = wantedTotals.filter((p) => !eventTotals.has(p));
     if (!open || missing.length === 0) return;
@@ -840,6 +906,66 @@ export function ImportView({
       cancelled = true;
     };
   }, [open, wantedTotals, eventTotals]);
+
+  /**
+   * The share's event of each target event: the IDENTICAL folder name, nothing folded — not case,
+   * not `Überschall`/`Ueberschall`. A name spelled a little differently shows on both sides as
+   * unmatched, and that is wanted: aligning the folders is a task of its own (Martin, 2026-12-12).
+   */
+  const shareByName = useMemo(() => new Map(shareEvents.map((s) => [s.name, s])), [shareEvents]);
+  /** The target's events are known: an unmatched share event is then *nur im Share*. */
+  const targetKnown = root.trim() !== '' && listed.root === root.trim();
+  const targetNames = useMemo(() => new Set(events.map((e) => e.name)), [events]);
+
+  /** The share column's upper list: the folders matching the target's upper list, in its order. */
+  const shareMain = useMemo(
+    () =>
+      mainList
+        .filter((i) => i.existing)
+        .flatMap((i) => {
+          const s = shareByName.get(eventByPath.get(i.box.slice(2))!.name);
+          return s ? [s] : [];
+        }),
+    [mainList, shareByName, eventByPath],
+  );
+  const shareOthers = useMemo(() => {
+    const shown = new Set(shareMain.map((s) => s.path));
+    return shareEvents
+      .filter((s) => !shown.has(s.path))
+      .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, 'de'));
+  }, [shareEvents, shareMain]);
+
+  // Names and sizes only — a share on Google Drive for desktop downloads whatever is read.
+  const wantedShareTotals = useByValue(
+    [...shareMain, ...(shareMoreOpen ? shareOthers : [])].map((s) => s.path),
+  );
+  useEffect(() => {
+    const missing = wantedShareTotals.filter((p) => !shareTotals.has(p));
+    if (!open || missing.length === 0) return;
+    let cancelled = false;
+    void window.api.eventTotals(missing).then((list) => {
+      if (cancelled) return;
+      setShareTotals((prev) => {
+        const next = new Map(prev);
+        for (const t of list) next.set(t.path, t);
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, wantedShareTotals, shareTotals]);
+
+  const pairLinks = useMemo(
+    (): PairLink[] =>
+      events.flatMap((e) => {
+        const s = shareByName.get(e.name);
+        return s
+          ? [{ event: `e:${e.path}`, share: `h:${s.path}`, keys: [`e:${e.path}`, `h:${s.path}`] }]
+          : [];
+      }),
+    [events, shareByName],
+  );
 
   /** Per session: the boxes its files go to, and whether some of them go nowhere. */
   const sessionTargets = useMemo(() => {
@@ -1027,6 +1153,11 @@ export function ImportView({
     { id: 'src' as const, title: 'Quellen', info: `${tickedCount} von ${sources.length}` },
     { id: 'ses' as const, title: 'Sessions', info: `${sessions.length} · Lücke ${gapText}` },
     { id: 'tgt' as const, title: 'Ziel', info: baseName(root.trim()) || 'kein Zielordner' },
+    {
+      id: 'shr' as const,
+      title: 'Share',
+      info: baseName(shareRoot.trim()) || 'kein Share-Ordner',
+    },
   ];
 
   const canCheck =
@@ -1215,6 +1346,9 @@ export function ImportView({
     const added = addedOf(box);
     const arriving = filesOfBox.get(box) ?? [];
     const z = zone(box);
+    const fits = upper && proposed.has(e.path) && arriving.length === 0;
+    // Unknown while the share is unset, on its way or unreadable: no hint rather than a wrong one.
+    const shared = shareListing && !shareListing.error ? shareByName.has(e.name) : null;
     return (
       <article
         key={box}
@@ -1235,9 +1369,42 @@ export function ImportView({
           text={deviceLine([...(base?.devices ?? []), ...arriving.map((f) => f.device)])}
         />
         <TypeRows totals={addTotals(base?.totals ?? noTotals(), added)} added={added} />
-        {upper && proposed.has(e.path) && arriving.length === 0 && (
+        {(fits || shared !== null) && (
           <HintLine>
-            <Pill tone="outline">passt zeitlich</Pill>
+            {fits && <Pill tone="outline">passt zeitlich</Pill>}
+            {shared === true && <Pill tone="gray">im Share</Pill>}
+            {shared === false && <Pill tone="amber">noch nicht im Share</Pill>}
+          </HintLine>
+        )}
+      </article>
+    );
+  };
+
+  /** A share event: the same box as the target's, read only — no drop, no number, no arrival. */
+  const shareBox = (s: ShareEvent): React.JSX.Element => {
+    const box = `h:${s.path}`;
+    const own = shareTotals.get(s.path);
+    return (
+      <article
+        key={box}
+        data-box={box}
+        data-testid="import-share-event"
+        aria-label={s.name}
+        onPointerEnter={enter(box)}
+        onPointerLeave={leave}
+        className="relative rounded-[10px] border bg-gray-800 px-3 py-[11px] select-none"
+        style={{ borderColor: lineColor(box) }}
+      >
+        <div className="h-7 flex items-center gap-2 min-w-0 font-semibold">
+          <span className="font-mono truncate" title={s.name}>
+            {s.name}
+          </span>
+        </div>
+        <DeviceLine text={deviceLine(own?.devices ?? [])} />
+        <TypeRows totals={own?.totals ?? noTotals()} />
+        {targetKnown && !targetNames.has(s.name) && (
+          <HintLine>
+            <Pill tone="gray">nur im Share</Pill>
           </HintLine>
         )}
       </article>
@@ -1353,7 +1520,10 @@ export function ImportView({
 
   const newZone = zone('new');
   const moreZone = zone('more');
-  const columns = 'grid grid-cols-3 gap-x-[50px] lg:gap-x-[60px] xl:gap-x-[72px]';
+  // Four columns down to 1280 px without a horizontal scroll: the target's box carries a fifth
+  // figure (+new), so its column is the wider one; 48 px between columns holds the ports and lanes.
+  const columns =
+    'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] gap-x-12';
 
   return (
     <div
@@ -1366,7 +1536,7 @@ export function ImportView({
       <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         {/* --------------------------------------------------------- the band */}
         <div ref={bandRef} className="sticky top-0 z-20 bg-gray-900 border-b border-gray-700">
-          <div className={`mx-auto max-w-[1200px] px-5 ${columns}`}>
+          <div className={`mx-auto max-w-[1600px] px-5 ${columns}`}>
             {heads.map((h) => (
               <div key={h.id} className="relative h-14 flex items-center gap-2 min-w-0">
                 <h2 className="m-0 flex-none text-[13px] leading-5 font-bold tracking-wider uppercase text-gray-200">
@@ -1415,7 +1585,7 @@ export function ImportView({
                     <div
                       role="group"
                       aria-label={h.title}
-                      className="absolute right-0 top-[52px] z-20 w-[330px] max-w-[calc(100vw-24px)] flex flex-col gap-2 p-3 rounded-[10px] border border-gray-600 bg-gray-800 shadow-2xl"
+                      className={`absolute ${h.id === 'src' ? 'left-0' : 'right-0'} top-[52px] z-20 w-[330px] max-w-[calc(100vw-24px)] flex flex-col gap-2 p-3 rounded-[10px] border border-gray-600 bg-gray-800 shadow-2xl`}
                     >
                       {h.id === 'src' && (
                         <button
@@ -1474,6 +1644,27 @@ export function ImportView({
                           </div>
                         </>
                       )}
+                      {h.id === 'shr' && (
+                        <>
+                          <span className="text-gray-300">Share-Ordner</span>
+                          <div className="flex items-center gap-2">
+                            <span className="flex-1 min-w-0 truncate font-mono font-semibold">
+                              {shareRoot.trim() || '–'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void chooseShare()}
+                              className="h-11 px-3.5 rounded-lg border border-gray-600 hover:bg-gray-700"
+                              data-testid="import-choose-share"
+                            >
+                              Ändern…
+                            </button>
+                          </div>
+                          <span className="text-xs text-gray-400">
+                            Nur angezeigt: hier wird nichts kopiert oder geändert.
+                          </span>
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -1485,12 +1676,13 @@ export function ImportView({
         {/* ------------------------------------------------------ the columns */}
         <div
           ref={contentRef}
-          className={`relative mx-auto max-w-[1200px] px-5 pt-4 pb-8 items-start ${columns}`}
+          className={`relative mx-auto max-w-[1600px] px-5 pt-4 pb-8 items-start ${columns}`}
         >
           <FlowLayer
             container={contentRef}
             sourceLinks={sourceLinks}
             eventLinks={eventLinks}
+            pairLinks={pairLinks}
             highlight={highlight}
           />
 
@@ -1587,12 +1779,62 @@ export function ImportView({
               <p className="m-0 text-xs text-gray-400">Noch keine Events in {root.trim()}.</p>
             )}
           </section>
+
+          <section
+            aria-label="Share"
+            className="flex flex-col gap-4 min-w-0"
+            data-testid="import-share"
+          >
+            {shareMain.map(shareBox)}
+            {shareOthers.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShareMoreOpen((v) => !v)}
+                aria-expanded={shareMoreOpen}
+                data-testid="import-share-more"
+                className="min-h-[44px] flex items-center justify-between gap-2 px-3 rounded-[10px] border border-gray-700 text-left text-gray-300"
+              >
+                <span>Weitere im Share ({shareOthers.length})</span>
+                <span aria-hidden="true">{shareMoreOpen ? '▴' : '▾'}</span>
+              </button>
+            )}
+            {shareMoreOpen && shareOthers.map(shareBox)}
+            {shareRoot.trim() === '' && (
+              <div className="flex flex-col items-start gap-2">
+                <p className="m-0 text-xs text-gray-400">Kein Share-Ordner gewählt.</p>
+                <button
+                  type="button"
+                  onClick={() => void chooseShare()}
+                  className="h-11 px-3.5 rounded-lg border border-gray-600 hover:bg-gray-700"
+                  data-testid="import-share-choose"
+                >
+                  Share-Ordner wählen…
+                </button>
+              </div>
+            )}
+            {shareRoot.trim() !== '' && !shareListing && (
+              <p className="m-0 text-xs text-gray-400" data-testid="import-share-reading">
+                lese {shareRoot.trim()}…
+              </p>
+            )}
+            {shareListing?.error && (
+              <p
+                className="m-0 text-xs text-amber-300 break-words"
+                data-testid="import-share-error"
+              >
+                {shareRoot.trim()} ist nicht lesbar: {shareListing.error}
+              </p>
+            )}
+            {shareListing && !shareListing.error && shareEvents.length === 0 && (
+              <p className="m-0 text-xs text-gray-400">Keine Events in {shareRoot.trim()}.</p>
+            )}
+          </section>
         </div>
       </div>
 
       {/* --------------------------------------------------------------- footer */}
       <footer className="flex-none bg-gray-800 border-t border-gray-700">
-        <div className="mx-auto max-w-[1200px] px-5 min-h-16 py-2 flex items-center gap-4">
+        <div className="mx-auto max-w-[1600px] px-5 min-h-16 py-2 flex items-center gap-4">
           <div className="flex-1 min-w-0 flex flex-col">
             <span className="font-semibold truncate" data-testid="import-summary">
               {groups.length > 0

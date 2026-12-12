@@ -5,7 +5,8 @@ import type { ImportDestination } from '@photo-culler/types';
  * rule 4): on the left one lane per source, branching to each session that holds its files, an
  * arrowhead per session; on the right the sessions of an event merging into one lane, one
  * arrowhead at the event. Ported from the draft's `route` and `lanes`. Pure: the view measures,
- * this draws.
+ * this draws. Right of the events, a thin grey line without a head ties an event to the share's
+ * folder of the same name (Task-17): nothing flows there, the two only correspond.
  */
 
 /** A box as measured, relative to the arrows' layer, with the centres of its three rows. */
@@ -39,12 +40,21 @@ export interface EventLink {
   keys: string[];
 }
 
+/** A target event and the share's event of the identical folder name. */
+export interface PairLink {
+  event: string;
+  share: string;
+  keys: string[];
+}
+
 export interface Stroke {
   /** The lane it belongs to: halos are drawn per lane, so a later lane crosses with a gap. */
   lane: string;
   color: string;
   keys: string[];
   d: string;
+  /** A correspondence, not a flow: drawn thin. */
+  thin?: boolean;
 }
 
 export interface Arrowhead {
@@ -61,6 +71,8 @@ export interface Flow {
 }
 
 const ROW_INDEX: Record<ImportDestination, number> = { Video: 0, Photo: 1, Audio: 2 };
+/** The pair lines' grey: a line that carries no files takes no event's colour. */
+export const PAIR_COLOR = '#6b7280';
 const round = (v: number): number => Math.round(v * 10) / 10;
 
 /**
@@ -158,6 +170,7 @@ export function flow(
   boxes: Readonly<Record<string, BoxGeometry>>,
   sourceLinks: readonly SourceLink[],
   eventLinks: readonly EventLink[],
+  pairLinks: readonly PairLink[] = [],
 ): Flow {
   const strokes: Stroke[] = [];
   const heads: Arrowhead[] = [];
@@ -251,6 +264,31 @@ export function flow(
         keys: [...new Set(incoming.flatMap((l) => l.keys))],
         x: boxes[e]!.left - 1,
         y: y1,
+      });
+    }
+  }
+  const pairs = pairLinks.filter((l) => boxes[l.event] && boxes[l.share]);
+  if (pairs.length > 0) {
+    const id = (l: PairLink): string => `${l.event}>${l.share}`;
+    const byId = new Map(pairs.map((l) => [id(l), l]));
+    const xr = Math.max(...pairs.map((l) => boxes[l.event]!.right));
+    const xs = Math.min(...pairs.map((l) => boxes[l.share]!.left));
+    const laneX = lanes([...byId.keys()], xr + 8, xs - xr - 16, (k) => {
+      const l = byId.get(k)!;
+      return {
+        outs: [{ x: boxes[l.event]!.right, y: middle(boxes[l.event]!) }],
+        ins: [{ x: boxes[l.share]!.left, y: middle(boxes[l.share]!) }],
+      };
+    });
+    for (const [k, l] of byId) {
+      const e = boxes[l.event]!;
+      const s = boxes[l.share]!;
+      strokes.push({
+        lane: `p${k}`,
+        color: PAIR_COLOR,
+        keys: l.keys,
+        d: route(e.right, middle(e), laneX[k]!, middle(s), s.left),
+        thin: true,
       });
     }
   }
