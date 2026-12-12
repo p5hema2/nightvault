@@ -12,18 +12,6 @@
       "status": "wip",
       "pr": "-",
       "title": "Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable"
-    },
-    {
-      "id": "Task-17",
-      "lane": "DESKTOP-BFCGO7I/lane-2",
-      "user": "martin-hess",
-      "section": "Import",
-      "since": "2026-12-12T07:07:08.000Z",
-      "branch": "feat/task-17-import-a-fourth-column-the-share-folder",
-      "size": "M",
-      "status": "wip",
-      "pr": "-",
-      "title": "Import: a fourth column, the share folder, showing per event whether it is shared yet"
     }
   ]
 }
