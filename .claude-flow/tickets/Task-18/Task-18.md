@@ -3,7 +3,7 @@ id: Task-18
 title: 'Import: every box opens its folder in Explorer, Finder or the file manager'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 2500000
 depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/ipc-handlers.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
-statusdate: '2026-12-12T13:16+01:00'
-touched: '2026-12-12T13:17+01:00'
+statusdate: '2026-12-12T13:31+01:00'
+touched: '2026-12-12T13:31+01:00'
 ---
 
 # Task-18 · Import: every box opens its folder in Explorer, Finder or the file manager
