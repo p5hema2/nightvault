@@ -9,22 +9,38 @@ import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
-/** What each letter holds: a volume serial (`dev`), a size and free space; absent, no medium. */
-let media: Record<string, { dev: number; blocks: number; bfree: number }> = {};
+/**
+ * What each letter holds: a volume serial (`dev`), a size, free space and the birth time of each
+ * root entry; absent, no medium.
+ */
+let media: Record<
+  string,
+  { dev: number; blocks: number; bfree: number; entries?: Record<string, number> }
+> = {};
 let volumes: { Letter: string; Label: string; ReadOnly: boolean }[] = [];
 const powershell = vi.fn();
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>();
-  const medium = (p: unknown): { dev: number; blocks: number; bfree: number } => {
+  const medium = (p: unknown): (typeof media)[string] => {
     const m = media[String(p).slice(0, 1)];
     if (!m) throw Object.assign(new Error('not ready'), { code: 'UNKNOWN' });
     return m;
   };
+  /** The entry a path names below its root, '' for the root itself. */
+  const entry = (p: unknown): string =>
+    String(p)
+      .slice(3)
+      .replace(/^[\\/]+/, '');
   return {
     ...actual,
-    stat: vi.fn(async (p: unknown) => ({ dev: medium(p).dev })),
+    stat: vi.fn(async (p: unknown) => {
+      const m = medium(p);
+      const name = entry(p);
+      return { dev: m.dev, birthtimeMs: name ? m.entries![name]! : 0 };
+    }),
     statfs: vi.fn(async (p: unknown) => ({ bsize: 4096, ...medium(p) })),
+    readdir: vi.fn(async (p: unknown) => Object.keys(medium(p).entries ?? {})),
   };
 });
 vi.mock('node:child_process', () => ({
@@ -79,17 +95,23 @@ describe('listDrives on Windows (Task-20)', () => {
     ]);
     expect(powershell).toHaveBeenCalledTimes(2);
 
-    // A card with serial 0 is told by its size and free space; the system drive's never counts.
-    media.F = { dev: 0, blocks: 100, bfree: 40 };
-    media.C = { dev: 0x11111111, blocks: 1000, bfree: 9 };
+    // A card with serial 0 is told by its size and its root's earliest entry.
+    media.F = { dev: 0, blocks: 100, bfree: 40, entries: { DCIM: 2000, MISC: 1000 } };
     const [first] = await listDrives();
-    expect(first!.id).toBe(`0:${100 * 4096}:${40 * 4096}`);
+    expect(first!.id).toBe(`0:${100 * 4096}:1000`);
     expect(powershell).toHaveBeenCalledTimes(3);
-    media.C = { dev: 0x11111111, blocks: 1000, bfree: 8 };
-    await listDrives();
+    // Neither a write inside a folder (free space) nor Windows' own new folder moves it.
+    media.F = {
+      dev: 0,
+      blocks: 100,
+      bfree: 39,
+      entries: { DCIM: 2000, MISC: 1000, 'System Volume Information': 3000 },
+    };
+    expect((await listDrives())[0]!.id).toBe(`0:${100 * 4096}:1000`);
     expect(powershell).toHaveBeenCalledTimes(3);
-    media.F = { dev: 0, blocks: 100, bfree: 41 };
-    expect((await listDrives())[0]!.id).toBe(`0:${100 * 4096}:${41 * 4096}`);
+    // Another serial-0 card of the same size, formatted at another time, is another medium.
+    media.F = { dev: 0, blocks: 100, bfree: 39, entries: { DCIM: 5000 } };
+    expect((await listDrives())[0]!.id).toBe(`0:${100 * 4096}:5000`);
     expect(powershell).toHaveBeenCalledTimes(4);
 
     // The card taken out: its letter goes, though Get-Volume still names it.
@@ -97,11 +119,11 @@ describe('listDrives on Windows (Task-20)', () => {
     expect(await listDrives()).toEqual([]);
   });
 
-  it('tells a mount by its device and size on macOS and Linux, never by free space', () => {
+  it('tells a mount by its device and size on macOS and Linux', () => {
     Object.defineProperty(process, 'platform', { value: 'darwin' });
     try {
-      expect(mediumId(42, { bsize: 512, blocks: 8, bfree: 1 })).toBe('42:4096');
-      expect(mediumId(42, { bsize: 512, blocks: 8, bfree: 2 })).toBe('42:4096');
+      expect(mediumId(42, { bsize: 512, blocks: 8 })).toBe('42:4096');
+      expect(mediumId(43, { bsize: 512, blocks: 8 })).toBe('43:4096');
     } finally {
       Object.defineProperty(process, 'platform', { value: 'win32' });
     }

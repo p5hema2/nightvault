@@ -136,20 +136,33 @@ function powershell(script: string): Promise<string> {
 
 /**
  * Which medium is in a drive. Windows: the volume serial, which a format gives each card anew and
- * Node reports as `dev`. A volume whose serial is 0 — a card formatted so, as FAT32 cards come out
- * of some cameras, `vol` printing `0000-0000` alike — is told by its size and free space instead:
- * another card differs in one of them unless both hold exactly as much, and nothing in the import
- * writes to a source but the delete, after which it is read anew anyway. macOS, Linux: the mount's
- * `dev` with the size — free space would change under Spotlight's indexing of a fresh mount. Reads
- * only.
+ * Node reports as `dev`. A volume whose serial is 0 — a card formatted so, `vol` printing
+ * `0000-0000` alike — is told by its size and `born`, the earliest birth time among its root's
+ * entries (`earliestEntry`): set when the card was formatted or first mounted, and moved neither by
+ * a write inside a folder (the delete) nor by a new entry (Windows' own `System Volume
+ * Information` on a first mount). macOS, Linux: the mount's `dev` with the size. Free space would
+ * tell more cards apart, but Windows, Spotlight and the delete all move it. Reads only.
  */
-export function mediumId(
-  dev: number,
-  space: { bsize: number; blocks: number; bfree: number },
-): string {
-  if (process.platform !== 'win32') return `${dev}:${space.bsize * space.blocks}`;
+export function mediumId(dev: number, space: { bsize: number; blocks: number }, born = 0): string {
+  const size = space.bsize * space.blocks;
+  if (process.platform !== 'win32') return `${dev}:${size}`;
   if (dev !== 0) return (dev >>> 0).toString(16).toUpperCase().padStart(8, '0');
-  return `0:${space.bsize * space.blocks}:${space.bsize * space.bfree}`;
+  return `0:${size}:${born}`;
+}
+
+/** The earliest birth time among a root's entries; 0 for an empty root. Reads only. */
+async function earliestEntry(root: string): Promise<number> {
+  const names = await readdir(root).catch(() => [] as string[]);
+  const born = await Promise.all(
+    names.map((n) =>
+      stat(path.join(root, n)).then(
+        (s) => s.birthtimeMs,
+        () => Infinity,
+      ),
+    ),
+  );
+  const first = Math.min(Infinity, ...born);
+  return Number.isFinite(first) ? first : 0;
 }
 
 /** A drive root's identity, null without a medium in it (an empty reader answers neither call). */
@@ -158,7 +171,9 @@ async function rootId(root: string): Promise<string | null> {
     stat(root).catch(() => null),
     statfs(root).catch(() => null),
   ]);
-  return info && space ? mediumId(info.dev, space) : null;
+  if (!info || !space) return null;
+  const serialless = process.platform === 'win32' && info.dev === 0;
+  return mediumId(info.dev, space, serialless ? await earliestEntry(root) : 0);
 }
 
 const systemLetter = (): string => (process.env.SystemDrive ?? 'C:').slice(0, 1).toUpperCase();
@@ -173,7 +188,7 @@ async function mountedMedia(): Promise<Map<string, string>> {
   const found = await Promise.all(
     [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(async (l) => {
       const id = await rootId(`${l}:\\`);
-      // The system drive's free space moves all the time: it is never a source anyway.
+      // The system drive is never a source: its identity is not asked.
       return id === null ? null : ([l, l === system ? '' : id] as const);
     }),
   );

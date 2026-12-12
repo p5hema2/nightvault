@@ -1674,9 +1674,12 @@ describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', (
     expect(button.getAttribute('title')).toContain('bleibt angeboten');
     // While the delete is offered it asks first: one click reads nothing.
     fireEvent.click(button);
-    expect(button.textContent).toBe('Bericht verwerfen? Nochmal klicken');
+    expect(button.textContent).toBe('Neu einlesen? Nochmal klicken');
+    // A double-click is not the answer.
+    fireEvent.click(button);
     expect(view.getByTestId('import-report')).toBeTruthy();
     expect(readCard).toHaveBeenCalledTimes(1);
+    await new Promise((r) => setTimeout(r, MIN_CONFIRM_MS + 10));
     await act(async () => fireEvent.click(button));
     await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
     expect(button.textContent).toBe('Neu einlesen');

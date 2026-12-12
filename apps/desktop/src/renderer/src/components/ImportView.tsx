@@ -55,7 +55,7 @@ import type { EventLink, PairLink, SourceLink } from '../lib/flow-arrows';
 import { DeviceLine, HintLine, Pill, Token, TypeRows } from './import/MediaBox';
 import { FlowLayer } from './import/FlowLayer';
 import { FolderButton } from './import/FolderButton';
-import { DISARM_MS, RunSheet, type DeleteOffer } from './import/RunSheet';
+import { DISARM_MS, MIN_CONFIRM_MS, RunSheet, type DeleteOffer } from './import/RunSheet';
 import { SessionPreview } from './import/SessionPreview';
 import { TargetPicker, type PickerEvent } from './import/TargetPicker';
 import { useSessionDrag } from './import/useSessionDrag';
@@ -225,6 +225,7 @@ export function ImportView({
   const [offer, setOffer] = useState<DeleteOffer | null>(null);
   /** While the delete is offered, *Neu einlesen* asks first: a second click within `DISARM_MS`. */
   const [rereadArmed, setRereadArmed] = useState(false);
+  const rereadArmedAt = useRef(0);
   useEffect(() => {
     if (!rereadArmed) return;
     const timer = setTimeout(() => setRereadArmed(false), DISARM_MS);
@@ -1355,13 +1356,16 @@ export function ImportView({
    * *Neu einlesen*: an edit, so the run's report goes — it described the old read. The delete's
    * offer is its own state and stays: main deletes by its record of the run (`lastRun`), sized and
    * timed per file, never by what the view read, as reopening the view keeps it too. It asks first
-   * all the same, so the report does not vanish from under the offer unasked.
+   * all the same, so nothing changes under the offer unasked.
    */
   const rereadAll = (): void => {
     if (offer && !rereadArmed) {
+      rereadArmedAt.current = Date.now();
       setRereadArmed(true);
       return;
     }
+    // A double-click is not two decisions, as on the delete.
+    if (rereadArmed && Date.now() - rereadArmedAt.current < MIN_CONFIRM_MS) return;
     setRereadArmed(false);
     readAnew();
     setShareRevision((r) => r + 1);
@@ -2195,7 +2199,7 @@ export function ImportView({
               }}
               title={
                 offer
-                  ? 'Liest alle Quellen, Ziel und Share neu ein, nach einem zweiten Klick; der Bericht geht, „Originale löschen“ bleibt angeboten'
+                  ? 'Liest alle Quellen, Ziel und Share neu ein, nach einem zweiten Klick; „Originale löschen“ bleibt angeboten'
                   : 'Liest alle Quellen, Ziel und Share neu ein'
               }
               className={`h-11 px-3.5 rounded-lg border border-gray-600 disabled:opacity-50 ${
@@ -2203,7 +2207,7 @@ export function ImportView({
               }`}
               data-testid="import-reread"
             >
-              {rereadArmed ? 'Bericht verwerfen? Nochmal klicken' : 'Neu einlesen'}
+              {rereadArmed ? 'Neu einlesen? Nochmal klicken' : 'Neu einlesen'}
             </button>
             <button
               type="button"

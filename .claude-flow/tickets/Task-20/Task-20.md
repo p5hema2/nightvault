@@ -14,7 +14,7 @@ depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts]
 created: '2026-12-12T13:26+01:00'
 statusdate: '2026-12-12T13:30+01:00'
-touched: '2026-12-12T13:49+01:00'
+touched: '2026-12-12T13:53+01:00'
 ---
 
 # Task-20 · Import: a card swapped while the view is open is read anew, and the footer has a Neu einlesen button
@@ -102,7 +102,7 @@ button, plus finding the cause on Windows.
 **What is correct:** after step 2 the source row shows card B's label and B's sessions within a few seconds, A's
 sessions and assignment are gone; after step 3 A's sessions are back, and the assignment only if A is unchanged;
 step 4 reads A again (progress shown) and keeps its assignments; step 5 is disabled while reading, and asks while the
-delete is offered (*Bericht verwerfen? Nochmal klicken*; a second click reads anew), after which *Originale löschen* is
+delete is offered (*Neu einlesen? Nochmal klicken*; a second click reads anew), after which *Originale löschen* is
 still offered.
 
 **What would be wrong:** card A's sessions still shown with card B in the slot; card B shown under A's label; a
@@ -122,8 +122,10 @@ still offered.
   taken out (that is the operator's hand; UAT step 2/3), the empty CD drive is the evidence.
 - **The identity**: the volume serial, `stat().dev`. A first version asked `vol X:` where `dev` was 0, on the guess that
   Node misreports FAT32; the reviewer showed F:'s serial really is 0 (`vol` and `fsutil` print 0 too), so that spawn
-  added nothing. Now a card with serial 0 is told by its size and free space (`mediumId`): only the delete writes to a
-  source, and it reads anew anyway. Only letters a medium answers are listed (an empty reader is no source), and
+  added nothing. Now a card with serial 0 is told by its size and the earliest birth time among its root's entries
+  (`mediumId`, `earliestEntry`; F: holds only `System Volume Information`, created at its first mount here). Free
+  space was tried in round 2 and dropped: Windows writes to a fresh FAT volume after mounting, and the delete moves it,
+  so a card was read twice, and a written serial-0 fixed disk re-asked PowerShell every poll. Only letters a medium answers are listed (an empty reader is no source), and
   PowerShell is asked again when a letter or an id changes. macOS/Linux: the mount's `dev` plus its size, not its free
   space (Spotlight indexes a fresh mount); Linux's `dev` is the reader's and macOS reuses disk numbers, so a same-size,
   same-label swap within one poll stays unseen there (CLAUDE.md says so).
@@ -133,14 +135,16 @@ still offered.
   re-plan, list drives) plus the share listing, and is an edit (the report goes); disabled while a ticked source reads,
   a check or a copy/delete runs.
 - **The delete's offer**: kept through *Neu einlesen* (its own state; main deletes by `lastRun`, never by the view's
-  read), and the button asks first while it stands, as the criterion says: one click arms it (*Bericht verwerfen?
-  Nochmal klicken*, `DISARM_MS`), the second reads anew. (A first version did not ask; the review held it to the
+  read), and the button asks first while it stands, as the criterion says: one click arms it (*Neu einlesen?
+  Nochmal klicken*, `DISARM_MS`), the second reads anew — not sooner than `MIN_CONFIRM_MS`, as on the delete. (A first version did not ask; the review held it to the
   criterion.)
 - Review round 1 on 42eb07b: security clean; reviewer findings fixed — the FAT32 identity (above), a failed read
   overwriting the saved file list in `forget` (another card then kept the old targets), a folder source on a drive that
   comes back left on its failed read, the offer criterion, the Windows listing untested (`import-drives.test.ts`). Left
   as is: a failed `stat` of a mounted card counts as the card pulled (its marks go, as for a pulled card) — rare, and
   telling the two apart would need a second probe of the same kind. No external reviewer is configured.
+- Review round 2 on 6ba24f5: security clean; reviewer findings fixed — free space in the serial-0 id (above), a
+  double-click getting past the question (`MIN_CONFIRM_MS`), the armed label naming a report that may be gone.
 
 ## Agent Breakdown
 
@@ -148,7 +152,7 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 4f8515f4-e5c2-4474-9a9e-d0e77c992250 | main | Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 16 | 36 | 0 | 29,487 | 3,363,338 | 18,138 | 0 | 0 | 0:03:11.158 | 0:04:28.840 | 2026-12-12 12:41:21 | 2026-12-12 12:48:40 |
-| a89c8d27fb3876f58 | reviewer | Review Task-20 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 14 | 28 | 92,544 | 0 | 1,015,278 | 19,350 | 0 | 0 | 0:03:46.373 | 0:03:51.562 | 2026-12-12 12:41:46 | 2026-12-12 12:45:12 |
-| a5bc0d20e2cddc856 | security | Security review Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 70,147 | 0 | 330,894 | 5,099 | 0 | 0 | 0:00:58.443 | 0:01:00.135 | 2026-12-12 12:41:51 | 2026-12-12 12:42:40 |
-| **Total** |  |  |  |  |  |  |  | 36 | 76 | 162,691 | 29,487 | 4,709,510 | 42,587 | 0 | 0 | 0:07:55.974 | 0:09:20.537 | 2026-12-12 12:41:21 | 2026-12-12 12:48:40 |
+| 4f8515f4-e5c2-4474-9a9e-d0e77c992250 | main | Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 27 | 62 | 0 | 48,016 | 5,927,288 | 29,508 | 0 | 0 | 0:05:12.584 | 0:07:32.442 | 2026-12-12 12:41:21 | 2026-12-12 12:53:12 |
+| a89c8d27fb3876f58 | reviewer | Review Task-20 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 20 | 42 | 113,747 | 0 | 1,661,313 | 26,610 | 0 | 0 | 0:05:10.525 | 0:05:17.187 | 2026-12-12 12:41:46 | 2026-12-12 12:51:00 |
+| a5bc0d20e2cddc856 | security | Security review Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 20 | 156,870 | 0 | 495,541 | 7,449 | 0 | 0 | 0:01:25.957 | 0:01:28.245 | 2026-12-12 12:41:51 | 2026-12-12 12:50:16 |
+| **Total** |  |  |  |  |  |  |  | 56 | 124 | 270,617 | 48,016 | 8,084,142 | 63,567 | 0 | 0 | 0:11:49.066 | 0:14:17.874 | 2026-12-12 12:41:21 | 2026-12-12 12:53:12 |
