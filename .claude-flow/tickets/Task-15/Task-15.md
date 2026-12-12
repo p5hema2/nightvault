@@ -3,7 +3,7 @@ id: Task-15
 title: 'Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/renderer/src/hooks/useThumbnailWorker.ts, apps/desktop/src/main/protocol.ts]
 created: '2026-12-12T07:45+01:00'
-statusdate: '2026-12-12T08:06+01:00'
-touched: '2026-12-12T08:40+01:00'
+statusdate: '2026-12-12T08:41+01:00'
+touched: '2026-12-12T08:41+01:00'
 ---
 
 # Task-15 · Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable
@@ -91,15 +91,30 @@ reusing the culler's decoders, plus the cache-free thumbnail path and an audio p
 **What to do:**
 
 1. `pnpm mock-card lumix-s5d /tmp/mock-lumix --sessions 1,2,3 --limit 15`, `pnpm mock-card tascam-x8 /tmp/mock-x8` and
-   `pnpm mock-card gopro-hero11 /tmp/mock-gopro`. *Import*, sources ☰ *Ordner hinzufügen…* all three.
-2. On a Lumix session click *Vorschau*: the photos as thumbnails; open one large, step with ←/→, back to the grid.
-3. On a session with a video, play it and seek. On an X8 session, play the take and seek to its middle.
-4. Close with Esc, with ✕ and with a click outside; the ticks and assignments are as before. Drag a session after
-   using its *Vorschau* button.
-5. Plug in a real card with its lock switch on and preview a session of it; then plug in a writable one, preview a
-   session and check in Explorer that no `.photo-culler-thumbs` folder appeared on it.
+   `pnpm mock-card gopro-hero11 /tmp/mock-gopro`; `pnpm dev`, *Import*, sources ☰ *Ordner hinzufügen…* all three.
+2. Tick a session, assign it somewhere (drag or port), then click *Vorschau* on a Lumix session: the overlay opens over
+   the view. Click a photo: it shows large; step with ← and →, also with the ‹ › buttons; back with *← Übersicht* or
+   Esc. Scroll down a long grid first, open a photo there and go back: the grid is where it was.
+3. *Vorschau* on an X8 session: each take is one row (`261114_…_MIX.wav · 2 Spuren`) with its start time and length;
+   play it and drag the player's position to the middle. On a GoPro session, click a video tile.
+4. Close with Esc, with ✕ and with a click on the dark area outside; the ticks, the assignment and the scroll of the
+   view are as before, and the focus is back on *Vorschau*. Drag a session by its box after using its *Vorschau*.
+5. Real media: add a folder with real camera clips (MP4/MOV) and a real X8 card or folder, preview a session, play a
+   clip and seek in it. Then plug in a real card with its lock switch on and preview a session; then a writable card,
+   preview a session and check in Explorer that no `.photo-culler-thumbs` folder appeared on it.
 
-**What to expect:** every session shows its own photos, videos and takes; nothing appears on the card.
+**What is correct:** every session shows its own videos, photos and takes, photos as thumbnails with their time;
+the large photo steps through the session's photos in capture order; a real clip plays and seeks in the overlay, a
+take plays and seeks without loading the whole file first; Esc closes the large view first, then the overlay, never
+the import view; a write-protected card previews like any other; nothing appears on any card.
+
+**What would be wrong:** a `.photo-culler-thumbs` folder on a card, or an error on a write-protected one; the import
+view closing, or losing a tick or an assignment, when the overlay closes; a drag starting from *Vorschau*; a take
+shown once per track; thumbnails of a long session flickering or never arriving.
+
+Note on the mocks: the mock MP4s carry no frames (`fixtures/cards/README.md`), so in steps 1–4 a video tile shows its
+extension with *nicht lesbar* and the player plays nothing — the same as the culler shows for them; and a mock WAV holds
+0.1 s of sound under the length it declares. Playing and seeking need the real media of step 5.
 
 ## Needs input
 
@@ -190,17 +205,24 @@ No external reviewer is configured (`external-review.mjs --list`: exit 3), so th
   the message, so the "never read" assertion follows at once.
 - Green: format, lint (6 older warnings), typecheck, test (desktop 524, image-utils 583, mock-card 18), build.
 
+### 2026-12-12 — round 3 of 341bd5b clean; UAT written, at `uat`
+
+The reviewer found no defect in the round-3 fixes (`50c908f..341bd5b`); security's round 3 was clean already. The
+`## UAT` replaces the one written at creation: steps on the three mocks, then real media for playing and seeking and
+real cards for the write-protection and no-cache checks, as the mocks' MP4s carry no frames.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 105 | 222 | 0 | 291,803 | 24,182,790 | 88,168 | 0 | 0 | 0:16:23.231 | 0:20:49.156 | 2026-12-12 07:06:23 | 2026-12-12 07:39:37 |
+| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 112 | 236 | 0 | 298,392 | 26,454,531 | 91,242 | 0 | 0 | 0:17:07.257 | 0:21:37.640 | 2026-12-12 07:06:23 | 2026-12-12 07:40:54 |
 | a61171320a0935779 | reviewer | Review Task-15 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 68 | 143,023 | 0 | 3,664,223 | 36,385 | 0 | 0 | 0:07:05.149 | 0:07:16.079 | 2026-12-12 07:18:56 | 2026-12-12 07:25:49 |
 | a75501ceedad4ceaa | security | Security review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 30 | 90,634 | 0 | 1,111,940 | 11,909 | 0 | 0 | 0:02:23.596 | 0:02:28.213 | 2026-12-12 07:19:03 | 2026-12-12 07:21:17 |
 | aac864c6ae55f3e00 | reviewer | Re-review Task-15 fixes | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 16 | 32 | 114,524 | 0 | 1,328,255 | 21,185 | 0 | 0 | 0:04:03.375 | 0:04:07.613 | 2026-12-12 07:29:36 | 2026-12-12 07:33:24 |
 | ac0792db3b269a790 | security | Security re-review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 4 | 8 | 62,492 | 0 | 164,346 | 2,336 | 0 | 0 | 0:00:29.878 | 0:00:30.762 | 2026-12-12 07:29:40 | 2026-12-12 07:30:02 |
 | a79f2b85278103a6e | reviewer | Round 3 review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 73,922 | 0 | 594,767 | 11,182 | 0 | 0 | 0:02:03.858 | 0:02:06.488 | 2026-12-12 07:36:38 | 2026-12-12 07:38:32 |
 | afd5066c5168b7ab4 | security | Round 3 security Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 3 | 6 | 55,982 | 0 | 105,266 | 1,393 | 0 | 0 | 0:00:18.507 | 0:00:19.050 | 2026-12-12 07:36:41 | 2026-12-12 07:36:56 |
-| **Total** |  |  |  |  |  |  |  | 187 | 386 | 540,577 | 291,803 | 31,151,587 | 172,558 | 0 | 0 | 0:32:47.594 | 0:37:37.361 | 2026-12-12 07:06:23 | 2026-12-12 07:39:37 |
+| a63f4c74c588efe0d | reviewer | Round 3 re-review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 13 | 26 | 73,353 | 0 | 821,446 | 6,667 | 0 | 0 | 0:01:23.579 | 0:01:26.839 | 2026-12-12 07:40:27 | 2026-12-12 07:41:46 |
+| **Total** |  |  |  |  |  |  |  | 207 | 426 | 613,930 | 298,392 | 34,244,774 | 182,299 | 0 | 0 | 0:34:55.199 | 0:39:52.684 | 2026-12-12 07:06:23 | 2026-12-12 07:41:46 |
