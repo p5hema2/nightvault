@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/renderer/src/hooks/useThumbnailWorker.ts, apps/desktop/src/main/protocol.ts]
 created: '2026-12-12T07:45+01:00'
 statusdate: '2026-12-12T08:41+01:00'
-touched: '2026-12-12T08:41+01:00'
+touched: '2026-12-12T08:43+01:00'
 ---
 
 # Task-15 · Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable
@@ -211,13 +211,20 @@ The reviewer found no defect in the round-3 fixes (`50c908f..341bd5b`); security
 `## UAT` replaces the one written at creation: steps on the three mocks, then real media for playing and seeking and
 real cards for the write-protection and no-cache checks, as the mocks' MP4s carry no frames.
 
+### 2026-12-12 — slot left on a conflict, rebased onto Task-17, queued again
+
+`rebase.mjs` stopped on one hunk in `import-view.test.ts`: Task-17 (`fc8e2b3`, the share column) and this ticket each
+appended a `describe` at the end of the file. Resolved by keeping both, outside the slot as the rule says (released,
+rebased onto `origin/main`). Green after it: `pnpm typecheck`, the view, thumbnail-worker and preview suites (64), the
+image-utils import suite (66).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 112 | 236 | 0 | 298,392 | 26,454,531 | 91,242 | 0 | 0 | 0:17:07.257 | 0:21:37.640 | 2026-12-12 07:06:23 | 2026-12-12 07:40:54 |
+| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 119 | 254 | 0 | 303,833 | 28,778,833 | 92,957 | 0 | 0 | 0:17:39.496 | 0:22:36.431 | 2026-12-12 07:06:23 | 2026-12-12 07:43:03 |
 | a61171320a0935779 | reviewer | Review Task-15 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 68 | 143,023 | 0 | 3,664,223 | 36,385 | 0 | 0 | 0:07:05.149 | 0:07:16.079 | 2026-12-12 07:18:56 | 2026-12-12 07:25:49 |
 | a75501ceedad4ceaa | security | Security review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 30 | 90,634 | 0 | 1,111,940 | 11,909 | 0 | 0 | 0:02:23.596 | 0:02:28.213 | 2026-12-12 07:19:03 | 2026-12-12 07:21:17 |
 | aac864c6ae55f3e00 | reviewer | Re-review Task-15 fixes | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 16 | 32 | 114,524 | 0 | 1,328,255 | 21,185 | 0 | 0 | 0:04:03.375 | 0:04:07.613 | 2026-12-12 07:29:36 | 2026-12-12 07:33:24 |
@@ -225,4 +232,4 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 | a79f2b85278103a6e | reviewer | Round 3 review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 73,922 | 0 | 594,767 | 11,182 | 0 | 0 | 0:02:03.858 | 0:02:06.488 | 2026-12-12 07:36:38 | 2026-12-12 07:38:32 |
 | afd5066c5168b7ab4 | security | Round 3 security Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 3 | 6 | 55,982 | 0 | 105,266 | 1,393 | 0 | 0 | 0:00:18.507 | 0:00:19.050 | 2026-12-12 07:36:41 | 2026-12-12 07:36:56 |
 | a63f4c74c588efe0d | reviewer | Round 3 re-review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 13 | 26 | 73,353 | 0 | 821,446 | 6,667 | 0 | 0 | 0:01:23.579 | 0:01:26.839 | 2026-12-12 07:40:27 | 2026-12-12 07:41:46 |
-| **Total** |  |  |  |  |  |  |  | 207 | 426 | 613,930 | 298,392 | 34,244,774 | 182,299 | 0 | 0 | 0:34:55.199 | 0:39:52.684 | 2026-12-12 07:06:23 | 2026-12-12 07:41:46 |
+| **Total** |  |  |  |  |  |  |  | 214 | 444 | 613,930 | 303,833 | 36,569,076 | 184,014 | 0 | 0 | 0:35:27.438 | 0:40:51.475 | 2026-12-12 07:06:23 | 2026-12-12 07:43:03 |
