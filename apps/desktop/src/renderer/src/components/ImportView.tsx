@@ -368,7 +368,9 @@ export function ImportView({
     const gone = shownSources.current.filter((p) => !now.includes(p));
     shownSources.current = now;
     if (gone.length > 0) {
-      const on = (file: string): boolean => gone.some((root) => isBelow(file, root));
+      // A folder source below a drive that left the list is still shown, and keeps its marks.
+      const on = (file: string): boolean =>
+        gone.some((root) => isBelow(file, root)) && !now.some((root) => isBelow(file, root));
       setTargets((prev) => {
         if (![...prev].some(([f, t]) => t === DELETE && on(f))) return prev;
         return new Map([...prev].filter(([f, t]) => t !== DELETE || !on(f)));
@@ -1314,7 +1316,7 @@ export function ImportView({
     unnamed.length === 0 &&
     !waiting &&
     (groups.length > 0 || marked.length > 0);
-  const canCopy = !!check?.ok && !planning && !busy && !reading && unnamed.length === 0;
+  const canCopy = !!check?.ok && !planning && !busy && !reading && unnamed.length === 0 && !waiting;
 
   /* -------------------------------------------------------------- boxes -- */
 

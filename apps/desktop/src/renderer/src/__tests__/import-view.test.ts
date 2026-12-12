@@ -879,8 +879,35 @@ describe('ImportView: marked for deletion (Task-16)', () => {
     const view = await openAndRead();
     markSession(view, 2);
     await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', false);
     await toNewEvent(view, 0, 'Gig');
+    // Neither a new check nor the copy of the last one: the session would be left out unsaid.
     expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+    expect(view.getByTestId('import-copy')).toHaveProperty('disabled', true);
+  });
+
+  it('keeps the marks of a folder source when a drive above it leaves the list', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [{ path: '/', label: 'root', readOnly: false }]);
+      Object.assign(window.api, { listDrives: drives });
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      await addFolder(view);
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      markSession(view, 2);
+      drives.mockResolvedValue([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(drives).toHaveBeenCalledTimes(2));
+      expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('names the companions main found among the marked files it will delete', async () => {

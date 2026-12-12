@@ -599,7 +599,7 @@ describe('deleting the files marked for deletion (Task-16)', () => {
   );
 
   it(
-    'refuses a mark in an event folder: the archive read as a source by mistake',
+    'refuses a mark in a dated folder: the archive read as a source by mistake',
     async () => {
       const { root, card } = await freshCard({ sessions: [1], limit: 2 });
       const old = path.join(root, '2026-09-27 - Alt', 'card');
@@ -609,8 +609,16 @@ describe('deleting the files marked for deletion (Task-16)', () => {
       const check = await checkImport({ sources: [old], events: [], marked: [files[0]!.path] });
       expect(check.checks.find((c) => c.name === 'Zum Löschen markiert')).toMatchObject({
         ok: false,
-        detail: expect.stringMatching(/liegt in einem Event-Ordner/),
+        detail: expect.stringMatching(/liegt in einem Ordner mit Datum/),
       });
+      // An older layout of the archive, `YYYY-MM-DD Name`, is refused alike.
+      const older = path.join(root, '2025-03-01 Gig', 'card');
+      await mkdir(path.dirname(older));
+      await rename(old, older);
+      const again = (await readCard(older, () => undefined)).files;
+      expect(
+        (await checkImport({ sources: [older], events: [], marked: [again[0]!.path] })).ok,
+      ).toBe(false);
     },
     SLOW,
   );

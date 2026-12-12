@@ -14,7 +14,7 @@ depends: [Task-15]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-12T07:50+01:00'
 statusdate: '2026-12-12T08:47+01:00'
-touched: '2026-12-12T09:13+01:00'
+touched: '2026-12-12T09:19+01:00'
 ---
 
 # Task-16 · Import: mark a session or single files for deletion, so they are never copied and are deleted from the card with the originals
@@ -175,13 +175,29 @@ No external reviewer is configured (`external-review.mjs --list`: exit 3), so th
 
 Checks green again: format, lint (no new warning), typecheck, test (desktop 550, image-utils 584, mock-card 18), build.
 
+### 2026-12-12 — reviewed 8fd5fe5 (round 2): reviewer 2 findings, security 1; all fixed
+
+- **Security, low:** the event-folder refusal missed an archive of another layout — this machine's older event folders
+  are `YYYY-MM-DD Name`, without ` - `. Fixed: a mark in any folder named by a date (`DATED_FOLDER`) refuses the run; no
+  recorded card (`fixtures/cards/*.json`) has such a folder; tested with both layouts. Reading the stored target and
+  share roots in `main/import.ts` was weighed and left: it would pull electron-store into every import test. The known
+  limit (files directly in an archive root, or behind a link) is written into CLAUDE.md.
+- **Reviewer 1:** *Kopieren* still ran a checked run of marks after a session was sent to a draft with no target folder:
+  `waiting` now locks the copy too; the test clicks *Prüfen* first.
+- **Reviewer 2:** a drive leaving the list dropped the marks of a folder source below it that is still shown: a mark
+  goes only when no remaining source holds its file; tested, and the test fails without it.
+
+Checks green: format, lint (no new warning), typecheck, test (desktop 551, image-utils 584, mock-card 18), build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 82 | 168 | 0 | 305,617 | 20,243,541 | 86,435 | 0 | 0 | 0:15:02.129 | 0:19:32.895 | 2026-12-12 07:47:36 | 2026-12-12 08:12:38 |
+| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 92 | 192 | 0 | 321,230 | 23,672,004 | 94,666 | 0 | 0 | 0:16:41.851 | 0:21:44.808 | 2026-12-12 07:47:36 | 2026-12-12 08:18:27 |
 | ab72c4ed350fcb93a | reviewer | Review Task-16 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 62 | 150,233 | 0 | 3,213,177 | 32,299 | 0 | 0 | 0:06:26.074 | 0:06:34.791 | 2026-12-12 08:00:50 | 2026-12-12 08:07:00 |
 | a9d7a9b5c3cbf2d75 | security | Security review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 34 | 94,094 | 0 | 1,247,711 | 15,968 | 0 | 0 | 0:03:11.323 | 0:03:15.956 | 2026-12-12 08:00:53 | 2026-12-12 08:03:54 |
-| **Total** |  |  |  |  |  |  |  | 130 | 264 | 244,327 | 305,617 | 24,704,429 | 134,702 | 0 | 0 | 0:24:39.526 | 0:29:23.642 | 2026-12-12 07:47:36 | 2026-12-12 08:12:38 |
+| adfd0c5955b3905c7 | reviewer | Re-review Task-16 fixes | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 23 | 46 | 102,223 | 0 | 1,824,575 | 20,276 | 0 | 0 | 0:04:03.145 | 0:04:09.399 | 2026-12-12 08:13:45 | 2026-12-12 08:17:37 |
+| ac7dc33b8909e6a06 | security | Security re-review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 78,302 | 0 | 599,716 | 8,432 | 0 | 0 | 0:01:40.942 | 0:01:43.628 | 2026-12-12 08:13:50 | 2026-12-12 08:15:23 |
+| **Total** |  |  |  |  |  |  |  | 173 | 354 | 424,852 | 321,230 | 30,557,183 | 171,641 | 0 | 0 | 0:32:03.335 | 0:37:28.582 | 2026-12-12 07:47:36 | 2026-12-12 08:18:27 |

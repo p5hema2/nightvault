@@ -654,6 +654,12 @@ const COUNTER_NAME = /^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d-\d{3}-\d+\./;
 /** `YYYY-MM-DD - Event`, the only folder an import writes into. */
 const EVENT_FOLDER = /^\d{4}-\d\d-\d\d - ./;
 
+/**
+ * A folder named by a date, as an event folder of any layout is (`2025-03-01 Gig` before the
+ * import's own form). A camera names none so: a mark inside one is the archive's (Task-16).
+ */
+const DATED_FOLDER = /^\d{4}-\d\d-\d\d(?!\d)/;
+
 /** The entries a copy writes; `already-there`, `blocked` and `no-date` it never touches. */
 const writes = (e: ImportPlanEntry): boolean => e.status === 'new' || e.status === 'hash-suffix';
 
@@ -831,13 +837,14 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
     const planned = new Set(events.flatMap((e) => e.entries.map((entry) => entry.src)));
     const both = marked.find((m) => planned.has(m));
     const astray = marked.find((m) => !sources.some((source) => below(m, source)));
-    // Deleting without a copy is for a card's files: a file in an event folder is the archive's,
+    // Deleting without a copy is for a card's files: a file in a dated folder is the archive's,
     // read as a source by mistake, and a run of marks alone has no event folder to test it against.
+    // By the path's text, as the read wrote it: a mark is deleted only when it is that very string.
     const archived = marked.find((m) =>
       path
         .dirname(m)
         .split(/[\\/]/)
-        .some((segment) => EVENT_FOLDER.test(segment)),
+        .some((segment) => DATED_FOLDER.test(segment)),
     );
     add(
       'Zum Löschen markiert',
@@ -846,7 +853,7 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
         : astray
           ? `${astray} liegt in keiner Quelle (${sources.join(', ')})`
           : archived
-            ? `${archived} liegt in einem Event-Ordner — gelöscht wird nur auf der Karte`
+            ? `${archived} liegt in einem Ordner mit Datum (Archiv?) — gelöscht wird nur auf der Karte`
             : null,
       `${marked.length} Dateien, nicht kopiert`,
     );
