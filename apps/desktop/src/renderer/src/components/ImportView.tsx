@@ -245,12 +245,16 @@ export function ImportView({
   const forget = useCallback((paths: readonly string[]) => {
     const gone = paths.filter((p) => readsRef.current.has(p));
     if (gone.length === 0) return;
+    const forgotten = new Set<string>();
     for (const p of gone) {
       const r = readsRef.current.get(p);
       if (r && !r.reading) {
         previousRef.current.set(p, new Map(r.result.files.map((f) => [f.path, fileKey(f)])));
+        for (const f of r.result.files) forgotten.add(f.path);
       }
     }
+    // A preview of a forgotten read would show another card's files under this one's times.
+    setPreview((open) => (open?.files.some((f) => forgotten.has(f.path)) ? null : open));
     setReads((prev) => {
       const next = new Map(prev);
       for (const p of gone) next.delete(p);
@@ -1552,6 +1556,8 @@ export function ImportView({
       aria-modal="true"
       aria-label="Import"
       data-testid="import-view"
+      // Behind an open preview nothing takes the focus or a click: its state stays as it was.
+      inert={preview !== null}
     >
       <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         {/* --------------------------------------------------------- the band */}

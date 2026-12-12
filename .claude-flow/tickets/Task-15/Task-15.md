@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/renderer/src/hooks/useThumbnailWorker.ts, apps/desktop/src/main/protocol.ts]
 created: '2026-12-12T07:45+01:00'
 statusdate: '2026-12-12T08:06+01:00'
-touched: '2026-12-12T08:18+01:00'
+touched: '2026-12-12T08:29+01:00'
 ---
 
 # Task-15 · Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable
@@ -142,11 +142,35 @@ standards, "The design source"). Technical decisions, by the architecture goal:
   583, desktop 520, mock-card 18), `pnpm build` (renderer CSS 48 kB, no WASI line). CLAUDE.md: the audio sentence, the
   preview's paragraph in the import part, and a trap paragraph after the `app://` one.
 
+### 2026-12-12 — review round 1 of 4e8e071: reviewer 7 findings, security 1 low; all fixed
+
+No external reviewer is configured (`external-review.mjs --list`: exit 3), so the two internal reviews ran.
+
+- **Reviewer 1, cache thrash past 700 photos:** every tile asked `getThumbnail` on every render, making the LRU order
+  the DOM order, so the cache evicted the tiles on screen and re-read them from the card in a loop. Only a tile on
+  screen asks the cache now; off screen it shows the loading state.
+- **Reviewer 2, scroll lost on return:** the grid is hidden, not unmounted, under the large view.
+- **Reviewer 3, scrolled-past tiles decoded, video priority:** `useThumbnailWorker` gains `cancelRequest(id)`, which takes
+  back a request still queued; a tile cancels when it leaves the screen. The order now follows the grid (videos
+  first, then photos).
+- **Reviewer 4, `rootMargin` without effect:** the `IntersectionObserver`'s root is the overlay's scroller.
+- **Reviewer 5, stale comments:** `protocol.ts` and CLAUDE.md now say the culler's images do not come through `app://`,
+  and the preview's large photo does, off a card nothing writes to.
+- **Reviewer 6, preview after a pulled or swapped drive:** `forget` closes a preview whose files were in a forgotten
+  read.
+- **Reviewer 7, focus behind the overlay:** the overlay is portaled into the body and the import view is `inert` while
+  it is open.
+- **Security 1, whole-file reads of clips:** `READ_PREVIEW_THUMB_SOURCE` takes stills only (`isImageFile`).
+- Tests added: `cancelRequest`, the inert view, the preview closing on a pulled drive. Green: format, lint (6 older
+  warnings), typecheck, test (desktop 522, image-utils 583, mock-card 18), build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 65 | 130 | 0 | 226,949 | 12,550,184 | 54,190 | 0 | 0 | 0:09:56.378 | 0:11:52.756 | 2026-12-12 07:06:23 | 2026-12-12 07:18:10 |
-| **Total** |  |  |  |  |  |  |  | 65 | 130 | 0 | 226,949 | 12,550,184 | 54,190 | 0 | 0 | 0:09:56.378 | 0:11:52.756 | 2026-12-12 07:06:23 | 2026-12-12 07:18:10 |
+| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 84 | 172 | 0 | 259,828 | 17,759,016 | 69,685 | 0 | 0 | 0:12:50.689 | 0:15:42.019 | 2026-12-12 07:06:23 | 2026-12-12 07:28:36 |
+| a61171320a0935779 | reviewer | Review Task-15 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 68 | 143,023 | 0 | 3,664,223 | 36,385 | 0 | 0 | 0:07:05.149 | 0:07:16.079 | 2026-12-12 07:18:56 | 2026-12-12 07:25:49 |
+| a75501ceedad4ceaa | security | Security review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 30 | 90,634 | 0 | 1,111,940 | 11,909 | 0 | 0 | 0:02:23.596 | 0:02:28.213 | 2026-12-12 07:19:03 | 2026-12-12 07:21:17 |
+| **Total** |  |  |  |  |  |  |  | 133 | 270 | 233,657 | 259,828 | 22,535,179 | 117,979 | 0 | 0 | 0:22:19.434 | 0:25:26.311 | 2026-12-12 07:06:23 | 2026-12-12 07:28:36 |

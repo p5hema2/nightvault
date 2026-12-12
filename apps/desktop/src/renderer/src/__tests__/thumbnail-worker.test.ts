@@ -324,6 +324,25 @@ describe('useThumbnailWorker', () => {
     });
   });
 
+  it('takes back a request still waiting, so it is never read', async () => {
+    const { result } = renderHook(() => useThumbnailWorker());
+    act(() => {
+      for (let i = 0; i < 5; i++) {
+        result.current.requestThumbnail(`/test/img-${i}.jpg`, 'unused', THUMB_MAX_EDGE);
+      }
+    });
+    await waitFor(() => expect(window.api.readFile).toHaveBeenCalledTimes(4));
+    act(() => result.current.cancelRequest('/test/img-4.jpg'));
+
+    const bitmap = { close: vi.fn() } as unknown as ImageBitmap;
+    act(() => mockWorkers[0]!.simulateMessage({ id: '/test/img-0.jpg', bitmap }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(window.api.readFile).not.toHaveBeenCalledWith('/test/img-4.jpg');
+    // Asked again, it is asked anew rather than taken for pending.
+    act(() => result.current.requestThumbnail('/test/img-4.jpg', 'unused', THUMB_MAX_EDGE));
+    await waitFor(() => expect(window.api.readFile).toHaveBeenCalledWith('/test/img-4.jpg'));
+  });
+
   it('updateVisibleRange reprioritizes pending queue', async () => {
     const { result } = renderHook(() => useThumbnailWorker());
 

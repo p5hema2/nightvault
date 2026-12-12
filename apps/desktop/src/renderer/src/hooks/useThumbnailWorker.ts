@@ -168,6 +168,8 @@ function fromThumbSource(id: string, source: ThumbSource): DecodeSource {
 
 interface ThumbnailWorkerAPI {
   requestThumbnail: (id: string, url: string, size: number, groupIndex?: number) => void;
+  /** Take back a request still waiting for a worker; one already read or decoding runs on. */
+  cancelRequest: (id: string) => void;
   getThumbnail: (id: string) => ThumbnailStatus;
   updateVisibleRange: (first: number, last: number) => void;
   clearAll: () => void;
@@ -553,6 +555,14 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
     [loadThumbnail],
   );
 
+  const cancelRequest = useCallback((id: string) => {
+    const queue = queueRef.current;
+    const at = queue.findIndex((item) => item.id === id);
+    if (at === -1) return;
+    queue.splice(at, 1);
+    pendingRef.current.delete(id);
+  }, []);
+
   const getThumbnail = useCallback((id: string): ThumbnailStatus => {
     const cached = cacheRef.current.get(id);
     if (cached === 'error') return 'error';
@@ -677,6 +687,7 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
 
   return {
     requestThumbnail,
+    cancelRequest,
     getThumbnail,
     updateVisibleRange,
     clearAll,

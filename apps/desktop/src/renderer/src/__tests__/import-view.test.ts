@@ -923,9 +923,12 @@ describe('the session preview', () => {
     expect(window.api.loadThumbCache).not.toHaveBeenCalled();
     expect(window.api.saveThumbCache).not.toHaveBeenCalled();
     expect(window.api.readFile).not.toHaveBeenCalled();
+    // Behind it the view takes no focus and no click.
+    expect(view.getByTestId('import-view').hasAttribute('inert')).toBe(true);
 
     fireEvent.click(view.getByTestId('session-preview-close'));
     expect(view.queryByTestId('session-preview')).toBeNull();
+    expect(view.getByTestId('import-view').hasAttribute('inert')).toBe(false);
     openPreview(view, 1);
     const take = view.getByTestId('preview-take');
     expect(take.textContent).toContain('20:45:02');
@@ -988,5 +991,25 @@ describe('the session preview', () => {
     act(() => window.dispatchEvent(at('pointermove', 60)));
     expect(sessions(view)[0]!.style.opacity).toBe('1');
     await act(async () => window.dispatchEvent(at('pointerup', 60)));
+  });
+
+  it('closes when the drive of its session is pulled out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      Object.assign(window.api, { listDrives: drives });
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      fireEvent.click(await view.findByLabelText('F: LUMIX'));
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      openPreview(view, 0);
+      expect(view.getByTestId('session-preview')).toBeTruthy();
+      drives.mockResolvedValue([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(view.queryByTestId('session-preview')).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

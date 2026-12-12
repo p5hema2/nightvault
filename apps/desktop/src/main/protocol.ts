@@ -88,13 +88,15 @@ function parseRange(header: string, size: number): { start: number; end: number 
  *
  * ## Why it is not the whole story
  *
- * Images do NOT come through here. `useFullImage` reads them over `READ_FILE`,
+ * The culler's images do NOT come through here. `useFullImage` reads them over `READ_FILE`,
  * which takes the per-path file lock — the one thing standing between a
  * thumbnail read and exiftool's rename-over-the-original on Windows. A video is
  * different: it is never written by this app (no rating, no rotation), so there
  * is nothing to serialise against, and streaming it is the only way to avoid
  * pulling gigabytes through IPC. An audio take is streamed for the same reason:
- * the import's preview seeks in a one-hour WAV.
+ * the import's preview seeks in a one-hour WAV. That preview's large photo is
+ * the one image served here, without the lock: it comes off a card, which the
+ * app writes nothing to.
  *
  * ## `app://preview/…`
  *

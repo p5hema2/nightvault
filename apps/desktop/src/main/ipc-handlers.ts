@@ -29,6 +29,7 @@ import type {
   RenameRequest,
 } from '@photo-culler/types';
 import { scanFolder } from '@photo-culler/image-utils';
+import { isImageFile } from '@photo-culler/image-utils/media';
 // Deep import: `mpf.ts` holds the parsing, and `./metadata` is the entry point
 // this package's `exports` map publishes for it. See the note there.
 import {
@@ -925,8 +926,9 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.READ_PREVIEW_THUMB_SOURCE,
     async (_event, filePath: string, minEdge: number): Promise<ThumbSource> => {
-      if (typeof filePath !== 'string' || !isReadMedia(filePath)) {
-        throw new Error('Not a file of the last card read');
+      // Stills only: a clip or a take has no embedded preview, and this reads the whole file.
+      if (typeof filePath !== 'string' || !isImageFile(filePath) || !isReadMedia(filePath)) {
+        throw new Error('Not a photo of the last card read');
       }
       return withFileLock(filePath, () => readThumbSource(filePath, minEdge));
     },

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { CardFile } from '@photo-culler/types';
 import { previewOf, type CardSession, type PreviewTake } from '@photo-culler/image-utils/import';
 import { extensionOf, isImageFile, isPlayableVideo } from '@photo-culler/image-utils/media';
@@ -91,9 +92,12 @@ export function SessionPreview({
   );
 
   const shown = open ? list(open.kind)[open.index] : undefined;
+  /** The grid's scroller: what a tile is on screen in. */
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
   const { photos, videos, takes } = preview;
 
-  return (
+  // Into the body, beside the import view, which is inert while this is open.
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-6"
       onClick={(e) => {
@@ -130,7 +134,7 @@ export function SessionPreview({
           </button>
         </div>
 
-        {open && shown ? (
+        {open && shown && (
           <LargeView
             kind={open.kind}
             file={shown}
@@ -139,58 +143,62 @@ export function SessionPreview({
             onStep={step}
             onBack={() => setOpen(null)}
           />
-        ) : (
-          <div
-            className="flex-1 overflow-y-auto px-4 py-3 space-y-5"
-            data-testid="session-preview-body"
-          >
-            {videos.length > 0 && (
-              <Section title={countWord(videos.length, 'Video', 'Videos')}>
-                <div className="flex flex-wrap gap-2">
-                  {videos.map((f, i) => (
-                    <Tile
-                      key={f.path}
-                      file={f}
-                      kind="video"
-                      order={photos.length + i}
-                      thumbs={thumbs}
-                      onSeen={onSeen}
-                      onOpen={() => setOpen({ kind: 'video', index: i })}
-                    />
-                  ))}
-                </div>
-              </Section>
-            )}
-            {photos.length > 0 && (
-              <Section title={countWord(photos.length, 'Foto', 'Fotos')}>
-                <div className="flex flex-wrap gap-2">
-                  {photos.map((f, i) => (
-                    <Tile
-                      key={f.path}
-                      file={f}
-                      kind="photo"
-                      order={i}
-                      thumbs={thumbs}
-                      onSeen={onSeen}
-                      onOpen={() => setOpen({ kind: 'photo', index: i })}
-                    />
-                  ))}
-                </div>
-              </Section>
-            )}
-            {takes.length > 0 && (
-              <Section title={countWord(takes.length, 'Aufnahme', 'Aufnahmen')}>
-                <div className="space-y-1.5">
-                  {takes.map((t) => (
-                    <TakeRow key={t.play.path} take={t} />
-                  ))}
-                </div>
-              </Section>
-            )}
-          </div>
         )}
+        {/* Hidden, not unmounted, under a large view: back in the grid, its scroll is where it was. */}
+        <div
+          ref={setBody}
+          className={`flex-1 overflow-y-auto px-4 py-3 space-y-5 ${open && shown ? 'hidden' : ''}`}
+          data-testid="session-preview-body"
+        >
+          {videos.length > 0 && (
+            <Section title={countWord(videos.length, 'Video', 'Videos')}>
+              <div className="flex flex-wrap gap-2">
+                {videos.map((f, i) => (
+                  <Tile
+                    key={f.path}
+                    file={f}
+                    kind="video"
+                    order={i}
+                    root={body}
+                    thumbs={thumbs}
+                    onSeen={onSeen}
+                    onOpen={() => setOpen({ kind: 'video', index: i })}
+                  />
+                ))}
+              </div>
+            </Section>
+          )}
+          {photos.length > 0 && (
+            <Section title={countWord(photos.length, 'Foto', 'Fotos')}>
+              <div className="flex flex-wrap gap-2">
+                {photos.map((f, i) => (
+                  <Tile
+                    key={f.path}
+                    file={f}
+                    kind="photo"
+                    order={videos.length + i}
+                    root={body}
+                    thumbs={thumbs}
+                    onSeen={onSeen}
+                    onOpen={() => setOpen({ kind: 'photo', index: i })}
+                  />
+                ))}
+              </div>
+            </Section>
+          )}
+          {takes.length > 0 && (
+            <Section title={countWord(takes.length, 'Aufnahme', 'Aufnahmen')}>
+              <div className="space-y-1.5">
+                {takes.map((t) => (
+                  <TakeRow key={t.play.path} take={t} />
+                ))}
+              </div>
+            </Section>
+          )}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -209,9 +217,14 @@ function Section({
   );
 }
 
-/** True while an element is on screen, or always where there is no IntersectionObserver. */
+/**
+ * True while an element is within `root`'s scrolled view or 200 px of it, or always where there is
+ * no IntersectionObserver. The root has to be the scroller itself: the margin widens the root only,
+ * and the viewport's would be clipped by the scroller to nothing.
+ */
 function useOnScreen(
   ref: React.RefObject<HTMLElement | null>,
+  root: HTMLElement | null,
   onChange: (visible: boolean) => void,
 ): boolean {
   const [visible, setVisible] = useState(typeof IntersectionObserver === 'undefined');
@@ -219,21 +232,21 @@ function useOnScreen(
   latest.current = onChange;
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (!el || !root || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(
       (entries) => {
         const on = entries.some((e) => e.isIntersecting);
         setVisible(on);
         latest.current(on);
       },
-      { rootMargin: '200px 0px' },
+      { root, rootMargin: '200px 0px' },
     );
     io.observe(el);
     return () => {
       io.disconnect();
       latest.current(false);
     };
-  }, [ref]);
+  }, [ref, root]);
   return visible;
 }
 
@@ -241,31 +254,37 @@ function Tile({
   file,
   kind,
   order,
+  root,
   thumbs,
   onSeen,
   onOpen,
 }: {
   file: CardFile;
   kind: Kind;
-  /** Its place among every tile of the preview: the thumbnail's priority. */
+  /** Its place among every tile of the preview, in the grid's order: the thumbnail's priority. */
   order: number;
+  root: HTMLElement | null;
   thumbs: ReturnType<typeof useThumbnailWorker>;
   onSeen: (order: number, visible: boolean) => void;
   onOpen: () => void;
 }): React.JSX.Element {
   const ref = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const visible = useOnScreen(ref, (on) => onSeen(order, on));
+  const visible = useOnScreen(ref, root, (on) => onSeen(order, on));
   // A RAW, a HEIC or a container Chromium cannot demux: no picture to ask for.
   const drawable = kind === 'photo' ? isImageFile(file.name) : isPlayableVideo(file.name);
-  const thumbnail = drawable ? thumbs.getThumbnail(file.path) : 'error';
-  const { requestThumbnail } = thumbs;
+  // Only a tile on screen asks the cache: `getThumbnail` makes an entry recent, and a thousand
+  // tiles asking on every render would make the eviction order the DOM order — the cache would
+  // evict what is on screen and read it from the card again, round and round.
+  const thumbnail = !drawable ? 'error' : visible ? thumbs.getThumbnail(file.path) : 'loading';
+  const { requestThumbnail, cancelRequest } = thumbs;
 
   useEffect(() => {
-    if (visible && drawable && thumbnail === 'loading') {
-      requestThumbnail(file.path, '', THUMB_MAX_EDGE, order);
-    }
-  }, [visible, drawable, thumbnail, requestThumbnail, file.path, order]);
+    if (!visible || !drawable || thumbnail !== 'loading') return;
+    requestThumbnail(file.path, '', THUMB_MAX_EDGE, order);
+    // Scrolled past before its turn: not decoded at all.
+    return () => cancelRequest(file.path);
+  }, [visible, drawable, thumbnail, requestThumbnail, cancelRequest, file.path, order]);
 
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   useEffect(() => {
