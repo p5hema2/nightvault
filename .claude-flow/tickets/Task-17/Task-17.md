@@ -3,7 +3,7 @@ id: Task-17
 title: 'Import: a fourth column, the share folder, showing per event whether it is shared yet'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts]
 created: '2026-12-12T08:01+01:00'
-statusdate: '2026-12-12T08:01+01:00'
-touched: '2026-12-12T08:03+01:00'
+statusdate: '2026-12-12T08:07+01:00'
+touched: '2026-12-12T08:07+01:00'
 ---
 
 # Task-17 · Import: a fourth column, the share folder, showing per event whether it is shared yet
