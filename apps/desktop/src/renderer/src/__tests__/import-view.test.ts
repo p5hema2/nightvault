@@ -899,6 +899,7 @@ describe('ImportView: marked for deletion (Task-16)', () => {
       await addFolder(view);
       await waitFor(() => expect(sessions(view)).toHaveLength(3));
       markSession(view, 2);
+      expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
       drives.mockResolvedValue([]);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(4000);

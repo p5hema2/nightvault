@@ -3,7 +3,7 @@ id: Task-16
 title: 'Import: mark a session or single files for deletion, so they are never copied and are deleted from the card with the originals'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 6000000
 depends: [Task-15]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-12T07:50+01:00'
-statusdate: '2026-12-12T08:47+01:00'
-touched: '2026-12-12T09:23+01:00'
+statusdate: '2026-12-12T09:25+01:00'
+touched: '2026-12-12T09:26+01:00'
 ---
 
 # Task-16 · Import: mark a session or single files for deletion, so they are never copied and are deleted from the card with the originals
@@ -96,15 +96,30 @@ tests: about Task-6 twice.
 **What to do:**
 
 1. `pnpm mock-card lumix-s5d /tmp/mock-lumix --sessions 1,2,3 --limit 15` and `pnpm mock-card gopro-hero11
-   /tmp/mock-gopro`; *Import*, add both folders, target an empty folder.
-2. Drop one session on *Löschen*. Assign another to *Neues Event* `Eins`, open its *Vorschau* and tick two photos and
-   the video *Löschen*. Change the gap to 6 h and back: the marks stay.
-3. *Prüfen* → *Kopieren*: the marked files are not in `Eins`; the report offers *Originale löschen* with both counts.
-4. *Originale löschen* twice: the copied originals and the marked files (with their RAW and `.LRV`) are gone from the
-   mock folders; everything else is still there.
-5. Plug in the Lumix card with its lock switch on, mark a session, run: the report says it could not delete them.
+   /tmp/mock-gopro`; *Import*, add both folders with ☰, target an empty folder.
+2. The target column ends in a red box *Löschen*. Drop one session on it (or pick *Löschen* in its port's picker): its
+   port and arrow turn red, the box counts its files ("N Fotos … werden gelöscht"), the footer says "N Dateien zum
+   Löschen".
+3. Assign another session to *Neues Event* `Eins`, open its *Vorschau* and tick *Löschen* on two photos and the video:
+   the tiles are dimmed and struck through, a RAW goes with its JPEG. Change the gap to 6 h and back: the marks stay.
+   Untick one photo: it goes back to `Eins`.
+4. *Prüfen* lists *Zum Löschen markiert — N Dateien, nicht kopiert*. *Kopieren*: the marked files are not in `Eins`;
+   the report offers *Originale löschen (N geprüft kopiert, M markiert)*; the first click asks "… und M markierte
+   Dateien ohne Kopie (davon K Begleitdateien)".
+5. Second click: the copied originals and the marked files, with their RAW, `.THM` and `.LRV`, are gone from the mock
+   folders; every other file, the unmarked sessions and `Eins` included, is still there.
+6. Mark only a session, nothing assigned: *Prüfen* and *Kopieren* run (no event folder made), the delete is offered.
+7. Add a folder named like the archive (`/tmp/2025-03-01 Gig` holding a mock card) as a source, mark a session:
+   *Prüfen* fails with "liegt in einem Ordner mit Datum (Archiv?)".
+8. With a real card: mark a session, pull the card — the marks are gone; put it back — nothing is marked. With its
+   lock switch on, mark a session and run: the report names each file *schreibgeschützt*, nothing else fails.
 
-**What to expect:** marked files never arrive in an event folder and are removed only by *Originale löschen*.
+**What to expect:** marked files never arrive in an event folder and are removed only by *Originale löschen*, together
+with the companions the planner would carry with them.
+
+**What would be wrong:** a marked file in an event folder; a marked file or a file next to it (an unmarked RAW's
+sidecar, a `notes.txt`) deleted that was not marked; marks surviving a pulled card; *Kopieren* enabled while a session
+waits for a target folder that is not chosen.
 
 ## Needs input
 
@@ -202,17 +217,27 @@ Checks green: format, lint (no new warning), typecheck, test (desktop 551, image
 
 Checks green: format, lint (no new warning), typecheck, test (desktop 551, image-utils 584, mock-card 18), build.
 
+### 2026-12-12 — reviewed 0187fc0 (round 3's second review): no defect; UAT written, at uat
+
+- **Reviewer:** the fix is right; two low points. The folder-source test now asserts the mark before the pull, so a
+  marking regression cannot pass it. The other, older than this ticket: a folder source on a pulled card keeps its
+  read (its sessions show until the folder is ticked off), so a mark made again lands on another card's paths — main's
+  exact size and mtime check before each unlink refuses those files; left as it is.
+- `## UAT` rewritten to the built behaviour (the *Löschen* box, preview ticks, the companion count, marks alone, the
+  dated-folder refusal, a pulled or locked card). No screenshot: `paths.ui` is not set (TESTING.md).
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 99 | 210 | 0 | 331,029 | 26,165,520 | 99,681 | 0 | 0 | 0:17:41.160 | 0:24:18.175 | 2026-12-12 07:47:36 | 2026-12-12 08:23:00 |
+| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 107 | 226 | 0 | 477,106 | 27,594,130 | 104,448 | 0 | 0 | 0:33:34.227 | 0:40:30.269 | 2026-12-12 07:47:36 | 2026-12-12 08:25:46 |
 | ab72c4ed350fcb93a | reviewer | Review Task-16 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 62 | 150,233 | 0 | 3,213,177 | 32,299 | 0 | 0 | 0:06:26.074 | 0:06:34.791 | 2026-12-12 08:00:50 | 2026-12-12 08:07:00 |
 | a9d7a9b5c3cbf2d75 | security | Security review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 34 | 94,094 | 0 | 1,247,711 | 15,968 | 0 | 0 | 0:03:11.323 | 0:03:15.956 | 2026-12-12 08:00:53 | 2026-12-12 08:03:54 |
 | adfd0c5955b3905c7 | reviewer | Re-review Task-16 fixes | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 23 | 46 | 102,223 | 0 | 1,824,575 | 20,276 | 0 | 0 | 0:04:03.145 | 0:04:09.399 | 2026-12-12 08:13:45 | 2026-12-12 08:17:37 |
 | ac7dc33b8909e6a06 | security | Security re-review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 78,302 | 0 | 599,716 | 8,432 | 0 | 0 | 0:01:40.942 | 0:01:43.628 | 2026-12-12 08:13:50 | 2026-12-12 08:15:23 |
 | a0cca708eeb7cb158 | reviewer | Round 3 review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 21 | 42 | 77,702 | 0 | 1,397,868 | 13,142 | 0 | 0 | 0:02:44.449 | 0:02:50.188 | 2026-12-12 08:19:30 | 2026-12-12 08:22:10 |
 | a58816625e014305e | security | Round 3 security Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 65,119 | 0 | 484,464 | 5,643 | 0 | 0 | 0:01:11.851 | 0:01:15.532 | 2026-12-12 08:19:34 | 2026-12-12 08:20:46 |
-| **Total** |  |  |  |  |  |  |  | 210 | 432 | 567,673 | 331,029 | 34,933,031 | 195,441 | 0 | 0 | 0:36:58.944 | 0:44:07.669 | 2026-12-12 07:47:36 | 2026-12-12 08:23:00 |
+| a79b235b5fe698199 | reviewer | Round 3 re-review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 62,283 | 0 | 293,471 | 5,405 | 0 | 0 | 0:01:03.167 | 0:01:04.629 | 2026-12-12 08:24:03 | 2026-12-12 08:24:59 |
+| **Total** |  |  |  |  |  |  |  | 224 | 460 | 629,956 | 477,106 | 36,655,112 | 205,613 | 0 | 0 | 0:53:55.178 | 1:01:24.392 | 2026-12-12 07:47:36 | 2026-12-12 08:25:46 |
