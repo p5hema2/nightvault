@@ -117,6 +117,18 @@ const NO_EVENTS: { root: string; events: ExistingEvent[] } = { root: '', events:
 type ShareEvent = ShareListing['events'][number];
 const NO_SHARE_EVENTS: ShareEvent[] = [];
 
+/**
+ * The same array while its paths stay the same. The totals effects depend on it, and their
+ * cleanup drops a walk still on its way: an edit (a name typed, a session assigned) makes the
+ * lists anew with the same paths, and must not start the same walk again — on a share on Google
+ * Drive that is seconds per event, and main cancels nothing.
+ */
+function useByValue(paths: string[]): string[] {
+  const ref = useRef(paths);
+  if (ref.current.join('\u0000') !== paths.join('\u0000')) ref.current = paths;
+  return ref.current;
+}
+
 /** A file a plan copies: one it says nothing about yet counts, as it will most likely be new. */
 const arrives = (status: ImportStatus | undefined): boolean =>
   status === undefined || status === 'new' || status === 'hash-suffix';
@@ -457,14 +469,15 @@ export function ImportView({
   useEffect(() => {
     const trimmed = shareRoot.trim();
     if (!open || trimmed === '') return;
-    // What the last opening read is no answer for this one: no hint until the new listing is in.
-    setShareListed(null);
     let cancelled = false;
     void window.api.listShare(trimmed).then((listing) => {
       if (!cancelled) setShareListed(listing);
     });
     return () => {
       cancelled = true;
+      // Forgotten as the view closes or the root changes, not as the next read starts: the next
+      // opening must not paint one frame of this one's hints.
+      setShareListed(null);
     };
   }, [open, shareRoot]);
 
@@ -873,13 +886,10 @@ export function ImportView({
   }, [events, mainList]);
 
   // What the shown events hold: the upper list at once, the folded ones once unfolded.
-  const wantedTotals = useMemo(
-    () => [
-      ...mainList.filter((i) => i.existing).map((i) => i.box.slice(2)),
-      ...(moreOpen ? others.map((e) => e.path) : []),
-    ],
-    [mainList, moreOpen, others],
-  );
+  const wantedTotals = useByValue([
+    ...mainList.filter((i) => i.existing).map((i) => i.box.slice(2)),
+    ...(moreOpen ? others.map((e) => e.path) : []),
+  ]);
   useEffect(() => {
     const missing = wantedTotals.filter((p) => !eventTotals.has(p));
     if (!open || missing.length === 0) return;
@@ -926,9 +936,8 @@ export function ImportView({
   }, [shareEvents, shareMain]);
 
   // Names and sizes only — a share on Google Drive for desktop downloads whatever is read.
-  const wantedShareTotals = useMemo(
-    () => [...shareMain, ...(shareMoreOpen ? shareOthers : [])].map((s) => s.path),
-    [shareMain, shareMoreOpen, shareOthers],
+  const wantedShareTotals = useByValue(
+    [...shareMain, ...(shareMoreOpen ? shareOthers : [])].map((s) => s.path),
   );
   useEffect(() => {
     const missing = wantedShareTotals.filter((p) => !shareTotals.has(p));

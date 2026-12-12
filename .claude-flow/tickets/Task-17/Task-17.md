@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts]
 created: '2026-12-12T08:01+01:00'
 statusdate: '2026-12-12T08:07+01:00'
-touched: '2026-12-12T08:21+01:00'
+touched: '2026-12-12T08:24+01:00'
 ---
 
 # Task-17 · Import: a fourth column, the share folder, showing per event whether it is shared yet
@@ -135,7 +135,7 @@ only, laid out by the ticket's criteria; the design README says so. Technical de
 Checks green: format:check, lint (no new warning), typecheck, test (desktop 520, image-utils 582, mock-card 18), build.
 No external reviewer is configured (`external-review.mjs --list`: exit 3).
 
-### 2026-12-12 — reviewed da5a1da… (the slice): reviewer and security; round 1 fixed
+### 2026-12-12 — reviewed e9c4b7d (the slice): reviewer and security; round 1 fixed
 
 `security`: no finding. `reviewer`, four findings:
 
@@ -152,13 +152,23 @@ No external reviewer is configured (`external-review.mjs --list`: exit 3).
 The reviewer's open question: a draft (*Neues Event*) gets no share hint — it has no folder yet, so there is nothing
 to have shared; the criterion's "target event box" is read as the boxes of existing folders.
 
+### 2026-12-12 — reviewed e245773 (round 1's fix): reviewer; round 2 fixed
+
+1. **Fixed:** the memo stopped the restart on a plain render, not on an edit — a name typed or a session assigned
+   made the totals lists anew with the same paths, and each keystroke dropped the walk on its way and started it again.
+   Both lists (target and share) are now held by value (`useByValue`, as `groupsKey` does for the groups); the test
+   types a draft's name while a share walk hangs and asserts one request (ten without).
+2. **Fixed:** the share listing is now forgotten in the effect's cleanup (the view closing, the root changing), so the
+   next opening cannot paint one frame of the last one's hints.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 864334e2-be1d-4311-a55e-d96b7c4031e4 | main | Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 61 | 128 | 0 | 405,222 | 11,300,669 | 48,815 | 0 | 0 | 0:08:32.456 | 0:11:20.701 | 2026-12-12 07:07:27 | 2026-12-12 07:20:35 |
+| 864334e2-be1d-4311-a55e-d96b7c4031e4 | main | Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 68 | 144 | 0 | 415,410 | 13,075,978 | 53,238 | 0 | 0 | 0:09:10.392 | 0:12:31.276 | 2026-12-12 07:07:27 | 2026-12-12 07:23:28 |
 | a281aa3a0ecce51c5 | reviewer | Review Task-17 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 93,430 | 0 | 696,931 | 11,211 | 0 | 0 | 0:02:10.801 | 0:02:13.754 | 2026-12-12 07:16:42 | 2026-12-12 07:18:38 |
 | a9e927d6ea6a5b260 | security | Security review Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 74,891 | 0 | 309,292 | 4,232 | 0 | 0 | 0:00:51.613 | 0:00:53.422 | 2026-12-12 07:16:47 | 2026-12-12 07:17:30 |
-| **Total** |  |  |  |  |  |  |  | 77 | 160 | 168,321 | 405,222 | 12,306,892 | 64,258 | 0 | 0 | 0:11:34.870 | 0:14:27.877 | 2026-12-12 07:07:27 | 2026-12-12 07:20:35 |
+| a164c6a9c0e3d377a | reviewer | Re-review Task-17 fix | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 70,132 | 0 | 498,269 | 8,427 | 0 | 0 | 0:01:37.121 | 0:01:39.603 | 2026-12-12 07:21:18 | 2026-12-12 07:22:41 |
+| **Total** |  |  |  |  |  |  |  | 93 | 194 | 238,453 | 415,410 | 14,580,470 | 77,108 | 0 | 0 | 0:13:49.927 | 0:17:18.055 | 2026-12-12 07:07:27 | 2026-12-12 07:23:28 |

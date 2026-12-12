@@ -813,6 +813,13 @@ describe('ImportView: the share column (Task-17)', () => {
       view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
       await act(async () => undefined);
     }
+    // Nor whatever the user edits that leaves the shown share events as they are.
+    await toNewEvent(view, 2, 'N');
+    for (const name of ['Ne', 'Neu']) {
+      await act(async () =>
+        fireEvent.change(view.getByTestId('import-draft-name'), { target: { value: name } }),
+      );
+    }
     const asked = eventTotals.mock.calls.filter(([f]) => (f as string[])[0]!.startsWith(SHARE));
     expect(asked).toHaveLength(1);
   });
