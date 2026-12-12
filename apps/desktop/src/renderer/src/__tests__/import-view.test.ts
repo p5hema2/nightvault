@@ -896,7 +896,10 @@ describe('the session preview', () => {
       saveThumbCache: vi.fn(),
     });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   const openPreview = (view: View, index: number): void => {
     fireEvent.click(view.getAllByTestId('import-session-preview')[index]!);
@@ -1070,8 +1073,8 @@ describe('the session preview', () => {
     };
     free(0);
     await waitFor(() => expect(read()).toHaveLength(5));
+    // A freed worker takes its next request at once, within the message: nothing to wait for.
     free(1);
-    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(read()).toHaveLength(5);
     expect(read()).not.toContain('/card/DCIM/P6.JPG');
   });

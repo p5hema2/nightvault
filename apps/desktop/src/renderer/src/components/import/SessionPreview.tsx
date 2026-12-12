@@ -45,12 +45,8 @@ export function SessionPreview({
   const thumbs = useThumbnailWorker({ lookOnly: true });
   const [open, setOpen] = useState<{ kind: Kind; index: number } | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  // Focus moves in, and back to what opened it — the session's *Vorschau* — once it closes.
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-    return () => opener?.focus();
-  }, []);
+  // Focus moves in; the import view gives it back to *Vorschau* once this closes.
+  useEffect(() => closeRef.current?.focus(), []);
 
   const list = (kind: Kind): CardFile[] => (kind === 'photo' ? preview.photos : preview.videos);
   const step = useCallback(

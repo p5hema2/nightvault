@@ -171,6 +171,18 @@ export function ImportView({
    * re-cuts the sessions behind it, not the files it shows.
    */
   const [preview, setPreview] = useState<CardSession | null>(null);
+  /**
+   * The *Vorschau* that opened it, which takes the focus back once it closes — after the commit that
+   * lifts `inert`, or the button could not take it. Kept here at the click, not read from the
+   * focus when the overlay mounts: StrictMode runs that mount twice, the second time with the
+   * focus already inside the overlay.
+   */
+  const previewOpener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (preview || !previewOpener.current) return;
+    previewOpener.current.focus();
+    previewOpener.current = null;
+  }, [preview]);
   /** A short line in the footer: what a drop did not do, a folder already a source. */
   const [status, setStatus] = useState('');
 
@@ -1310,8 +1322,10 @@ export function ImportView({
           {/* A button, so a press on it starts no drag (`useSessionDrag`). */}
           <button
             type="button"
-            onClick={() => {
-              if (!justDropped()) setPreview(s);
+            onClick={(e) => {
+              if (justDropped()) return;
+              previewOpener.current = e.currentTarget;
+              setPreview(s);
             }}
             title={`Vorschau von ${title}`}
             className="ml-auto flex-none rounded-md px-2 py-0.5 text-xs font-semibold text-gray-300 bg-gray-700 hover:bg-gray-600"

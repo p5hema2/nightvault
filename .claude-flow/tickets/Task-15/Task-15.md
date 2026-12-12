@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/renderer/src/hooks/useThumbnailWorker.ts, apps/desktop/src/main/protocol.ts]
 created: '2026-12-12T07:45+01:00'
 statusdate: '2026-12-12T08:06+01:00'
-touched: '2026-12-12T08:36+01:00'
+touched: '2026-12-12T08:40+01:00'
 ---
 
 # Task-15 · Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable
@@ -180,15 +180,27 @@ No external reviewer is configured (`external-review.mjs --list`: exit 3), so th
   writes nothing to a source, the culler waits behind the modal view) and name the one clash left.
 - Green: format, lint (6 older warnings), typecheck, test (desktop 524, image-utils 583, mock-card 18), build.
 
+### 2026-12-12 — review round 3 of 50c908f: security none, reviewer 3 low; all fixed
+
+- **Reviewer 1, focus not given back under `pnpm dev`:** StrictMode ran the overlay's mount effect twice, the second
+  time with the focus already on ✕, so the close gave it back to ✕. The import view now keeps the *Vorschau* that
+  was clicked and focuses it in an effect once the preview is gone, after the commit that lifts `inert`.
+- **Reviewer 2, the `hardwareConcurrency` spy not restored:** the preview tests' `afterEach` restores the mocks.
+- **Reviewer 3, a fixed 20 ms wait that could only pass falsely:** gone; a freed worker takes its next request within
+  the message, so the "never read" assertion follows at once.
+- Green: format, lint (6 older warnings), typecheck, test (desktop 524, image-utils 583, mock-card 18), build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 97 | 202 | 0 | 280,478 | 21,659,028 | 82,610 | 0 | 0 | 0:15:12.570 | 0:18:54.899 | 2026-12-12 07:06:23 | 2026-12-12 07:35:41 |
+| 046573dd-5b4f-4f3d-a0cd-65ff6f4a818b | main | Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 105 | 222 | 0 | 291,803 | 24,182,790 | 88,168 | 0 | 0 | 0:16:23.231 | 0:20:49.156 | 2026-12-12 07:06:23 | 2026-12-12 07:39:37 |
 | a61171320a0935779 | reviewer | Review Task-15 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 34 | 68 | 143,023 | 0 | 3,664,223 | 36,385 | 0 | 0 | 0:07:05.149 | 0:07:16.079 | 2026-12-12 07:18:56 | 2026-12-12 07:25:49 |
 | a75501ceedad4ceaa | security | Security review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 15 | 30 | 90,634 | 0 | 1,111,940 | 11,909 | 0 | 0 | 0:02:23.596 | 0:02:28.213 | 2026-12-12 07:19:03 | 2026-12-12 07:21:17 |
 | aac864c6ae55f3e00 | reviewer | Re-review Task-15 fixes | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 16 | 32 | 114,524 | 0 | 1,328,255 | 21,185 | 0 | 0 | 0:04:03.375 | 0:04:07.613 | 2026-12-12 07:29:36 | 2026-12-12 07:33:24 |
 | ac0792db3b269a790 | security | Security re-review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 4 | 8 | 62,492 | 0 | 164,346 | 2,336 | 0 | 0 | 0:00:29.878 | 0:00:30.762 | 2026-12-12 07:29:40 | 2026-12-12 07:30:02 |
-| **Total** |  |  |  |  |  |  |  | 166 | 340 | 410,673 | 280,478 | 27,927,792 | 154,425 | 0 | 0 | 0:29:14.568 | 0:33:17.566 | 2026-12-12 07:06:23 | 2026-12-12 07:35:41 |
+| a79f2b85278103a6e | reviewer | Round 3 review Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 73,922 | 0 | 594,767 | 11,182 | 0 | 0 | 0:02:03.858 | 0:02:06.488 | 2026-12-12 07:36:38 | 2026-12-12 07:38:32 |
+| afd5066c5168b7ab4 | security | Round 3 security Task-15 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 3 | 6 | 55,982 | 0 | 105,266 | 1,393 | 0 | 0 | 0:00:18.507 | 0:00:19.050 | 2026-12-12 07:36:41 | 2026-12-12 07:36:56 |
+| **Total** |  |  |  |  |  |  |  | 187 | 386 | 540,577 | 291,803 | 31,151,587 | 172,558 | 0 | 0 | 0:32:47.594 | 0:37:37.361 | 2026-12-12 07:06:23 | 2026-12-12 07:39:37 |
