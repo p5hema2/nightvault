@@ -83,7 +83,7 @@ import {
 /**
  * Windows' removable volumes, with their label and whether the partition or the disk is read-only
  * (a card's write-protect switch), as JSON. One PowerShell run of the Storage cmdlets: ~1.5 s, so
- * `listDrives` runs it only when the set of mounted letters has changed. Reads only.
+ * `listDrives` runs it only when the media mounted have changed. Reads only.
  */
 const WINDOWS_VOLUMES = [
   "$ErrorActionPreference = 'SilentlyContinue'",
@@ -95,8 +95,11 @@ const WINDOWS_VOLUMES = [
   'ConvertTo-Json -InputObject $v -Compress',
 ].join('\n');
 
-/** PowerShell's answer as drives; null when it is not the JSON `WINDOWS_VOLUMES` prints. */
-export function parseWindowsVolumes(json: string): ImportDrive[] | null {
+/** A volume as PowerShell reports it, before the medium in it is identified. */
+type Volume = Omit<ImportDrive, 'id'>;
+
+/** PowerShell's answer as volumes; null when it is not the JSON `WINDOWS_VOLUMES` prints. */
+export function parseWindowsVolumes(json: string): Volume[] | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -104,7 +107,7 @@ export function parseWindowsVolumes(json: string): ImportDrive[] | null {
     return null;
   }
   if (!Array.isArray(parsed)) return null;
-  const drives: ImportDrive[] = [];
+  const drives: Volume[] = [];
   for (const v of parsed as { Letter?: unknown; Label?: unknown; ReadOnly?: unknown }[]) {
     if (typeof v?.Letter !== 'string' || !/^[A-Za-z]$/.test(v.Letter)) continue;
     drives.push({
@@ -116,58 +119,104 @@ export function parseWindowsVolumes(json: string): ImportDrive[] | null {
   return drives.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-function powershell(script: string): Promise<string> {
+function run(file: string, args: string[], timeout: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    // By its full path: a bare name is looked up in the working directory first on Windows, which
-    // for a portable copy is wherever the zip was unpacked.
-    const env = process.env.SystemRoot ?? '';
-    const root = path.isAbsolute(env) ? env : 'C:\\Windows';
-    execFile(
-      path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      { timeout: 15_000, windowsHide: true },
-      (err, stdout) => (err ? reject(err) : resolve(stdout)),
+    execFile(file, args, { timeout, windowsHide: true }, (err, stdout) =>
+      err ? reject(err) : resolve(stdout),
     );
   });
 }
 
-/** The letters with a medium in them, C: to Z:; A: and B: would stall on a floppy controller. */
-async function mountedLetters(): Promise<string[]> {
-  const letters = await Promise.all(
-    [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(async (l) =>
-      statfs(`${l}:\\`).then(
-        () => l,
-        () => null,
-      ),
-    ),
-  );
-  return letters.filter((l): l is string => l !== null);
+/**
+ * A program of Windows' own, by its full path: a bare name is looked up in the working directory
+ * first on Windows, which for a portable copy is wherever the zip was unpacked.
+ */
+function system32(...parts: string[]): string {
+  const env = process.env.SystemRoot ?? '';
+  return path.join(path.isAbsolute(env) ? env : 'C:\\Windows', 'System32', ...parts);
 }
 
-/** The last PowerShell answer, by the letters it was asked for; `retryAt` for one it did not give. */
-let windowsDrives: { letters: string; drives: ImportDrive[]; retryAt: number } | null = null;
+function powershell(script: string): Promise<string> {
+  return run(
+    system32('WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    ['-NoProfile', '-NonInteractive', '-Command', script],
+    15_000,
+  );
+}
+
+/** The serial `vol` prints last (the label line before it may hold anything); null without one. */
+export function parseVolSerial(out: string): string | null {
+  const all = [...out.matchAll(/\b([0-9A-F]{4})-([0-9A-F]{4})\b/gi)];
+  const last = all[all.length - 1];
+  return last ? `${last[1]}${last[2]}`.toUpperCase() : null;
+}
+
+/**
+ * Which medium is in a letter: its volume serial, which a format gives each card anew. Node's
+ * `stat` reports it as `dev` for NTFS and exFAT but 0 for FAT32 — the file system of most cards up
+ * to 32 GB —, so a 0 asks `vol` (~30 ms, a FAT32 card's only cost per poll). Reads only.
+ */
+async function volumeId(letter: string, dev: number): Promise<string> {
+  if (dev !== 0) return (dev >>> 0).toString(16).toUpperCase().padStart(8, '0');
+  const out = await run(system32('cmd.exe'), ['/d', '/c', 'vol', `${letter}:`], 5_000).catch(
+    () => '',
+  );
+  return parseVolSerial(out) ?? '';
+}
+
+const systemLetter = (): string => (process.env.SystemDrive ?? 'C:').slice(0, 1).toUpperCase();
+
+/**
+ * The letters with a medium in them, C: to Z:, each with the medium's identity; A: and B: would
+ * stall on a floppy controller. A card reader keeps its letter while empty, but no medium answers
+ * `stat` there, so an empty slot is no source.
+ */
+async function mountedMedia(): Promise<Map<string, string>> {
+  const system = systemLetter();
+  const found = await Promise.all(
+    [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(async (l) => {
+      const info = await stat(`${l}:\\`).catch(() => null);
+      if (!info) return null;
+      // The system drive is never a source: its identity is not asked.
+      return [l, l === system ? '' : await volumeId(l, info.dev)] as const;
+    }),
+  );
+  return new Map(found.filter((e): e is readonly [string, string] => e !== null));
+}
+
+/** The last PowerShell answer, by the media it was asked for; `retryAt` for one it did not give. */
+let windowsDrives: { media: string; volumes: Volume[]; retryAt: number } | null = null;
 
 /** A PowerShell that failed or hung is asked again after this long, not on every poll. */
 const RETRY_FAILED_MS = 60_000;
 
 async function windowsRemovable(): Promise<ImportDrive[]> {
-  const letters = (await mountedLetters()).join('');
-  if (windowsDrives?.letters === letters && Date.now() < windowsDrives.retryAt) {
-    return windowsDrives.drives;
+  const media = await mountedMedia();
+  // Another card in a slot is another key, so its label and write protection are asked anew.
+  const key = [...media].map(([l, id]) => `${l}${id}`).join(' ');
+  if (windowsDrives?.media !== key || Date.now() >= windowsDrives.retryAt) {
+    const parsed = await powershell(WINDOWS_VOLUMES).then(parseWindowsVolumes, () => null);
+    // Without an answer every letter but the system's is offered, its kind unknown: a source the
+    // user ticks is only read, and nothing is ever written to probe it.
+    const system = systemLetter();
+    const volumes =
+      parsed ??
+      [...media.keys()]
+        .filter((l) => l !== system)
+        .map((l) => ({ path: `${l}:\\`, label: '', readOnly: false }));
+    // An answer is kept until the media change; a failure a minute, so a PowerShell that fails or
+    // hangs is not started again by every poll of the view, nor its fallback kept for the session.
+    windowsDrives = {
+      media: key,
+      volumes,
+      retryAt: parsed ? Infinity : Date.now() + RETRY_FAILED_MS,
+    };
   }
-  const parsed = await powershell(WINDOWS_VOLUMES).then(parseWindowsVolumes, () => null);
-  // Without an answer every letter but the system's is offered, its kind unknown: a source the
-  // user ticks is only read, and nothing is ever written to probe it.
-  const system = (process.env.SystemDrive ?? 'C:').slice(0, 1).toUpperCase();
-  const drives =
-    parsed ??
-    [...letters]
-      .filter((l) => l !== system)
-      .map((l) => ({ path: `${l}:\\`, label: '', readOnly: false }));
-  // An answer is kept until the letters change; a failure a minute, so a PowerShell that fails or
-  // hangs is not started again by every poll of the view, nor its fallback kept for the session.
-  windowsDrives = { letters, drives, retryAt: parsed ? Infinity : Date.now() + RETRY_FAILED_MS };
-  return drives;
+  // Get-Volume lists a reader's letter with no card in it, as it lists an empty CD drive.
+  return windowsDrives.volumes.flatMap((v) => {
+    const id = media.get(v.path.slice(0, 1));
+    return id === undefined ? [] : [{ ...v, id }];
+  });
 }
 
 /**
@@ -201,7 +250,7 @@ async function posixRemovable(): Promise<ImportDrive[]> {
         () => false,
         (err: NodeJS.ErrnoException) => err.code === 'EROFS',
       );
-      drives.push({ path: root, label: entry.name, readOnly });
+      drives.push({ path: root, label: entry.name, readOnly, id: String(info.dev) });
     }
   }
   return drives;

@@ -24,6 +24,12 @@ export interface ImportDrive {
   label: string;
   /** Mounted read-only or write-protected: its originals cannot be deleted. */
   readOnly: boolean;
+  /**
+   * Which medium sits there, asked anew at every listing: another card in the same slot, under the
+   * same letter and label, has another one (Windows: the volume serial; macOS, Linux: the mount's
+   * device). The view forgets a read whose drive's `id` changed. Two cloned cards share one.
+   */
+  id: string;
 }
 
 /** One media file of a card, classified on its own. */
