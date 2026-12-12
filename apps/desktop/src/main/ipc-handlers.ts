@@ -43,6 +43,7 @@ import { withFileLock } from './file-lock';
 import { planRename, planMove, executeRename, type RenameHooks } from './rename';
 import { startScanPass, adoptScanImages, finishScanPass } from './scan-pass';
 import { createFolder, deleteFolder, statFolder } from './folder-ops';
+import { openFolder } from './open-folder';
 import {
   checkImport,
   deleteImported,
@@ -770,6 +771,10 @@ export function registerIpcHandlers(): void {
       shell.showItemInFolder(filePath);
       return { ok: true };
     },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.OPEN_FOLDER, (_event, folderPath: string) =>
+    openFolder(folderPath, (folder) => shell.openPath(folder)),
   );
 
   ipcMain.handle(IPC_CHANNELS.DELETE_FILES, async (_event, filePaths: string[]) => {

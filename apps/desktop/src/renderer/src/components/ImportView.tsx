@@ -54,6 +54,7 @@ import {
 import type { EventLink, PairLink, SourceLink } from '../lib/flow-arrows';
 import { DeviceLine, HintLine, Pill, Token, TypeRows } from './import/MediaBox';
 import { FlowLayer } from './import/FlowLayer';
+import { FolderButton } from './import/FolderButton';
 import { RunSheet, type DeleteOffer } from './import/RunSheet';
 import { SessionPreview } from './import/SessionPreview';
 import { TargetPicker, type PickerEvent } from './import/TargetPicker';
@@ -1321,6 +1322,28 @@ export function ImportView({
 
   /* -------------------------------------------------------------- boxes -- */
 
+  /**
+   * A box's folder button (Task-18): a folder box opens its folder, a session box shows its first
+   * file in its folder (a session can span several folders of a card). A folder that is gone is
+   * said in the footer, never opened as nothing.
+   */
+  const openBox = async (target: { folder: string } | { file: string; folder: string }) => {
+    const result =
+      'file' in target
+        ? await window.api.revealInFolder(target.file)
+        : await window.api.openFolder(target.folder);
+    // A message of an earlier press that is no longer true goes; any other stays.
+    if (result.ok) {
+      setStatus((prev) => (prev.startsWith('Ordner nicht ') ? '' : prev));
+      return;
+    }
+    setStatus(
+      'missing' in result && !result.missing
+        ? `Ordner nicht geöffnet: ${target.folder} (${result.error ?? 'unbekannter Fehler'})`
+        : `Ordner nicht gefunden: ${target.folder}`,
+    );
+  };
+
   const sourceBox = (s: Source): React.JSX.Element => {
     const r = reads.get(s.path);
     const color = colors.current.get(s.path)!;
@@ -1360,19 +1383,22 @@ export function ImportView({
         className="relative rounded-[10px] border bg-gray-800 px-3 py-[11px] select-none"
         style={{ borderColor: lineColor(key) }}
       >
-        <label className="h-7 flex items-center gap-2 min-w-0 font-semibold cursor-pointer">
-          <input
-            type="checkbox"
-            checked
-            onChange={() => toggleSource(s.path)}
-            className="w-5 h-5 accent-blue-500 flex-none"
-            aria-label={s.title}
-          />
-          <Token color={color} />
-          <span className={`truncate ${s.folder ? 'font-mono' : ''}`} title={s.path}>
-            {s.title}
-          </span>
-        </label>
+        <div className="h-7 flex items-center gap-2 min-w-0">
+          <label className="flex-1 h-7 flex items-center gap-2 min-w-0 font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked
+              onChange={() => toggleSource(s.path)}
+              className="w-5 h-5 accent-blue-500 flex-none"
+              aria-label={s.title}
+            />
+            <Token color={color} />
+            <span className={`truncate ${s.folder ? 'font-mono' : ''}`} title={s.path}>
+              {s.title}
+            </span>
+          </label>
+          <FolderButton onOpen={() => void openBox({ folder: s.path })} />
+        </div>
         <DeviceLine text={deviceLine(ownFiles.map((f) => f.device))} />
         <TypeRows totals={totalsOf(ownFiles)} />
         {(s.readOnly ||
@@ -1445,6 +1471,15 @@ export function ImportView({
             {title}
           </span>
           {/* A button, so a press on it starts no drag (`useSessionDrag`). */}
+          {s.files[0] && (
+            <FolderButton
+              onOpen={() => {
+                if (justDropped()) return;
+                const f = s.files[0]!;
+                void openBox({ file: f.path, folder: f.folder });
+              }}
+            />
+          )}
           <button
             type="button"
             onClick={(e) => {
@@ -1453,7 +1488,7 @@ export function ImportView({
               setPreview(s);
             }}
             title={`Vorschau von ${title}`}
-            className="ml-auto flex-none rounded-md px-2 py-0.5 text-xs font-semibold text-gray-300 bg-gray-700 hover:bg-gray-600"
+            className="flex-none rounded-md px-2 py-0.5 text-xs font-semibold text-gray-300 bg-gray-700 hover:bg-gray-600"
             data-testid="import-session-preview"
           >
             Vorschau
@@ -1527,6 +1562,7 @@ export function ImportView({
         <div className="h-7 flex items-center gap-2 min-w-0 font-semibold">
           {number && <Token color={number.color} label={String(number.n)} />}
           <span className="font-mono truncate">{e.name}</span>
+          <FolderButton onOpen={() => void openBox({ folder: e.path })} />
         </div>
         <DeviceLine
           text={deviceLine([...(base?.devices ?? []), ...arriving.map((f) => f.device)])}
@@ -1562,6 +1598,7 @@ export function ImportView({
           <span className="font-mono truncate" title={s.name}>
             {s.name}
           </span>
+          <FolderButton onOpen={() => void openBox({ folder: s.path })} />
         </div>
         <DeviceLine text={deviceLine(own?.devices ?? [])} />
         <TypeRows totals={own?.totals ?? noTotals()} />

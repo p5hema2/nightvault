@@ -3,7 +3,7 @@ id: Task-18
 title: 'Import: every box opens its folder in Explorer, Finder or the file manager'
 scope: [implementation]
 type: feature
-status: todo
+status: uat
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 2500000
 depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/ipc-handlers.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
-statusdate: '2026-12-12T13:16+01:00'
-touched: '2026-12-12T13:17+01:00'
+statusdate: '2026-12-12T13:43+01:00'
+touched: '2026-12-12T13:43+01:00'
 ---
 
 # Task-18 · Import: every box opens its folder in Explorer, Finder or the file manager
@@ -79,10 +79,12 @@ actual); a button on four box kinds and one guarded channel, with tests, sits be
 2. Press the folder button of a source box, of a session box, of an event box in *Ziel* and of one in *Share*.
 3. Hover a button; then try to drag a session by its button.
 4. Pull the card (or rename an event folder in Explorer) and press the button of its box before the view re-reads.
+5. On a Mac, if at hand: name a share folder `2026-10-31 - Test.app` and press the button of its box.
 
 **What is correct:** step 2 opens Explorer at the card's root, at the folder of the session's first file with that
 file selected, at the event folder, at the share folder; step 3 shows *Im Explorer öffnen* and starts no drag; step 4
-says *Ordner nicht gefunden: …*. A draft and *Löschen* have no button.
+says *Ordner nicht gefunden: …*, and the next press that opens a folder takes the message away. A draft and *Löschen*
+have no button. Step 5 opens nothing and says *Ordner nicht geöffnet: … (ein Programmpaket, kein Ordner)*.
 
 **What would be wrong:** a button that opens the wrong folder or the folder's parent; a file opened in a player or
 viewer instead of shown; nothing happening at step 4 without a message; a drag or a picker started by the button.
@@ -91,8 +93,29 @@ viewer instead of shown; nothing happening at step 4 without a message; a drag o
 
 ## Work log
 
+- 2026-12-12 Lane-2: built in one slice by the session itself (no area agent configured). A new channel `OPEN_FOLDER`
+  (`main/open-folder.ts`) opens a folder box's path only once `stat` proves a directory; a session box reuses
+  `REVEAL_IN_FOLDER` on its first file (files are sorted by capture time), so it selects and never runs. The button is
+  `import/FolderButton.tsx`, a `<button>` (the drag skips buttons) whose click stops at itself; the label comes from
+  `lib/file-manager.ts`, now also the culler's *Reveal in …* (one platform test, not two). Missing folder: footer
+  *Ordner nicht gefunden: …*; a shell error: *Ordner nicht geöffnet: … (…)*.
+- Reviews (reviewer + security; no external reviewer configured): round 1 on 5fddace — on macOS a `.app` folder is a
+  directory LaunchServices launches (a share folder `2026-10-31 - Set.app` matches the event pattern), a stale message
+  after a later success, an untested error wording; fixed in 516e117. Round 2 — bundles known by extension alone
+  (`.workflow`, `.pkg` …), the checked path not the opened one, `realpath` needlessly on Windows (Drive's `G:`); fixed
+  in 074f0f0 (bundle check and `realpath` on darwin only). Round 3 — a test that compared the unresolved temp path on
+  macOS, a symlink needing admin on Windows; fixed in 3f930e9, second review clean. Accepted as negligible by the
+  security review: the stat/open race, Windows `desktop.ini` folder handlers.
+- Checks: format, lint (6 pre-existing warnings), typecheck, test (desktop 560, image-utils 584, mock-card 18), build —
+  green. Not run on a Mac or on Windows here: the bundle refusal is tested by an injected platform.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| eff37a1b-f8a8-4974-bc38-8d9b4a16f317 | main | Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 51 | 114 | 0 | 169,414 | 7,846,692 | 31,971 | 0 | 0 | 0:06:10.455 | 0:09:59.513 | 2026-12-12 12:31:30 | 2026-12-12 12:43:44 |
+| a3675d4ca08378fc7 | reviewer | Review Task-18 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 20 | 46 | 97,723 | 0 | 1,503,586 | 14,281 | 0 | 0 | 0:02:51.986 | 0:02:58.227 | 2026-12-12 12:36:34 | 2026-12-12 12:43:36 |
+| a273bf6401ecae518 | security | Security review Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 24 | 82,917 | 0 | 637,112 | 12,306 | 0 | 0 | 0:02:24.834 | 0:02:27.262 | 2026-12-12 12:36:40 | 2026-12-12 12:42:13 |
+| **Total** |  |  |  |  |  |  |  | 81 | 184 | 180,640 | 169,414 | 9,987,390 | 58,558 | 0 | 0 | 0:11:27.275 | 0:15:25.002 | 2026-12-12 12:31:30 | 2026-12-12 12:43:44 |

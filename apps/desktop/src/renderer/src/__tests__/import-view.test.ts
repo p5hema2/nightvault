@@ -15,6 +15,7 @@ import type {
 } from '@photo-culler/types';
 import { DISARM_MS, ImportView, MIN_CONFIRM_MS } from '../components/ImportView';
 import { extractVideoPoster } from '../lib/video-poster';
+import { openFolderLabel } from '../lib/file-manager';
 
 // A poster frame needs a decoder jsdom does not have: the request is what is asserted.
 vi.mock('../lib/video-poster', () => ({ extractVideoPoster: vi.fn(() => new Promise(() => {})) }));
@@ -1374,5 +1375,118 @@ describe('the session preview', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('ImportView: every box opens its folder (Task-18)', () => {
+  const SHARE = 'G:\\Meine Ablage\\Aufnahmen';
+  let openFolder: ReturnType<typeof vi.fn>;
+  let revealInFolder: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    openFolder = vi.fn(async () => ({ ok: true }));
+    revealInFolder = vi.fn(async () => ({ ok: true }));
+    Object.assign(window.api, {
+      openFolder,
+      revealInFolder,
+      listShare: vi.fn(async (root: string) => ({
+        root,
+        events: [
+          { path: `${SHARE}\\2026-10-31 - Gig`, name: '2026-10-31 - Gig', date: '2026-10-31' },
+        ],
+      })),
+      getSession: vi.fn(async () => ({
+        importRoot: ROOT,
+        importShareRoot: SHARE,
+        importGapMinutes: 90,
+      })),
+    });
+    events = [existing('2026-10-31 - Gig', 100 * H, 101 * H)];
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const button = (box: HTMLElement): HTMLElement | null =>
+    box.querySelector('[data-testid="import-open-folder"]');
+
+  it('opens the folder of a source, an event and a share event, and shows a session’s first file', async () => {
+    const view = await openAndRead();
+    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+
+    fireEvent.click(button(view.getByTestId('import-source'))!);
+    await waitFor(() => expect(openFolder).toHaveBeenLastCalledWith('/card'));
+    fireEvent.click(button(view.getByTestId('import-event'))!);
+    await waitFor(() => expect(openFolder).toHaveBeenLastCalledWith(EVENT));
+    fireEvent.click(button(view.getByTestId('import-share-event'))!);
+    await waitFor(() => expect(openFolder).toHaveBeenLastCalledWith(`${SHARE}\\2026-10-31 - Gig`));
+
+    // A session can span several folders: its first file is shown, selected, never run.
+    fireEvent.click(button(sessions(view)[0]!)!);
+    await waitFor(() => expect(revealInFolder).toHaveBeenCalledWith('/card/DCIM/P1.JPG'));
+    expect(openFolder).toHaveBeenCalledTimes(3);
+    expect(view.queryByTestId('import-status')).toBeNull();
+  });
+
+  it('has no button on a draft or on Löschen, and names the file manager', async () => {
+    const view = await openAndRead();
+    await toNewEvent(view, 0, 'Neu');
+    expect(button(view.getByTestId('import-draft'))).toBeNull();
+    expect(button(view.getByTestId('import-delete-target'))).toBeNull();
+    const label = button(view.getByTestId('import-source'))!;
+    // jsdom's user agent is a Linux one.
+    expect(label.getAttribute('aria-label')).toBe('Im Dateimanager öffnen');
+    expect(label.getAttribute('title')).toBe('Im Dateimanager öffnen');
+    expect(openFolderLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('Im Explorer öffnen');
+    expect(openFolderLabel('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe(
+      'Im Finder öffnen',
+    );
+  });
+
+  it('says a folder that is gone, and leaves the view as it is', async () => {
+    const view = await openAndRead();
+    openFolder.mockResolvedValueOnce({ ok: false, missing: true });
+    fireEvent.click(button(view.getByTestId('import-source'))!);
+    await waitFor(() =>
+      expect(view.getByTestId('import-status').textContent).toBe('Ordner nicht gefunden: /card'),
+    );
+    revealInFolder.mockResolvedValueOnce({ ok: false, error: 'File no longer exists' });
+    fireEvent.click(button(sessions(view)[0]!)!);
+    await waitFor(() =>
+      expect(view.getByTestId('import-status').textContent).toBe(
+        'Ordner nicht gefunden: /card/DCIM',
+      ),
+    );
+    expect(sessions(view)).toHaveLength(3);
+
+    // The shell's own refusal is passed on; a later open that works takes the message away.
+    openFolder.mockResolvedValueOnce({ ok: false, missing: false, error: 'kein Ordner' });
+    fireEvent.click(button(view.getByTestId('import-source'))!);
+    await waitFor(() =>
+      expect(view.getByTestId('import-status').textContent).toBe(
+        'Ordner nicht geöffnet: /card (kein Ordner)',
+      ),
+    );
+    fireEvent.click(button(view.getByTestId('import-source'))!);
+    await waitFor(() => expect(view.queryByTestId('import-status')).toBeNull());
+  });
+
+  it('is no drag handle and opens no preview or picker', async () => {
+    const view = await openAndRead();
+    const at = (type: string, x: number): MouseEvent =>
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10, button: 0 }), {
+        pointerType: 'mouse',
+      });
+    document.elementFromPoint = vi.fn(() => view.getByTestId('import-delete-target'));
+    fireEvent(button(sessions(view)[0]!)!, at('pointerdown', 10));
+    act(() => window.dispatchEvent(at('pointermove', 60)));
+    expect(sessions(view)[0]!.style.opacity).toBe('1');
+    await act(async () => window.dispatchEvent(at('pointerup', 60)));
+    fireEvent.click(button(sessions(view)[0]!)!);
+    await waitFor(() => expect(revealInFolder).toHaveBeenCalled());
+    expect(view.queryByTestId('session-preview')).toBeNull();
+    expect(view.queryByTestId('import-pick-none')).toBeNull();
+    // Nothing was dropped on Löschen.
+    expect(view.queryByTestId('import-marked')).toBeNull();
   });
 });
