@@ -90,7 +90,8 @@ photos and takes, each playable or shown large there, to tell which event it bel
 preview trap below.
 Every box that stands for a folder has a folder button in its header (Task-18, `import/FolderButton.tsx`): a source,
 an event of the target and one of the share open their folder by `OPEN_FOLDER` (`main/open-folder.ts`), which hands
-`shell.openPath` only a path `stat` proves a directory, because `openPath` RUNS a file; a session box shows its first
+`shell.openPath` only a path `stat` proves a directory, because `openPath` RUNS a file — and on macOS no bundle
+(`.app`, or a `Contents/Info.plist` inside), which is a directory LaunchServices starts; a session box shows its first
 file by `REVEAL_IN_FOLDER`, selected, never run. A draft and *Löschen* have none, and a folder that is gone is said in
 the footer (*Ordner nicht gefunden: …*), not opened as nothing.
 

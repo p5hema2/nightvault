@@ -14,7 +14,7 @@ depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/ipc-handlers.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
 statusdate: '2026-12-12T13:31+01:00'
-touched: '2026-12-12T13:36+01:00'
+touched: '2026-12-12T13:39+01:00'
 ---
 
 # Task-18 · Import: every box opens its folder in Explorer, Finder or the file manager
@@ -97,5 +97,7 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| eff37a1b-f8a8-4974-bc38-8d9b4a16f317 | main | Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 30 | 60 | 0 | 134,819 | 3,990,220 | 17,297 | 0 | 0 | 0:03:20.245 | 0:04:43.772 | 2026-12-12 12:31:30 | 2026-12-12 12:36:06 |
-| **Total** |  |  |  |  |  |  |  | 30 | 60 | 0 | 134,819 | 3,990,220 | 17,297 | 0 | 0 | 0:03:20.245 | 0:04:43.772 | 2026-12-12 12:31:30 | 2026-12-12 12:36:06 |
+| eff37a1b-f8a8-4974-bc38-8d9b4a16f317 | main | Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 35 | 74 | 0 | 145,887 | 4,831,425 | 23,357 | 0 | 0 | 0:04:22.796 | 0:06:08.909 | 2026-12-12 12:31:30 | 2026-12-12 12:38:30 |
+| a3675d4ca08378fc7 | reviewer | Review Task-18 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 11 | 22 | 79,647 | 0 | 704,444 | 7,888 | 0 | 0 | 0:01:35.603 | 0:01:38.781 | 2026-12-12 12:36:34 | 2026-12-12 12:37:58 |
+| a273bf6401ecae518 | security | Security review Task-18 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 72,374 | 0 | 322,670 | 7,854 | 0 | 0 | 0:01:32.092 | 0:01:33.669 | 2026-12-12 12:36:40 | 2026-12-12 12:37:58 |
+| **Total** |  |  |  |  |  |  |  | 52 | 108 | 152,021 | 145,887 | 5,858,539 | 39,099 | 0 | 0 | 0:07:30.491 | 0:09:21.359 | 2026-12-12 12:31:30 | 2026-12-12 12:38:30 |

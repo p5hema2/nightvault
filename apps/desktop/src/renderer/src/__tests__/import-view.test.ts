@@ -1458,6 +1458,17 @@ describe('ImportView: every box opens its folder (Task-18)', () => {
       ),
     );
     expect(sessions(view)).toHaveLength(3);
+
+    // The shell's own refusal is passed on; a later open that works takes the message away.
+    openFolder.mockResolvedValueOnce({ ok: false, missing: false, error: 'kein Ordner' });
+    fireEvent.click(button(view.getByTestId('import-source'))!);
+    await waitFor(() =>
+      expect(view.getByTestId('import-status').textContent).toBe(
+        'Ordner nicht geöffnet: /card (kein Ordner)',
+      ),
+    );
+    fireEvent.click(button(view.getByTestId('import-source'))!);
+    await waitFor(() => expect(view.queryByTestId('import-status')).toBeNull());
   });
 
   it('is no drag handle and opens no preview or picker', async () => {

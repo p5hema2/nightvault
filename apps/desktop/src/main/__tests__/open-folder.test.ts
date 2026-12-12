@@ -58,6 +58,23 @@ describe('openFolder', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('on macOS never opens a bundle, which LaunchServices would start', async () => {
+    const { dir } = await tree();
+    const app = path.join(dir, 'Set.app');
+    await mkdir(app);
+    const plugin = path.join(dir, 'Looks Like A Folder');
+    await mkdir(path.join(plugin, 'Contents'), { recursive: true });
+    await writeFile(path.join(plugin, 'Contents', 'Info.plist'), '<plist/>');
+    const open = vi.fn(async () => '');
+    for (const bundle of [app, plugin]) {
+      expect(await openFolder(bundle, open, 'darwin')).toMatchObject({ ok: false, missing: false });
+    }
+    expect(open).not.toHaveBeenCalled();
+    // A plain folder still opens there, and elsewhere a bundle is only a folder.
+    expect(await openFolder(dir, open, 'darwin')).toEqual({ ok: true });
+    expect(await openFolder(app, open, 'win32')).toEqual({ ok: true });
+  });
+
   it('refuses a relative path', async () => {
     const open = vi.fn(async () => '');
     const result = await openFolder('Aufnahmen', open);

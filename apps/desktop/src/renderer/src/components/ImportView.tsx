@@ -1332,7 +1332,11 @@ export function ImportView({
       'file' in target
         ? await window.api.revealInFolder(target.file)
         : await window.api.openFolder(target.folder);
-    if (result.ok) return;
+    // A message of an earlier press that is no longer true goes; any other stays.
+    if (result.ok) {
+      setStatus((prev) => (prev.startsWith('Ordner nicht ') ? '' : prev));
+      return;
+    }
     setStatus(
       'missing' in result && !result.missing
         ? `Ordner nicht geöffnet: ${target.folder} (${result.error ?? 'unbekannter Fehler'})`
