@@ -3,7 +3,7 @@ id: Task-20
 title: 'Import: a card swapped while the view is open is read anew, and the footer has a Neu einlesen button'
 scope: [implementation]
 type: bug
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,7 +13,7 @@ estimate: 3000000
 depends: [Task-17]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts]
 created: '2026-12-12T13:26+01:00'
-statusdate: '2026-12-12T13:30+01:00'
+statusdate: '2026-12-12T13:56+01:00'
 touched: '2026-12-12T13:56+01:00'
 ---
 
@@ -103,7 +103,9 @@ button, plus finding the cause on Windows.
 sessions and assignment are gone; after step 3 A's sessions are back, and the assignment only if A is unchanged;
 step 4 reads A again (progress shown) and keeps its assignments; step 5 is disabled while reading, and asks while the
 delete is offered (*Neu einlesen? Nochmal klicken*; a second click reads anew), after which *Originale löschen* is
-still offered.
+still offered. On screen: *Neu einlesen* stands in the footer between *Bericht* (when shown) and *Prüfen*, styled like
+*Prüfen*, amber while it asks; a reader with no card in it is no longer listed among the sources (its letter comes
+back with a card). Use the 64 GB card as one of A and B: its volume serial is 0, so it is told by its folders' time.
 
 **What would be wrong:** card A's sessions still shown with card B in the slot; card B shown under A's label; a
 *Prüfen* that plans A's files; any file written to a card; *Originale löschen* lost without a word.
@@ -159,7 +161,7 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 4f8515f4-e5c2-4474-9a9e-d0e77c992250 | main | Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 36 | 82 | 0 | 58,091 | 8,163,214 | 34,632 | 0 | 0 | 0:06:16.138 | 0:09:21.376 | 2026-12-12 12:41:21 | 2026-12-12 12:55:32 |
-| a89c8d27fb3876f58 | reviewer | Review Task-20 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 23 | 50 | 124,878 | 0 | 2,022,987 | 29,933 | 0 | 0 | 0:05:49.439 | 0:05:56.711 | 2026-12-12 12:41:46 | 2026-12-12 12:54:40 |
-| a5bc0d20e2cddc856 | security | Security review Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 14 | 32 | 166,961 | 0 | 968,640 | 10,595 | 0 | 0 | 0:02:06.279 | 0:02:09.849 | 2026-12-12 12:41:51 | 2026-12-12 12:54:43 |
-| **Total** |  |  |  |  |  |  |  | 73 | 164 | 291,839 | 58,091 | 11,154,841 | 75,160 | 0 | 0 | 0:14:11.856 | 0:17:27.936 | 2026-12-12 12:41:21 | 2026-12-12 12:55:32 |
+| 4f8515f4-e5c2-4474-9a9e-d0e77c992250 | main | Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 43 | 100 | 0 | 66,066 | 9,963,509 | 36,658 | 0 | 0 | 0:06:51.321 | 0:09:58.199 | 2026-12-12 12:41:21 | 2026-12-12 12:56:49 |
+| a89c8d27fb3876f58 | reviewer | Review Task-20 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 25 | 56 | 128,517 | 0 | 2,281,514 | 30,566 | 0 | 0 | 0:05:59.061 | 0:06:06.644 | 2026-12-12 12:41:46 | 2026-12-12 12:56:26 |
+| a5bc0d20e2cddc856 | security | Security review Task-20 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 40 | 170,812 | 0 | 1,270,889 | 11,706 | 0 | 0 | 0:02:23.138 | 0:02:27.298 | 2026-12-12 12:41:51 | 2026-12-12 12:56:32 |
+| **Total** |  |  |  |  |  |  |  | 85 | 196 | 299,329 | 66,066 | 13,515,912 | 78,930 | 0 | 0 | 0:15:13.520 | 0:18:32.141 | 2026-12-12 12:41:21 | 2026-12-12 12:56:49 |
