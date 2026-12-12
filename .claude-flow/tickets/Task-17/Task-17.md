@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts]
 created: '2026-12-12T08:01+01:00'
 statusdate: '2026-12-12T08:01+01:00'
-touched: '2026-12-12T08:02+01:00'
+touched: '2026-12-12T08:03+01:00'
 ---
 
 # Task-17 · Import: a fourth column, the share folder, showing per event whether it is shared yet
@@ -49,8 +49,11 @@ as shared or not yet shared, so that I see at a glance which events I still have
   boxes (title, devices where known, the three rows *Videos*, *Fotos*, *Audio* with count and GB). Its folder is chosen
   in its ☰ and remembered like the target folder; without one, the column says so and offers the choice.
 - **Read only:** the column copies, moves, renames and deletes nothing, and accepts no drop.
-- **Matching:** an event of the target and one of the share are the same event when date and name match, the name as
-  the target already compares names (case, NFC and `Überschall`/`Ueberschall`/`Uberschall` folded).
+- **Matching:** an event of the target and one of the share are the same event only when their folder names are
+  identical, character for character; nothing is folded, not case, not `Überschall`/`Ueberschall`. A folder named
+  slightly differently shows *noch nicht im Share* on one side and *nur im Share* on the other, and that is wanted:
+  "Wenn etwas da nicht übereinstimmt, habe ich ganz einfach einen manuellen Task, dass ich die Ordner mal angleichen
+  muss." (Martin, 2026-12-12)
 - **Shared or not:** every target event box shows a hint *im Share* or *noch nicht im Share*; every share event box
   without a target counterpart shows *nur im Share*. A matched pair is drawn on one height where the layout allows, or
   linked by a thin grey line without an arrowhead (no data flow).
@@ -70,7 +73,8 @@ sessions, the run, the delete, renaming old folders (Task-12).
 ## Developer Notice
 
 **Model:** the target column of Task-13 in `apps/desktop/src/renderer/src/components/ImportView.tsx` and its readers in
-`apps/desktop/src/main/import.ts` (`listEvents`, `eventTotals` / `totalsOf`); the name folding of Task-9 for matching.
+`apps/desktop/src/main/import.ts` (`listEvents`, `eventTotals` / `totalsOf`). The name folding of Task-9 is NOT used for
+the matching: names compare exactly.
 
 - **Totals by file, not by folder.** `totalsOf` counts the `Photo`/`Video`/`Audio` folders of Task-10's layout; a share
   event has none of them, so it needs the same totals counted per file by its type (`media.ts`), recursively.
