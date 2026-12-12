@@ -1,4 +1,17 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": []
+  "claims": [
+    {
+      "id": "Task-16",
+      "lane": "DESKTOP-BFCGO7I/lane-1",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-12T07:47:16.000Z",
+      "branch": "feat/task-16-import-mark-a-session-or-single-files",
+      "size": "M",
+      "status": "wip",
+      "pr": "-",
+      "title": "Import: mark a session or single files for deletion, so they are never copied and are deleted from the card with the originals"
+    }
+  ]
 }
