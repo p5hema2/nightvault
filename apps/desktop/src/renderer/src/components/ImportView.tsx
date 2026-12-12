@@ -1435,7 +1435,7 @@ export function ImportView({
    * delete checks each copy at its path. Main refuses both as well.
    */
   const renameBlocked = (column: EventColumn, folder: string): string | null => {
-    if (checking || busy) return 'Prüfen oder Kopieren läuft';
+    if (checking || busy) return deleting ? 'Löschen läuft' : 'Prüfen oder Kopieren läuft';
     if (renaming?.pending) return 'ein anderer Ordner wird gerade umbenannt';
     const key = folderNameKey(folder);
     if (column === 'target' && offer?.folders.some((f) => folderNameKey(f) === key)) {

@@ -14,7 +14,7 @@ depends: [Task-18]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
 statusdate: '2026-12-12T13:47+01:00'
-touched: '2026-12-12T14:11+01:00'
+touched: '2026-12-12T14:13+01:00'
 ---
 
 # Task-19 · Import: rename an existing event folder of the target or the share in its box
@@ -164,13 +164,19 @@ rename; a session that loses its assignment; any other write to `G:` than the re
 - Left as recorded: the moment between the destination check and `rename` (security 1, low): POSIX replaces only an
   EMPTY directory, Windows refuses, and no no-replace exists for directories.
 
+### 2026-12-12 — review round 2 on d357544, round 3
+
+- Round 2: `security` clean (its finding 2 fixed both ways; finding 1 stands as recorded); `reviewer` confirmed all seven
+  fixes and found one cosmetic slip: during *Originale löschen* the disabled ✎ said *Prüfen oder Kopieren läuft* — it
+  now says *Löschen läuft*.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 2fed6897-34b6-4d58-86c9-de764f40ef75 | main | Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 91 | 186 | 0 | 273,051 | 19,981,391 | 73,492 | 0 | 0 | 0:13:48.648 | 0:17:20.613 | 2026-12-12 12:47:49 | 2026-12-12 13:10:19 |
-| a442a1f6a033c23b6 | reviewer | Review Task-19 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 62 | 135,725 | 0 | 3,170,359 | 31,639 | 0 | 0 | 0:06:12.815 | 0:06:21.687 | 2026-12-12 13:00:10 | 2026-12-12 13:06:07 |
-| a5fd4145bd9dd8bfe | security | Security review Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 11 | 22 | 76,929 | 0 | 716,440 | 9,309 | 0 | 0 | 0:01:48.764 | 0:01:52.016 | 2026-12-12 13:00:17 | 2026-12-12 13:01:55 |
-| **Total** |  |  |  |  |  |  |  | 133 | 270 | 212,654 | 273,051 | 23,868,190 | 114,440 | 0 | 0 | 0:21:50.227 | 0:25:34.316 | 2026-12-12 12:47:49 | 2026-12-12 13:10:19 |
+| 2fed6897-34b6-4d58-86c9-de764f40ef75 | main | Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 96 | 200 | 0 | 280,410 | 21,510,559 | 75,335 | 0 | 0 | 0:14:18.728 | 0:17:55.992 | 2026-12-12 12:47:49 | 2026-12-12 13:12:52 |
+| a442a1f6a033c23b6 | reviewer | Review Task-19 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 35 | 72 | 295,141 | 0 | 3,621,934 | 37,731 | 0 | 0 | 0:07:28.174 | 0:07:37.965 | 2026-12-12 13:00:10 | 2026-12-12 13:12:45 |
+| a5fd4145bd9dd8bfe | security | Security review Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 14 | 30 | 168,230 | 0 | 888,094 | 13,723 | 0 | 0 | 0:02:44.557 | 0:02:48.396 | 2026-12-12 13:00:17 | 2026-12-12 13:12:28 |
+| **Total** |  |  |  |  |  |  |  | 145 | 302 | 463,371 | 280,410 | 26,020,587 | 126,789 | 0 | 0 | 0:24:31.459 | 0:28:22.353 | 2026-12-12 12:47:49 | 2026-12-12 13:12:52 |
