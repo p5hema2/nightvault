@@ -457,6 +457,8 @@ export function ImportView({
   useEffect(() => {
     const trimmed = shareRoot.trim();
     if (!open || trimmed === '') return;
+    // What the last opening read is no answer for this one: no hint until the new listing is in.
+    setShareListed(null);
     let cancelled = false;
     void window.api.listShare(trimmed).then((listing) => {
       if (!cancelled) setShareListed(listing);
@@ -825,7 +827,15 @@ export function ImportView({
     [computedGroups, parts],
   );
 
-  const shownDrafts = drafts.filter((d) => parts.some((p) => p.target === `n:${d.id}`));
+  /**
+   * The same array while drafts and parts stay the same: the lists below derive from it, and a new
+   * one on every render (a hover, a read's progress) re-ran the totals effects, each cancelling its
+   * walk and starting it again — on a share on Google Drive, seconds per event, for ever.
+   */
+  const shownDrafts = useMemo(
+    () => drafts.filter((d) => parts.some((p) => p.target === `n:${d.id}`)),
+    [drafts, parts],
+  );
 
   /** The target column's upper list: the run's events and drafts, and what fits, by date. */
   const mainList = useMemo(() => {

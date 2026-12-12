@@ -24,7 +24,7 @@ a section header and the whole shoot can be renamed to its capture time, in the 
 
 **Import** (File → Import…, the toolbar's *Import*) is four columns (`docs/design/import/`, Task-13, Task-17): the SOURCES
 on the left — every removable drive plugged in, and any folder added by ☰ —, the SESSIONS formed across every ticked
-source in the middle, the target root's EVENTS on the right, and SVG arrows between them, computed from the boxes'
+source in the middle, the target root's EVENTS right of them, the read-only SHARE last, and SVG arrows between them, computed from the boxes'
 measured positions (`lib/flow-arrows.ts`). A session goes to an event by dragging it there (Pointer Events: a mouse
 after 5 px, a touch after a 320 ms hold; the drop zone is the `[data-drop]` under the pointer) or by its port's
 picker; dropped on *Neues Event* it becomes a draft with a name field. The assignment is kept per FILE

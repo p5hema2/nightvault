@@ -801,6 +801,33 @@ describe('ImportView: the share column (Task-17)', () => {
     for (const el of folded) expect(hintOf(el)).toBe('nur im Share');
   });
 
+  it('asks for the share totals once, whatever renders while the walk runs', async () => {
+    // A walk of a share event that does not come back: Drive, slow.
+    const local = eventTotals.getMockImplementation() as (f: string[]) => Promise<EventTotals[]>;
+    eventTotals.mockImplementation((folders: string[]) =>
+      folders[0]!.startsWith(SHARE) ? new Promise(() => undefined) : local(folders),
+    );
+    const view = await openAndRead();
+    await waitFor(() => expect(eventTotals).toHaveBeenCalledWith([`${SHARE}\\2026-10-31 - Gig`]));
+    for (let i = 0; i < 3; i++) {
+      view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => undefined);
+    }
+    const asked = eventTotals.mock.calls.filter(([f]) => (f as string[])[0]!.startsWith(SHARE));
+    expect(asked).toHaveLength(1);
+  });
+
+  it('shows no hint of the last opening while the share is read again', async () => {
+    const view = await openAndRead();
+    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+    listShare.mockImplementation(() => new Promise(() => undefined));
+    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+    await waitFor(() => view.getByTestId('import-share-reading'));
+    expect(view.queryAllByTestId('import-share-event')).toHaveLength(0);
+    expect(view.getAllByTestId('import-event').map(hintOf).join('')).not.toContain('Share');
+  });
+
   it('says when the share cannot be read, and the other columns work on', async () => {
     listShare.mockResolvedValue({ root: SHARE, events: [], error: 'ENOENT: no such directory' });
     const view = await openAndRead();

@@ -14,7 +14,7 @@ depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts]
 created: '2026-12-12T08:01+01:00'
 statusdate: '2026-12-12T08:07+01:00'
-touched: '2026-12-12T08:16+01:00'
+touched: '2026-12-12T08:21+01:00'
 ---
 
 # Task-17 · Import: a fourth column, the share folder, showing per event whether it is shared yet
@@ -135,11 +135,30 @@ only, laid out by the ticket's criteria; the design README says so. Technical de
 Checks green: format:check, lint (no new warning), typecheck, test (desktop 520, image-utils 582, mock-card 18), build.
 No external reviewer is configured (`external-review.mjs --list`: exit 3).
 
+### 2026-12-12 — reviewed da5a1da… (the slice): reviewer and security; round 1 fixed
+
+`security`: no finding. `reviewer`, four findings:
+
+1. **Fixed:** `shownDrafts` was a new array on every render, so `mainList` and both totals lists were too, and every
+   render (a hover, a read's progress) cancelled the totals walk and started it again — on Drive seconds per event,
+   for ever. Now a `useMemo`, which fixes the target's counts as well. A test re-renders while a share walk hangs and
+   asserts one request (five without the fix).
+2. **Fixed:** a reopened view showed the last opening's share hints as current; the listing is cleared as each read
+   starts, so the column says *lese …* and no hint shows until the new one is in. Tested.
+3. **Fixed:** CLAUDE.md still put the target "on the right".
+4. **Not needed:** the Windows *hidden* attribute. Node reads it only through a native addon (refused by CI); the
+   ticket's case, `desktop.ini`, is no medium and never counted, and dot-names and dot-folders are skipped.
+
+The reviewer's open question: a draft (*Neues Event*) gets no share hint — it has no folder yet, so there is nothing
+to have shared; the criterion's "target event box" is read as the boxes of existing folders.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 864334e2-be1d-4311-a55e-d96b7c4031e4 | main | Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 50 | 102 | 0 | 388,115 | 8,652,033 | 39,024 | 0 | 0 | 0:07:05.045 | 0:08:36.612 | 2026-12-12 07:07:27 | 2026-12-12 07:16:00 |
-| **Total** |  |  |  |  |  |  |  | 50 | 102 | 0 | 388,115 | 8,652,033 | 39,024 | 0 | 0 | 0:07:05.045 | 0:08:36.612 | 2026-12-12 07:07:27 | 2026-12-12 07:16:00 |
+| 864334e2-be1d-4311-a55e-d96b7c4031e4 | main | Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 61 | 128 | 0 | 405,222 | 11,300,669 | 48,815 | 0 | 0 | 0:08:32.456 | 0:11:20.701 | 2026-12-12 07:07:27 | 2026-12-12 07:20:35 |
+| a281aa3a0ecce51c5 | reviewer | Review Task-17 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 93,430 | 0 | 696,931 | 11,211 | 0 | 0 | 0:02:10.801 | 0:02:13.754 | 2026-12-12 07:16:42 | 2026-12-12 07:18:38 |
+| a9e927d6ea6a5b260 | security | Security review Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 74,891 | 0 | 309,292 | 4,232 | 0 | 0 | 0:00:51.613 | 0:00:53.422 | 2026-12-12 07:16:47 | 2026-12-12 07:17:30 |
+| **Total** |  |  |  |  |  |  |  | 77 | 160 | 168,321 | 405,222 | 12,306,892 | 64,258 | 0 | 0 | 0:11:34.870 | 0:14:27.877 | 2026-12-12 07:07:27 | 2026-12-12 07:20:35 |
