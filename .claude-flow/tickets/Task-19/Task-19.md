@@ -3,7 +3,7 @@ id: Task-19
 title: 'Import: rename an existing event folder of the target or the share in its box'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-18]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts]
 created: '2026-12-12T13:16+01:00'
-statusdate: '2026-12-12T13:47+01:00'
-touched: '2026-12-12T14:13+01:00'
+statusdate: '2026-12-12T14:14+01:00'
+touched: '2026-12-12T14:16+01:00'
 ---
 
 # Task-19 · Import: rename an existing event folder of the target or the share in its box
@@ -106,11 +106,21 @@ main, an inline field and the re-keying in the view, lighter than Task-16.
 4. Assign a session to a target event, rename that event, then press *Prüfen*.
 5. Open an event folder in Explorer (Task-18's button) and rename it in the view while Explorer shows a folder inside it.
 6. Check in Explorer and in Google Drive in the browser.
+7. Copy a session into an event (*Prüfen*, *Kopieren*) and, before *Originale löschen*, point at ✎ of that event; then
+   press *Originale löschen* and rename it.
+8. With `D:\Aufnahmen\Zu Bearbeiten` open in the culler behind the import, rename one of its event folders by case
+   alone (`2026-11-13 - test` → `2026-11-13 - Test`), close the import and look at that folder in the culler.
 
 **What is correct:** after step 2 both boxes show *im Share* and the grey line ties them; step 3 refuses with a reason
 each time and Esc leaves the old name; step 4 keeps the session on the renamed event and *Prüfen* plans into the new
 folder name; step 5 reports *Umbenennen nicht möglich: …* or succeeds, never half; at step 6 the folders carry the new
-names with all their content, and the Drive folder is the same folder (its sharing unchanged).
+names with all their content, and the Drive folder is the same folder (its sharing unchanged); at step 7 the ✎ is
+greyed with *… warten auf „Originale löschen“* until the delete has run, then renames; at step 8 the culler shows the
+folder under its new name with its quality scores, and no folder of the old name has come back in the target.
+
+Not run on a real machine by the lane (WSL, no display): the view is covered by the renderer tests, main's rename by
+real temp folders on ext4. Worth watching on G: — a case-only rename there relies on the listing, not on the folder's
+`ino`, which Drive for desktop may report as 0.
 
 **What would be wrong:** a folder merged into another or replaced; a folder that vanishes from the column after a
 rename; a session that loses its assignment; any other write to `G:` than the rename; a rename that silently fails.
@@ -170,13 +180,21 @@ rename; a session that loses its assignment; any other write to `G:` than the re
   fixes and found one cosmetic slip: during *Originale löschen* the disabled ✎ said *Prüfen oder Kopieren läuft* — it
   now says *Löschen läuft*.
 
+### 2026-12-12 — rebased onto Task-20 (06dcb60), conflicts settled outside the slot
+
+- `rebase.mjs` stopped on two additive conflicts, the slot released: `ImportView.tsx` (Task-20's `DISARM_MS,
+  MIN_CONFIRM_MS` import beside this ticket's `EventRename` import; Task-20's `canReread`/`rereadAll` beside this
+  ticket's `canCopy`, which keeps `!renaming?.pending`) and `import-view.test.ts` (both new `describe` blocks kept).
+  Task-20's `shareRevision` leaves the rename's own share re-read as it was. Typecheck, format and the import suites
+  (114) green.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 2fed6897-34b6-4d58-86c9-de764f40ef75 | main | Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 96 | 200 | 0 | 280,410 | 21,510,559 | 75,335 | 0 | 0 | 0:14:18.728 | 0:17:55.992 | 2026-12-12 12:47:49 | 2026-12-12 13:12:52 |
-| a442a1f6a033c23b6 | reviewer | Review Task-19 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 35 | 72 | 295,141 | 0 | 3,621,934 | 37,731 | 0 | 0 | 0:07:28.174 | 0:07:37.965 | 2026-12-12 13:00:10 | 2026-12-12 13:12:45 |
+| 2fed6897-34b6-4d58-86c9-de764f40ef75 | main | Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 109 | 230 | 0 | 290,648 | 25,626,188 | 79,313 | 0 | 0 | 0:15:28.276 | 0:20:09.237 | 2026-12-12 12:47:49 | 2026-12-12 13:15:40 |
+| a442a1f6a033c23b6 | reviewer | Review Task-19 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 37 | 78 | 299,221 | 0 | 3,942,313 | 38,288 | 0 | 0 | 0:07:38.653 | 0:07:48.724 | 2026-12-12 13:00:10 | 2026-12-12 13:13:41 |
 | a5fd4145bd9dd8bfe | security | Security review Task-19 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 14 | 30 | 168,230 | 0 | 888,094 | 13,723 | 0 | 0 | 0:02:44.557 | 0:02:48.396 | 2026-12-12 13:00:17 | 2026-12-12 13:12:28 |
-| **Total** |  |  |  |  |  |  |  | 145 | 302 | 463,371 | 280,410 | 26,020,587 | 126,789 | 0 | 0 | 0:24:31.459 | 0:28:22.353 | 2026-12-12 12:47:49 | 2026-12-12 13:12:52 |
+| **Total** |  |  |  |  |  |  |  | 160 | 338 | 467,451 | 290,648 | 30,456,595 | 131,324 | 0 | 0 | 0:25:51.486 | 0:30:46.357 | 2026-12-12 12:47:49 | 2026-12-12 13:15:40 |
