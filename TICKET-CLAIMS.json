@@ -1,4 +1,17 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": []
+  "claims": [
+    {
+      "id": "Task-15",
+      "lane": "DESKTOP-BFCGO7I/lane-1",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-12T07:06:04.000Z",
+      "branch": "feat/task-15-import-preview-of-a-session-in-an",
+      "size": "M",
+      "status": "wip",
+      "pr": "-",
+      "title": "Import: preview of a session in an overlay, its photos as thumbnails, its videos and audio playable"
+    }
+  ]
 }
