@@ -4,7 +4,8 @@ import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { extensionOf, isVideoFile } from '@photo-culler/image-utils/media';
+import { extensionOf, isAudioFile, isVideoFile } from '@photo-culler/image-utils/media';
+import { isReadMedia } from './import';
 
 /**
  * Register custom app:// scheme as privileged.
@@ -35,10 +36,21 @@ const CONTENT_TYPES: Record<string, string> = {
   m4v: 'video/mp4',
   mov: 'video/mp4',
   webm: 'video/webm',
+  wav: 'audio/wav',
+  mp3: 'audio/mpeg',
+  flac: 'audio/flac',
+  m4a: 'audio/mp4',
+  aif: 'audio/aiff',
+  aiff: 'audio/aiff',
 };
 
 function contentTypeOf(filePath: string): string {
   return CONTENT_TYPES[extensionOf(filePath)] ?? 'application/octet-stream';
+}
+
+/** A file played by a media element, which seeks by asking for byte ranges. */
+function isStreamed(filePath: string): boolean {
+  return isVideoFile(filePath) || isAudioFile(filePath);
 }
 
 /** `bytes=START-END`, either end optional. Anything else is not a range we serve. */
@@ -76,12 +88,24 @@ function parseRange(header: string, size: number): { start: number; end: number 
  *
  * ## Why it is not the whole story
  *
- * Images do NOT come through here. `useFullImage` reads them over `READ_FILE`,
+ * The culler's images do NOT come through here. `useFullImage` reads them over `READ_FILE`,
  * which takes the per-path file lock — the one thing standing between a
  * thumbnail read and exiftool's rename-over-the-original on Windows. A video is
  * different: it is never written by this app (no rating, no rotation), so there
  * is nothing to serialise against, and streaming it is the only way to avoid
- * pulling gigabytes through IPC.
+ * pulling gigabytes through IPC. An audio take is streamed for the same reason:
+ * the import's preview seeks in a one-hour WAV. That preview's large photo is
+ * the one image served here, without the lock: the import writes nothing to a
+ * source, and the culler waits behind the modal import view. The one clash
+ * left — a ☰ folder the culler rated in a moment before — fails that rating's
+ * write on Windows, which rolls it back and says so.
+ *
+ * ## `app://preview/…`
+ *
+ * The import view's preview asks under this host, and gets only a file the last
+ * read of a source found (`isReadMedia`) — the path is the renderer's, and the
+ * preview reads from a card the culler never opened. `app://file/…` stays the
+ * culler's, unchanged.
  */
 export function registerProtocolHandlers(): void {
   protocol.handle('app', async (request) => {
@@ -95,14 +119,17 @@ export function registerProtocolHandlers(): void {
     // `\C:\photos\a.jpg`, which resolves to nothing.
     if (/^\/[A-Za-z]:[\\/]/.test(filePath)) filePath = filePath.slice(1);
     const normalized = path.normalize(filePath);
+    if (url.host === 'preview' && !isReadMedia(normalized)) {
+      return new Response(null, { status: 403 });
+    }
 
     const rangeHeader = request.headers.get('range');
-    if (!rangeHeader || !isVideoFile(normalized)) {
+    if (!rangeHeader || !isStreamed(normalized)) {
       const response = await net.fetch(pathToFileURL(normalized).toString());
       // Announce range support so the media stack asks next time. Only for
-      // video: an image is fetched once, whole, and the extra header would
-      // just invite a pointless second request.
-      if (isVideoFile(normalized)) {
+      // video and audio: an image is fetched once, whole, and the extra header
+      // would just invite a pointless second request.
+      if (isStreamed(normalized)) {
         const headers = new Headers(response.headers);
         headers.set('Accept-Ranges', 'bytes');
         headers.set('Content-Type', contentTypeOf(normalized));

@@ -18,7 +18,7 @@ right-click menu, and a selection can be dragged onto a folder to move it.
 
 Videos are listed alongside the photos and can be viewed, renamed and deleted — but never rated,
 scored or rotated. Audio (an X8 recorder's WAV takes) is listed too, renamed and deleted the same way,
-and not even played: the loupe names the file. Renaming is the second thing that changes a user's files: right-click a photo or
+and not played in the culler: the loupe names the file (the import's session preview plays it). Renaming is the second thing that changes a user's files: right-click a photo or
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
@@ -80,6 +80,9 @@ A typed name that equals (case and NFC aside) an event within the gap of THAT se
 its own date and spelling — asked of every event of the name, so assigning another session
 cannot move it. The date matters: a set begun after midnight would otherwise make a second folder.
 The name field offers the existing spellings, all of `Überschall`, `Ueberschall` and `Uberschall` folding to one key.
+A session box's *Vorschau* opens an overlay (`components/import/SessionPreview.tsx`, Task-15) with the session's videos,
+photos and takes, each playable or shown large there, to tell which event it belongs to. It only LOOKS: see the
+preview trap below.
 
 No server, no accounts, no network calls. All state lives beside the user's photos:
 `.photo-culler-results.json` (quality scores and nothing else) and a `.photo-culler-thumbs/`
@@ -588,11 +591,24 @@ whole file into memory. Both the poster frame and the loupe's player depend on s
 bytes` on the plain response is the half that makes Chromium ask at all — without it the 206 branch
 is dead code.
 
-Images do NOT come through here: `useFullImage` reads them over `READ_FILE`, which takes the per-path
+The culler's images do NOT come through here (the import preview's large photo does, unlocked: the import
+writes nothing to a source, and the culler waits behind the modal view): `useFullImage` reads them over `READ_FILE`, which takes the per-path
 lock that stands between a read and exiftool's rename-over-the-original on Windows. A video is
 different — this app never writes one — so there is nothing to serialise against, and streaming is the
 only way not to pull gigabytes through IPC. `appUrlFor` in `lib/app-url.ts` is the other end of the
 format; the encoding it replaced was **wrong on Windows** and had simply never been fetched.
+
+**The import's session preview writes nothing to the card, and reads only what the last read found.**
+The culler's thumbnail path saves every thumbnail through `saveThumbCache` into a `.photo-culler-thumbs/`
+beside the photo — onto the card, where a write-protected one fails it and a writable one gains a folder it
+never had. So `useThumbnailWorker({ lookOnly: true })` neither reads nor writes the disk cache, and takes
+its bytes from `READ_PREVIEW_THUMB_SOURCE` (the embedded-preview reader, whose whole-file retry it asks for
+by an edge no preview has, never `READ_FILE`) and its posters, photos, clips and takes from
+`app://preview/…` (`previewUrlFor`). Both are refused in main for any path `isReadMedia` does not find in
+`lastRead`: the path is the renderer's, as the copy's entries are. `app://file/…` stays the culler's,
+unrestricted. Audio is streamed by its ranges like video, so a one-hour WAV seeks without loading. One
+thing the preview found in the shared hook: a cell mounted in the same commit as the hook's owner asks
+BEFORE the pool exists (a child's effect runs first), so `initWorkers` hands the queue to the new workers.
 
 **Folder sections are ordered by NAME as of 1.8.0, reversing a documented decision.** Up to 1.7.0
 `groupByFolder` emitted sections in `Map` insertion order — i.e. by each folder's first image under

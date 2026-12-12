@@ -14,6 +14,10 @@ import type {
   ShareListing,
 } from '@photo-culler/types';
 import { DISARM_MS, ImportView, MIN_CONFIRM_MS } from '../components/ImportView';
+import { extractVideoPoster } from '../lib/video-poster';
+
+// A poster frame needs a decoder jsdom does not have: the request is what is asserted.
+vi.mock('../lib/video-poster', () => ({ extractVideoPoster: vi.fn(() => new Promise(() => {})) }));
 
 /**
  * The import view against a stubbed main process: sources read one after the other, the sessions
@@ -862,5 +866,265 @@ describe('ImportView: the share column (Task-17)', () => {
     expect(setSession).toHaveBeenCalledWith({ importShareRoot: SHARE });
     expect(listShare).toHaveBeenCalledWith(SHARE);
     await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+  });
+});
+
+describe('the session preview', () => {
+  let readPreviewThumbSource: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    // The preview's thumbnail pool: workers that never answer, so the tiles stay loading.
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage = null;
+        postMessage = vi.fn();
+        terminate = vi.fn();
+      },
+    );
+    readPreviewThumbSource = vi.fn(async () => ({
+      kind: 'full-file',
+      buffer: new ArrayBuffer(4),
+      bytesRead: 4,
+      fallback: 'no-mpf-preview',
+    }));
+    Object.assign(window.api, {
+      readPreviewThumbSource,
+      readFile: vi.fn(),
+      loadThumbCache: vi.fn(),
+      saveThumbCache: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const openPreview = (view: View, index: number): void => {
+    fireEvent.click(view.getAllByTestId('import-session-preview')[index]!);
+  };
+
+  it('opens over the view with the session’s title, its photos, videos and takes', async () => {
+    const view = await openAndRead();
+    openPreview(view, 0);
+    expect(view.getByTestId('session-preview-title').textContent).toBe(
+      'Sa 31.10. 21:30 – So 00:09',
+    );
+    expect(view.getAllByTestId('preview-photo').map((el) => el.textContent)).toEqual(['21:30:00']);
+    expect(view.getAllByTestId('preview-video')).toHaveLength(1);
+    // The thumbnails come through what main holds to the read, and nothing is cached.
+    await waitFor(() =>
+      expect(readPreviewThumbSource).toHaveBeenCalledWith('/card/DCIM/P1.JPG', expect.any(Number)),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(extractVideoPoster)).toHaveBeenCalledWith(
+        'app://preview/card/DCIM/P2.MP4',
+        expect.any(Number),
+      ),
+    );
+    expect(window.api.loadThumbCache).not.toHaveBeenCalled();
+    expect(window.api.saveThumbCache).not.toHaveBeenCalled();
+    expect(window.api.readFile).not.toHaveBeenCalled();
+    // Behind it the view takes no focus and no click.
+    expect(view.getByTestId('import-view').hasAttribute('inert')).toBe(true);
+
+    fireEvent.click(view.getByTestId('session-preview-close'));
+    expect(view.queryByTestId('session-preview')).toBeNull();
+    expect(view.getByTestId('import-view').hasAttribute('inert')).toBe(false);
+    openPreview(view, 1);
+    const take = view.getByTestId('preview-take');
+    expect(take.textContent).toContain('20:45:02');
+    expect(take.textContent).toContain('A_MIX.wav');
+    expect(view.getByTestId('preview-take-player').getAttribute('src')).toBe(
+      'app://preview/card/DCIM/A_MIX.wav',
+    );
+  });
+
+  it('shows a photo large, steps with the arrows, and Escape goes back, then closes', async () => {
+    readCard.mockResolvedValueOnce({
+      root: '/card',
+      files: [
+        file('/card', 'P1.JPG', '2026-10-31 21-30-00-000', 'Photo', 100 * H),
+        file('/card', 'P2.JPG', '2026-10-31 21-31-00-000', 'Photo', 100 * H + 60),
+        file('/card', 'P3.JPG', '2026-10-31 21-32-00-000', 'Photo', 100 * H + 120),
+      ],
+      skipped: [],
+    });
+    const view = await openAndRead();
+    pick(view, 0, 'new');
+    openPreview(view, 0);
+    fireEvent.click(view.getAllByTestId('preview-photo')[1]!);
+    const photo = (): string | null =>
+      view.getByTestId('session-preview-photo').getAttribute('src');
+    expect(photo()).toBe('app://preview/card/DCIM/P2.JPG');
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(photo()).toBe('app://preview/card/DCIM/P3.JPG');
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(photo()).toBe('app://preview/card/DCIM/P3.JPG');
+    fireEvent.keyDown(document, { key: 'ArrowLeft' });
+    fireEvent.keyDown(document, { key: 'ArrowLeft' });
+    expect(photo()).toBe('app://preview/card/DCIM/P1.JPG');
+
+    // Escape: back to the grid, then the preview closes — never the view behind, whose
+    // assignment stays.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(view.queryByTestId('session-preview-large')).toBeNull();
+    expect(view.getByTestId('session-preview')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(view.queryByTestId('session-preview')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(view.getByTestId('import-port').getAttribute('data-assigned')).toBe('true');
+  });
+
+  it('closes on a click outside it, and its button starts no drag', async () => {
+    const view = await openAndRead();
+    openPreview(view, 0);
+    fireEvent.click(view.getByTestId('session-preview'));
+    expect(view.getByTestId('session-preview')).toBeTruthy();
+    fireEvent.click(view.getByTestId('session-preview-backdrop'));
+    expect(view.queryByTestId('session-preview')).toBeNull();
+
+    // A press on the button that moves on is no drag: the session stays where it was.
+    const at = (type: string, x: number): MouseEvent =>
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10, button: 0 }), {
+        pointerType: 'mouse',
+      });
+    fireEvent(view.getAllByTestId('import-session-preview')[0]!, at('pointerdown', 10));
+    act(() => window.dispatchEvent(at('pointermove', 60)));
+    expect(sessions(view)[0]!.style.opacity).toBe('1');
+    await act(async () => window.dispatchEvent(at('pointerup', 60)));
+  });
+
+  it('decodes only the tiles on screen in its scroller, and takes back those scrolled past', async () => {
+    // jsdom has no IntersectionObserver: one that is told which tile is on screen.
+    const observers: {
+      cb: IntersectionObserverCallback;
+      root: unknown;
+      margin?: string;
+      el?: Element;
+    }[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        entry: (typeof observers)[number];
+        constructor(cb: IntersectionObserverCallback, options: IntersectionObserverInit) {
+          this.entry = { cb, root: options.root, margin: options.rootMargin };
+          observers.push(this.entry);
+        }
+        observe(el: Element): void {
+          this.entry.el = el;
+        }
+        disconnect(): void {}
+      },
+    );
+    const workers: {
+      onmessage: ((e: MessageEvent) => void) | null;
+      postMessage: ReturnType<typeof vi.fn>;
+    }[] = [];
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage = null;
+        postMessage = vi.fn();
+        terminate = vi.fn();
+        constructor() {
+          workers.push(this);
+        }
+      },
+    );
+    // Four workers, fewer than the tiles, whatever machine this runs on.
+    vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(4);
+    const names = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
+    readCard.mockResolvedValueOnce({
+      root: '/card',
+      files: names.map((n, i) =>
+        file('/card', `${n}.JPG`, `2026-10-31 21-3${i}-00-000`, 'Photo', 100 * H + 60 * i),
+      ),
+      skipped: [],
+    });
+    const view = await openAndRead();
+    openPreview(view, 0);
+    const show = (name: string, on: boolean): void => {
+      const o = observers.find(
+        (x) => x.el?.getAttribute('data-path') === `/card/DCIM/${name}.JPG`,
+      )!;
+      act(() =>
+        o.cb([{ isIntersecting: on, target: o.el } as IntersectionObserverEntry], {} as never),
+      );
+    };
+    const read = (): string[] => readPreviewThumbSource.mock.calls.map((c) => c[0] as string);
+
+    // Rooted at the overlay's scroller, so the margin reaches past what is shown.
+    const body = view.getByTestId('session-preview-body');
+    await waitFor(() => expect(observers.filter((o) => o.root === body)).toHaveLength(6));
+    expect(observers[0]!.margin).toBe('200px 0px');
+    expect(read()).toEqual([]);
+
+    // Every tile on screen: as many reads as workers, the rest wait their turn.
+    for (const n of names) show(n, true);
+    await waitFor(() => expect(read()).toHaveLength(4));
+    // The last one is scrolled past before its turn: when a worker is free, it is not read.
+    show('P6', false);
+    const free = (index: number): void => {
+      const w = workers.filter((x) => x.postMessage.mock.calls.length > 0)[index]!;
+      const id = w.postMessage.mock.calls[0]![0].id as string;
+      act(() => w.onmessage!(new MessageEvent('message', { data: { id, error: true } })));
+    };
+    free(0);
+    await waitFor(() => expect(read()).toHaveLength(5));
+    // A freed worker takes its next request at once, within the message: nothing to wait for.
+    free(1);
+    expect(read()).toHaveLength(5);
+    expect(read()).not.toContain('/card/DCIM/P6.JPG');
+  });
+
+  it('gives the focus back: to the tile shown last, and to Vorschau once it closes', async () => {
+    readCard.mockResolvedValueOnce({
+      root: '/card',
+      files: [
+        file('/card', 'P1.JPG', '2026-10-31 21-30-00-000', 'Photo', 100 * H),
+        file('/card', 'P2.JPG', '2026-10-31 21-31-00-000', 'Photo', 100 * H + 60),
+      ],
+      skipped: [],
+    });
+    const view = await openAndRead();
+    const button = view.getAllByTestId('import-session-preview')[0]!;
+    button.focus();
+    openPreview(view, 0);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(view.getByTestId('session-preview-close')),
+    );
+    fireEvent.click(view.getAllByTestId('preview-photo')[0]!);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(view.getByTestId('session-preview-back')),
+    );
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(view.getAllByTestId('preview-photo')[1]),
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it('closes when the drive of its session is pulled out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      Object.assign(window.api, { listDrives: drives });
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      fireEvent.click(await view.findByLabelText('F: LUMIX'));
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      openPreview(view, 0);
+      expect(view.getByTestId('session-preview')).toBeTruthy();
+      drives.mockResolvedValue([]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      await waitFor(() => expect(view.queryByTestId('session-preview')).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

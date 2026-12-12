@@ -125,3 +125,14 @@ export function gapLabel(minutes: number, long = false): string {
   if (minutes < 120) return `${minutes}${long ? ' Minuten' : ' min'}`;
   return `${(minutes / 60).toLocaleString('de-DE')}${long ? ' Stunden' : ' h'}`;
 }
+
+/** `21:10:05` of a capture-time stem: the time a preview shows under a photo or beside a take. */
+export const clockLabel = (stamp: string): string => stamp.slice(11, 19).replace(/-/g, ':');
+
+/** A length in seconds as a player shows it: `0:42`, `59:59`, `1:00:00`. */
+export function lengthLabel(seconds: number): string {
+  const s = Math.floor(seconds);
+  const mm = String(Math.floor(s / 60) % 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${mm.padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+}

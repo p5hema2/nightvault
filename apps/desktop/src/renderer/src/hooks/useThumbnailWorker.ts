@@ -1,8 +1,9 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { isAudioFile, isPlayableVideo, isVideoFile } from '@photo-culler/image-utils/media';
 import { THUMB_MIME } from '../lib/thumbnail-geometry';
-import { appUrlFor } from '../lib/app-url';
+import { appUrlFor, previewUrlFor } from '../lib/app-url';
 import { extractVideoPoster } from '../lib/video-poster';
+import type { ThumbSource } from '@photo-culler/types';
 import type { ThumbnailResponse } from '../workers/thumbnail.worker';
 
 interface PendingRequest {
@@ -138,24 +139,37 @@ async function readDecodeSource(
   id: string,
   minEdge: number,
   allowPreview: boolean,
+  lookOnly: boolean,
 ): Promise<DecodeSource> {
+  if (lookOnly) {
+    // A file only looked at goes through the channel main holds to the last card read, the retry
+    // too: `readFile` would read any path the renderer names. The retry asks for an edge no
+    // embedded preview has, so main hands back the whole file.
+    const edge = allowPreview ? minEdge : Number.MAX_SAFE_INTEGER;
+    return fromThumbSource(id, await window.api.readPreviewThumbSource(id, edge));
+  }
   if (allowPreview && window.api.readThumbSource) {
-    const source = await window.api.readThumbSource(id, minEdge);
-    if (source.kind === 'mpf-preview') {
-      return { buffer: source.buffer, mimeType: 'image/jpeg', fromPreview: true };
-    }
-    if (!reportedFallbacks.has(source.fallback)) {
-      reportedFallbacks.add(source.fallback);
-      console.log(`[thumb] generating from whole files (${source.fallback}), first seen on ${id}`);
-    }
-    return { buffer: source.buffer, mimeType: mimeForFile(id), fromPreview: false };
+    return fromThumbSource(id, await window.api.readThumbSource(id, minEdge));
   }
 
   return { buffer: await window.api.readFile(id), mimeType: mimeForFile(id), fromPreview: false };
 }
 
+function fromThumbSource(id: string, source: ThumbSource): DecodeSource {
+  if (source.kind === 'mpf-preview') {
+    return { buffer: source.buffer, mimeType: 'image/jpeg', fromPreview: true };
+  }
+  if (!reportedFallbacks.has(source.fallback)) {
+    reportedFallbacks.add(source.fallback);
+    console.log(`[thumb] generating from whole files (${source.fallback}), first seen on ${id}`);
+  }
+  return { buffer: source.buffer, mimeType: mimeForFile(id), fromPreview: false };
+}
+
 interface ThumbnailWorkerAPI {
   requestThumbnail: (id: string, url: string, size: number, groupIndex?: number) => void;
+  /** Take back a request still waiting for a worker; one already read or decoding runs on. */
+  cancelRequest: (id: string) => void;
   getThumbnail: (id: string) => ThumbnailStatus;
   updateVisibleRange: (first: number, last: number) => void;
   clearAll: () => void;
@@ -187,6 +201,13 @@ export interface ThumbnailWorkerOptions {
    * double-count them.
    */
   onThumbnailGenerated?: (imagePath: string) => void;
+  /**
+   * Files that are only looked at — the import view's preview of a card. No disk cache is read or
+   * written: `saveThumbCache` would put a `.photo-culler-thumbs/` onto the card, and fail on a
+   * write-protected one. The bytes come through the channel and the `app://` host main holds to
+   * the last card read. Fixed for the hook's life.
+   */
+  lookOnly?: boolean;
 }
 
 export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): ThumbnailWorkerAPI {
@@ -197,6 +218,9 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
   const onThumbnailGenerated = useCallback((imagePath: string) => {
     onGeneratedRef.current?.(imagePath);
   }, []);
+  const lookOnly = options.lookOnly === true;
+  /** The disk cache's save, or null where nothing may be written. */
+  const saveThumbCache = lookOnly ? undefined : window.api.saveThumbCache;
   const workersRef = useRef<Worker[]>([]);
   const cacheRef = useRef<Map<string, ImageBitmap | 'error'>>(new Map());
   const pendingRef = useRef<Set<string>>(new Set());
@@ -297,7 +321,7 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
         // a decoder per file to learn something the extension already says.
         if (!isPlayableVideo(id)) throw new Error('no decoder for this container');
 
-        const poster = await extractVideoPoster(appUrlFor(id), size);
+        const poster = await extractVideoPoster(lookOnly ? previewUrlFor(id) : appUrlFor(id), size);
 
         // A rename or a rescan since the request went out: the bytes behind
         // this path are not the ones we asked about.
@@ -311,8 +335,8 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
 
         pendingRef.current.delete(id);
 
-        if (window.api.saveThumbCache) {
-          window.api.saveThumbCache(id, poster.thumbBuffer).catch(() => {
+        if (saveThumbCache) {
+          saveThumbCache(id, poster.thumbBuffer).catch(() => {
             // Ignore cache save errors
           });
           onThumbnailGenerated?.(id);
@@ -339,7 +363,7 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
       setVersion((v) => v + 1);
       dispatchNext(workerIndex);
     },
-    [dispatchNext, onThumbnailGenerated],
+    [dispatchNext, onThumbnailGenerated, lookOnly, saveThumbCache],
   );
 
   /**
@@ -357,7 +381,7 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
         // Try disk cache first. Freshness is decided in the main process, so
         // this no longer depends on the caller having registered an mtime —
         // which is why loupe and filmstrip used to skip the cache entirely.
-        if (window.api.loadThumbCache) {
+        if (!lookOnly && window.api.loadThumbCache) {
           const cached = await window.api.loadThumbCache(id);
           if (cached) {
             // Cache hit — decode the stored container back into a bitmap
@@ -381,7 +405,7 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
           return;
         }
 
-        const source = await readDecodeSource(id, size, !fullFileOnlyRef.current.has(id));
+        const source = await readDecodeSource(id, size, !fullFileOnlyRef.current.has(id), lookOnly);
         const worker = workersRef.current[workerIndex];
         if (worker) {
           const epoch = epochRef.current.get(id) ?? 0;
@@ -399,7 +423,7 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
         dispatchNext(workerIndex);
       }
     },
-    [dispatchNext],
+    [dispatchNext, loadVideoPoster, lookOnly],
   );
 
   const handleWorkerMessage = useCallback(
@@ -440,8 +464,8 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
         pendingRef.current.delete(id);
         bitmap.close();
 
-        if (thumbBuffer && window.api.saveThumbCache) {
-          window.api.saveThumbCache(id, thumbBuffer).catch(() => {
+        if (thumbBuffer && saveThumbCache) {
+          saveThumbCache(id, thumbBuffer).catch(() => {
             // Ignore cache save errors
           });
           onThumbnailGenerated?.(id);
@@ -453,8 +477,8 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
         storeBitmap(cacheRef.current, pendingRef.current, id, bitmap);
 
         // Save to disk cache in the background (fire-and-forget)
-        if (thumbBuffer && window.api.saveThumbCache) {
-          window.api.saveThumbCache(id, thumbBuffer).catch(() => {
+        if (thumbBuffer && saveThumbCache) {
+          saveThumbCache(id, thumbBuffer).catch(() => {
             // Ignore cache save errors
           });
           // Report only a NEWLY generated thumbnail. A cache hit returns above
@@ -468,7 +492,7 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
       setVersion((v) => v + 1);
       dispatchNext(workerIndex);
     },
-    [dispatchNext, loadThumbnail, onThumbnailGenerated],
+    [dispatchNext, loadThumbnail, onThumbnailGenerated, saveThumbCache],
   );
 
   const initWorkers = useCallback(() => {
@@ -483,7 +507,11 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
     }
 
     workersRef.current = workers;
-  }, [handleWorkerMessage]);
+    // Requests made before the pool existed wait in the queue: a child's effect runs before its
+    // parent's, so cells mounted in the same commit as the hook's owner ask first — the import
+    // preview's tiles do. Hand them to the new workers.
+    for (let i = 0; i < workers.length && queueRef.current.length > 0; i++) dispatchNext(i);
+  }, [handleWorkerMessage, dispatchNext]);
 
   // Initialize workers on mount
   useEffect(() => {
@@ -526,6 +554,14 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
     },
     [loadThumbnail],
   );
+
+  const cancelRequest = useCallback((id: string) => {
+    const queue = queueRef.current;
+    const at = queue.findIndex((item) => item.id === id);
+    if (at === -1) return;
+    queue.splice(at, 1);
+    pendingRef.current.delete(id);
+  }, []);
 
   const getThumbnail = useCallback((id: string): ThumbnailStatus => {
     const cached = cacheRef.current.get(id);
@@ -651,6 +687,7 @@ export function useThumbnailWorker(options: ThumbnailWorkerOptions = {}): Thumbn
 
   return {
     requestThumbnail,
+    cancelRequest,
     getThumbnail,
     updateVisibleRange,
     clearAll,

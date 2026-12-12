@@ -54,6 +54,7 @@ import type { EventLink, PairLink, SourceLink } from '../lib/flow-arrows';
 import { DeviceLine, HintLine, Pill, Token, TypeRows } from './import/MediaBox';
 import { FlowLayer } from './import/FlowLayer';
 import { RunSheet, type DeleteOffer } from './import/RunSheet';
+import { SessionPreview } from './import/SessionPreview';
 import { TargetPicker, type PickerEvent } from './import/TargetPicker';
 import { useSessionDrag } from './import/useSessionDrag';
 
@@ -165,6 +166,23 @@ export function ImportView({
     anchor: { x: number; y: number } | null;
   } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  /**
+   * The session whose preview is open, as it was when *Vorschau* was clicked: a gap moved meanwhile
+   * re-cuts the sessions behind it, not the files it shows.
+   */
+  const [preview, setPreview] = useState<CardSession | null>(null);
+  /**
+   * The *Vorschau* that opened it, which takes the focus back once it closes — after the commit that
+   * lifts `inert`, or the button could not take it. Kept here at the click, not read from the
+   * focus when the overlay mounts: StrictMode runs that mount twice, the second time with the
+   * focus already inside the overlay.
+   */
+  const previewOpener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (preview || !previewOpener.current) return;
+    previewOpener.current.focus();
+    previewOpener.current = null;
+  }, [preview]);
   /** A short line in the footer: what a drop did not do, a folder already a source. */
   const [status, setStatus] = useState('');
 
@@ -239,12 +257,16 @@ export function ImportView({
   const forget = useCallback((paths: readonly string[]) => {
     const gone = paths.filter((p) => readsRef.current.has(p));
     if (gone.length === 0) return;
+    const forgotten = new Set<string>();
     for (const p of gone) {
       const r = readsRef.current.get(p);
       if (r && !r.reading) {
         previousRef.current.set(p, new Map(r.result.files.map((f) => [f.path, fileKey(f)])));
+        for (const f of r.result.files) forgotten.add(f.path);
       }
     }
+    // A preview of a forgotten read would show another card's files under this one's times.
+    setPreview((open) => (open?.files.some((f) => forgotten.has(f.path)) ? null : open));
     setReads((prev) => {
       const next = new Map(prev);
       for (const p of gone) next.delete(p);
@@ -302,6 +324,8 @@ export function ImportView({
       clearInterval(timer);
       window.api.removeReadCardProgressListener();
       window.api.removeImportProgressListener();
+      // A preview of a read the next opening makes anew does not come back with the view.
+      setPreview(null);
     };
   }, [open, refreshDrives, forget]);
 
@@ -1295,6 +1319,20 @@ export function ImportView({
           <span className="truncate" data-testid="import-session-title">
             {title}
           </span>
+          {/* A button, so a press on it starts no drag (`useSessionDrag`). */}
+          <button
+            type="button"
+            onClick={(e) => {
+              if (justDropped()) return;
+              previewOpener.current = e.currentTarget;
+              setPreview(s);
+            }}
+            title={`Vorschau von ${title}`}
+            className="ml-auto flex-none rounded-md px-2 py-0.5 text-xs font-semibold text-gray-300 bg-gray-700 hover:bg-gray-600"
+            data-testid="import-session-preview"
+          >
+            Vorschau
+          </button>
         </div>
         <DeviceLine text={deviceLine(s.files.map((f) => f.device))} />
         <TypeRows
@@ -1532,6 +1570,8 @@ export function ImportView({
       aria-modal="true"
       aria-label="Import"
       data-testid="import-view"
+      // Behind an open preview nothing takes the focus or a click: its state stays as it was.
+      inert={preview !== null}
     >
       <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         {/* --------------------------------------------------------- the band */}
@@ -1945,6 +1985,8 @@ export function ImportView({
           onClose={() => setPicker(null)}
         />
       )}
+
+      {preview && <SessionPreview session={preview} onClose={() => setPreview(null)} />}
 
       {drag &&
         drag.sx !== null &&

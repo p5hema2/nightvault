@@ -63,6 +63,8 @@ export const IPC_CHANNELS = {
   READ_CARD: 'import:read-card',
   /** Main -> renderer push while a card is read. See CardReadProgress. */
   READ_CARD_PROGRESS: 'import:read-card-progress',
+  /** Bytes to draw a preview thumbnail from, of a file the last card read found. Reads only. */
+  READ_PREVIEW_THUMB_SOURCE: 'import:preview-thumb-source',
   /** The event folders under the import root, with their capture-time spans. Reads only. */
   LIST_EVENTS: 'import:list-events',
   /** The event folders of the share folder, by name; an unreadable one says why. Reads only. */
@@ -496,6 +498,11 @@ export interface ElectronAPI {
   /** Subscribe to card-read progress. One subscriber: the import view. */
   onReadCardProgress: (listener: (progress: CardReadProgress) => void) => void;
   removeReadCardProgressListener: () => void;
+  /**
+   * `readThumbSource` for the import view's preview, refused for any file the last read of a
+   * source did not find. Nothing is cached: the file is only looked at, and a card stays as it is.
+   */
+  readPreviewThumbSource: (filePath: string, minEdge: number) => Promise<ThumbSource>;
   /**
    * The `YYYY-MM-DD - Event` folders directly under `root`, each with the span of the capture-time
    * names in its `Photo/`, `Video/`, `Audio/` and their device folders. `readdir` only; an unreadable root gives none.

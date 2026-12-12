@@ -328,6 +328,16 @@ const lastRead = new Map<
   string,
   { media: ReadonlySet<string>; facts: ReadonlyMap<string, FileFacts> }
 >();
+/**
+ * Whether a path is one of the media the last read of some source found: the only files the import
+ * view's preview may read or stream. A path from the renderer is input, so the preview is held to
+ * the read as the copy is, and a file off the card or in its `PRIVATE/` is refused.
+ */
+export function isReadMedia(filePath: string): boolean {
+  for (const read of lastRead.values()) if (read.media.has(filePath)) return true;
+  return false;
+}
+
 /** The newest read of each root, by number: an older one ending later changes nothing. */
 const readSerial = new Map<string, number>();
 
