@@ -150,7 +150,7 @@ architecture goal:
   `typecheck`, `test` (mock-card 18, image-utils 584, desktop 546) and `build` green; renderer CSS 49 kB, no WASI.
 - `CLAUDE.md`: the import overview and the delete trap name the marks and their guard.
 
-### 2026-12-12 — reviewed f64a901 (round 1): reviewer 7 findings, security 1; all fixed
+### 2026-12-12 — reviewed f64a901 (first review): reviewer 7 findings, security 1; all fixed in round 1
 
 No external reviewer is configured (`external-review.mjs --list`: exit 3), so the two internal reviews ran.
 
@@ -175,7 +175,7 @@ No external reviewer is configured (`external-review.mjs --list`: exit 3), so th
 
 Checks green again: format, lint (no new warning), typecheck, test (desktop 550, image-utils 584, mock-card 18), build.
 
-### 2026-12-12 — reviewed 8fd5fe5 (round 2): reviewer 2 findings, security 1; all fixed
+### 2026-12-12 — reviewed 8fd5fe5 (round 1's second review): reviewer 2 findings, security 1; all fixed in round 2
 
 - **Security, low:** the event-folder refusal missed an archive of another layout — this machine's older event folders
   are `YYYY-MM-DD Name`, without ` - `. Fixed: a mark in any folder named by a date (`DATED_FOLDER`) refuses the run; no
@@ -189,7 +189,7 @@ Checks green again: format, lint (no new warning), typecheck, test (desktop 550,
 
 Checks green: format, lint (no new warning), typecheck, test (desktop 551, image-utils 584, mock-card 18), build.
 
-### 2026-12-12 — reviewed 6101264 (round 3 of 3): security clean, reviewer 2 findings; both fixed
+### 2026-12-12 — reviewed 6101264 (round 2's second review): security clean, reviewer 2 findings; both fixed in round 3
 
 - **Security:** clean; the documented limit of the dated-folder rule judged acceptable for this threat model (a user's
   mistake on the own machine; every mark is an explicit act, and the size and mtime check still stands).
@@ -208,11 +208,11 @@ _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Tim
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 98 | 208 | 0 | 329,140 | 25,805,145 | 98,706 | 0 | 0 | 0:17:30.480 | 0:23:29.969 | 2026-12-12 07:47:36 | 2026-12-12 08:22:32 |
+| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 99 | 210 | 0 | 331,029 | 26,165,520 | 99,681 | 0 | 0 | 0:17:41.160 | 0:24:18.175 | 2026-12-12 07:47:36 | 2026-12-12 08:23:00 |
 | ab72c4ed350fcb93a | reviewer | Review Task-16 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 62 | 150,233 | 0 | 3,213,177 | 32,299 | 0 | 0 | 0:06:26.074 | 0:06:34.791 | 2026-12-12 08:00:50 | 2026-12-12 08:07:00 |
 | a9d7a9b5c3cbf2d75 | security | Security review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 34 | 94,094 | 0 | 1,247,711 | 15,968 | 0 | 0 | 0:03:11.323 | 0:03:15.956 | 2026-12-12 08:00:53 | 2026-12-12 08:03:54 |
 | adfd0c5955b3905c7 | reviewer | Re-review Task-16 fixes | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 23 | 46 | 102,223 | 0 | 1,824,575 | 20,276 | 0 | 0 | 0:04:03.145 | 0:04:09.399 | 2026-12-12 08:13:45 | 2026-12-12 08:17:37 |
 | ac7dc33b8909e6a06 | security | Security re-review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 78,302 | 0 | 599,716 | 8,432 | 0 | 0 | 0:01:40.942 | 0:01:43.628 | 2026-12-12 08:13:50 | 2026-12-12 08:15:23 |
 | a0cca708eeb7cb158 | reviewer | Round 3 review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 21 | 42 | 77,702 | 0 | 1,397,868 | 13,142 | 0 | 0 | 0:02:44.449 | 0:02:50.188 | 2026-12-12 08:19:30 | 2026-12-12 08:22:10 |
 | a58816625e014305e | security | Round 3 security Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 65,119 | 0 | 484,464 | 5,643 | 0 | 0 | 0:01:11.851 | 0:01:15.532 | 2026-12-12 08:19:34 | 2026-12-12 08:20:46 |
-| **Total** |  |  |  |  |  |  |  | 209 | 430 | 567,673 | 329,140 | 34,572,656 | 194,466 | 0 | 0 | 0:36:48.264 | 0:43:19.463 | 2026-12-12 07:47:36 | 2026-12-12 08:22:32 |
+| **Total** |  |  |  |  |  |  |  | 210 | 432 | 567,673 | 331,029 | 34,933,031 | 195,441 | 0 | 0 | 0:36:58.944 | 0:44:07.669 | 2026-12-12 07:47:36 | 2026-12-12 08:23:00 |
