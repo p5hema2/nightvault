@@ -3,7 +3,7 @@ id: Task-17
 title: 'Import: a fourth column, the share folder, showing per event whether it is shared yet'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 5000000
 depends: [Task-13]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts]
 created: '2026-12-12T08:01+01:00'
-statusdate: '2026-12-12T08:07+01:00'
-touched: '2026-12-12T08:24+01:00'
+statusdate: '2026-12-12T08:26+01:00'
+touched: '2026-12-12T08:26+01:00'
 ---
 
 # Task-17 · Import: a fourth column, the share folder, showing per event whether it is shared yet
@@ -92,15 +92,28 @@ plus per-file totals and the matching: Task-6 and about half again.
 
 **What to do:**
 
-1. *Import*; target ☰: `D:\Aufnahmen\Zu Bearbeiten`; share ☰: `G:\Meine Ablage\Aufnahmen`.
-2. Read the hints: an event folder in both shows *im Share* on the target side, one only in the target *noch nicht im
-   Share*, an older one only in the share *nur im Share* under *Weitere im Share*.
-3. Compare the counts of one share event with Explorer (files by type, its DJ sub-folders included).
-4. Resize to 1280 px. Restart the app: the share folder is remembered.
-5. Pause Google Drive (offline), open *Import* again: the share column says it cannot read the folder; the rest
-   works.
+1. Open *Import* (toolbar). In the fourth column's header *Share* ☰ (or the column's *Share-Ordner wählen…* button
+   if none is chosen yet) choose `G:\Meine Ablage\Aufnahmen`; the target ☰ stays on `D:\Aufnahmen\Zu Bearbeiten`.
+2. Tick a card or add a folder whose session fits an event of the target, so the target's upper list shows it; unfold
+   *Weitere im Ziel* and *Weitere im Share*.
+3. Read the hints: every target event box shows *im Share* (its folder name exists in the share, character for
+   character) or *noch nicht im Share*; every share box without a target folder of that name shows *nur im Share*.
+   A folder spelled a little differently (case, `Ue`/`Ü`) counts as not matched on both sides.
+4. Follow the thin grey lines between the *Ziel* and *Share* columns: they tie each pair, with no arrowhead.
+5. Compare one share event's *Videos*, *Fotos* and *Audio* counts with Explorer (its DJ sub-folders included,
+   `desktop.ini` not).
+6. Resize the window to 1280 px wide: four columns, no horizontal scroll, header row and footer across all four.
+7. Restart the app and open *Import*: the share folder is still chosen.
+8. Pause Google Drive for desktop (offline), open *Import* again.
 
-**What to expect:** four columns; nothing is written to the share.
+**What is correct:** four columns, the share read only — no drop zone, no number, nothing copied, renamed or deleted
+in `G:`; the hints and lines as in steps 3 and 4; the counts as in Explorer; at step 8 the share column says
+*… ist nicht lesbar: …* (or *lese …* while Drive answers) and the sources, sessions, target, *Prüfen* and *Kopieren*
+work as before.
+
+**What would be wrong:** a target event shown as shared while the share has no folder of exactly its name (or the
+reverse); any write to the share; a horizontal scrollbar at 1280 px; an empty share column when Drive is offline that
+reads as "nothing shared"; the share's counts never arriving while typing an event name.
 
 ## Needs input
 
@@ -161,14 +174,22 @@ to have shared; the criterion's "target event box" is read as the boxes of exist
 2. **Fixed:** the share listing is now forgotten in the effect's cleanup (the view closing, the root changing), so the
    next opening cannot paint one frame of the last one's hints.
 
+### 2026-12-12 — reviewed 55ef198 (round 2's fix): reviewer; clean, UAT written
+
+No defect to fix. Two notes kept as known: the reopen test pins "no stale hint while the share is read again", not
+the single frame before the effect runs (the fix to the cleanup holds by construction); and a walk still on its way is
+asked again when the SHOWN set really changes (unfolding *Weitere im Share* while the upper list's walk hangs) — a
+bounded cost on a user action, older than this ticket on the target side, not in the criteria.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 864334e2-be1d-4311-a55e-d96b7c4031e4 | main | Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 68 | 144 | 0 | 415,410 | 13,075,978 | 53,238 | 0 | 0 | 0:09:10.392 | 0:12:31.276 | 2026-12-12 07:07:27 | 2026-12-12 07:23:28 |
+| 864334e2-be1d-4311-a55e-d96b7c4031e4 | main | Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 74 | 158 | 0 | 422,859 | 14,655,075 | 56,028 | 0 | 0 | 0:09:36.224 | 0:13:21.773 | 2026-12-12 07:07:27 | 2026-12-12 07:25:57 |
 | a281aa3a0ecce51c5 | reviewer | Review Task-17 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 10 | 20 | 93,430 | 0 | 696,931 | 11,211 | 0 | 0 | 0:02:10.801 | 0:02:13.754 | 2026-12-12 07:16:42 | 2026-12-12 07:18:38 |
 | a9e927d6ea6a5b260 | security | Security review Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 6 | 12 | 74,891 | 0 | 309,292 | 4,232 | 0 | 0 | 0:00:51.613 | 0:00:53.422 | 2026-12-12 07:16:47 | 2026-12-12 07:17:30 |
 | a164c6a9c0e3d377a | reviewer | Re-review Task-17 fix | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 9 | 18 | 70,132 | 0 | 498,269 | 8,427 | 0 | 0 | 0:01:37.121 | 0:01:39.603 | 2026-12-12 07:21:18 | 2026-12-12 07:22:41 |
-| **Total** |  |  |  |  |  |  |  | 93 | 194 | 238,453 | 415,410 | 14,580,470 | 77,108 | 0 | 0 | 0:13:49.927 | 0:17:18.055 | 2026-12-12 07:07:27 | 2026-12-12 07:23:28 |
+| a7602907ea37da805 | reviewer | Round 3 review Task-17 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 7 | 14 | 63,862 | 0 | 342,055 | 7,303 | 0 | 0 | 0:01:26.508 | 0:01:28.535 | 2026-12-12 07:24:22 | 2026-12-12 07:25:38 |
+| **Total** |  |  |  |  |  |  |  | 106 | 222 | 302,315 | 422,859 | 16,501,622 | 87,201 | 0 | 0 | 0:15:42.267 | 0:19:37.087 | 2026-12-12 07:07:27 | 2026-12-12 07:25:57 |
