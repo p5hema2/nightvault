@@ -35,7 +35,7 @@ import { buildSessions } from '@photo-culler/image-utils/import';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
-const { readCard, planImport, checkImport, executeImport, deleteImported, importHolds } =
+const { readCard, planImport, checkImport, executeImport, deleteImported, importHolds, renaming } =
   await import('../import');
 const { endExifTool } = await import('../exiftool');
 
@@ -147,8 +147,30 @@ describe('deleting the originals', () => {
       expect(importHolds(eventFolder.toUpperCase())).toMatch(/Originale löschen/);
       expect(importHolds(other)).toBeNull();
       expect(importHolds(path.join(root, 'out', '2026-09-27 - Halten 2'))).toBeNull();
-      await deleteImported(result.runId!);
+      const deleting = deleteImported(result.runId!);
+      expect(importHolds(other)).toMatch(/Löschen läuft/);
+      await deleting;
       expect(importHolds(eventFolder)).toBeNull();
+    },
+    SLOW,
+  );
+
+  it(
+    'refuses a check and a copy while an event folder is renamed (Task-19)',
+    async () => {
+      const { root, card, files } = await freshCard({ sessions: [1], limit: 2 });
+      const request = await plan(card, path.join(root, 'out', '2026-09-27 - Warten'), files);
+      let done: () => void = () => undefined;
+      const rename = renaming(() => new Promise<void>((resolve) => (done = resolve)));
+      const check = await checkImport(request);
+      expect(check.ok).toBe(false);
+      expect(check.checks[0]!.detail).toMatch(/umbenannt/);
+      const refused = await run(request);
+      expect(refused.error).toMatch(/umbenannt/);
+      expect(refused.runId).toBeUndefined();
+      done();
+      await rename;
+      expect((await checkImport(request)).ok).toBe(true);
     },
     SLOW,
   );

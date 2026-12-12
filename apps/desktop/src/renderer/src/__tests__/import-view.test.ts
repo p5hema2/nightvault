@@ -1862,6 +1862,33 @@ describe('ImportView: renaming an event folder of the target or the share (Task-
     expect(onFolderRenamed).toHaveBeenCalledWith(EVENT, renamed);
   });
 
+  it('takes a draft that joined the renamed event along, and plans no folder under the old name', async () => {
+    const view = await read();
+    // A new event named Gig within the gap of the night: it joins the existing folder (Task-9).
+    await toNewEvent(view, 0, 'Gig');
+    await waitFor(() => expect(planImport).toHaveBeenCalled());
+    expect(planImport.mock.calls.at(-1)![0].eventFolder).toBe(EVENT);
+
+    await rename(view, tgt(view, '2026-10-31 - Gig'), '2026-10-31 - Blacklist');
+    const renamed = `${ROOT}\\2026-10-31 - Blacklist`;
+    await waitFor(() => expect(planImport.mock.calls.at(-1)![0].eventFolder).toBe(renamed));
+    await checkable(view);
+    expect(view.queryByTestId('import-draft')).toBeNull();
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    const request = checkImport.mock.calls[0]![0] as ImportRunRequest;
+    expect(request.events.map((e) => e.eventFolder)).toEqual([renamed]);
+  });
+
+  it('plans again after a rename: a cached plan of a path holds what was there before', async () => {
+    const view = await read();
+    pick(view, 0, '2026-10-31 - Gig');
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(1));
+    await rename(view, tgt(view, '2026-11-13 - Test'), '2026-11-13 - Neu');
+    // Not this folder's own plan that changed: the target state did, so every folder plans anew.
+    await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
+    expect(planImport.mock.calls[1]![0].eventFolder).toBe(EVENT);
+  });
+
   it('renames nothing while a check runs or the copies in it wait for their delete', async () => {
     const view = await read();
     pick(view, 0, '2026-10-31 - Gig');
@@ -1882,6 +1909,24 @@ describe('ImportView: renaming an event folder of the target or the share (Task-
     // Another folder, and the share, can be renamed meanwhile.
     expect(pencil(tgt(view, '2026-11-13 - Test')).disabled).toBe(false);
     expect(pencil(view.getAllByTestId('import-share-event')[0]!).disabled).toBe(false);
+  });
+
+  it('starts no second rename and no check while main renames', async () => {
+    const view = await read();
+    pick(view, 0, '2026-10-31 - Gig');
+    await checkable(view);
+    let finish: (r: unknown) => void = () => undefined;
+    renameEventFolder.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await rename(view, tgt(view, '2026-11-13 - Test'), '2026-11-13 - Neu');
+    expect(pencil(tgt(view, '2026-10-31 - Gig')).disabled).toBe(true);
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+    // Escape and leaving the field wait for main.
+    fireEvent.keyDown(field(view), { key: 'Escape' });
+    fireEvent.blur(field(view));
+    expect(field(view)).toBeTruthy();
+    await act(async () => finish({ ok: true, path: `${ROOT}\\2026-11-13 - Neu` }));
+    await checkable(view);
+    expect(pencil(tgt(view, '2026-10-31 - Gig')).disabled).toBe(false);
   });
 
   it('shows a refusal of main and keeps the old name', async () => {

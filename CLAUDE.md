@@ -73,13 +73,20 @@ COLUMN; main reads that root from the settings and refuses anything but a direct
 column), and a name another entry of the root holds case and NFC aside (`folderNameKey`; *Gibt es schon: …*):
 `fs.rename` replaces an EMPTY directory silently on POSIX and Node has no no-replace flag for a directory, so it asks
 the listing, then the destination by `isSameFile` (a change of case alone is a real rename). Nothing inside is read —
-on Drive the rename syncs as a rename of the same Drive folder. `importHolds` refuses while a check or a copy runs
-(a probe or a copy would split across two names) and for a folder the last run's verified copies sit in until
-*Originale löschen* takes them, because the delete checks each copy at its path; the view disables the ✎ for the
-same and says why. After a rename the column takes the new name at once and is read again, a target's assigned
-files are re-keyed to the new path, its totals moved rather than counted anew, and App re-opens or re-walks the
-culler when it shows that folder or the tree around it. `SAVE_THUMB_CACHE` saves no thumbnail of an image that is
-gone, because its `mkdir` would bring a renamed folder back as a ghost event under its old name.
+on Drive the rename syncs as a rename of the same Drive folder; a change of case alone trusts the listing, not
+`isSameFile`, because a streamed drive may report `ino` 0. The hold works both ways: `importHolds` refuses while a
+check, a copy or *Originale löschen* runs (asked again right before the rename) and for a folder the last run's
+verified copies sit in, because the delete checks each copy at its path; `renaming` refuses a check or a copy while a
+rename runs, since `mkdir` would bring the old folder back and split the copy across two names. The view disables
+the ✎, *Prüfen* and *Kopieren* for the same and says why. After a rename the column takes the new name at once; on the
+target every file planned into the folder follows it to the new path — those of a draft that JOINED it by name too,
+or that name would plan a new folder under the old one —, its totals are moved rather than counted anew, and
+`planRevision` is bumped, because a cached plan of a path describes what was there before. App re-opens or re-walks
+the culler when it shows that folder or the tree around it. Two culler guards came with it: `SAVE_THUMB_CACHE` saves
+no thumbnail of an image that is gone (its `mkdir` would bring a renamed folder back as a ghost event), and
+`writeFolder` writes nothing for a folder the session neither loaded nor lists an image in — a score held through
+the rescan for the OLD spelling of a folder renamed by case would otherwise write `images: {}` over the renamed
+folder's results file, which on NTFS is the same file.
 The event folder of a session is `<root>/YYYY-MM-DD - Event/{Photo,Video,Audio}/<device>`, by `runGroups`: a session
 dropped on an existing event goes to that folder as it is; a draft's name goes through Task-9's rules.
 A session whose name equals an existing event within its OWN gap joins that folder; the sessions of a name that

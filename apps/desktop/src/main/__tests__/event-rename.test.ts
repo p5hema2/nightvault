@@ -153,6 +153,12 @@ describe('renameEventFolder', () => {
       error: 'eine Prüfung oder Kopie läuft',
     });
     expect(await readdir(dir)).toEqual(['2026-10-31 - Gig']);
+    // Asked again right before the rename: a run that started during the reads holds it too.
+    let asked = 0;
+    const later = () => (++asked > 1 ? 'eine Prüfung oder Kopie läuft' : null);
+    expect((await renameEventFolder(dir, src, '2026-10-31 - X', later)).ok).toBe(false);
+    expect(asked).toBe(2);
+    expect(await readdir(dir)).toEqual(['2026-10-31 - Gig']);
   });
 
   it('reports a folder that is gone, and one the file system refuses', async () => {

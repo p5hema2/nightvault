@@ -57,6 +57,7 @@ import {
   listShare,
   planImport,
   readCard,
+  renaming,
 } from './import';
 
 const RESULTS_FILENAME = '.photo-culler-results.json';
@@ -974,7 +975,7 @@ export function registerIpcHandlers(): void {
           : column === 'share'
             ? (session.importShareRoot ?? '')
             : '';
-      return renameEventFolder(root, folder, name, importHolds);
+      return renaming(() => renameEventFolder(root, folder, name, importHolds));
     },
   );
 

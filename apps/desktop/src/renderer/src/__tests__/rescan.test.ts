@@ -339,6 +339,39 @@ describe('Rescan and the write queue', () => {
     expect(Object.keys(onDisk.images)).toEqual(['s1.jpg']);
   });
 
+  it('writes no empty file for the old spelling of a folder renamed by case (Task-19)', async () => {
+    // The import renames `gig` to `Gig` while the culler shows `/A` and still scores. A score for
+    // the old spelling is held through the rescan; released over the reloaded results, which know
+    // only `Gig`, it would write `images: {}` — and on NTFS `/A/gig` IS `/A/Gig`.
+    present['/A/gig'] = ['s1.jpg'];
+    disk['/A/gig'] = records('/A/gig', { 's1.jpg': 55 });
+    const result = await openWithOrder('/A');
+    saveCalls.length = 0;
+
+    present['/A/Gig'] = present['/A/gig']!;
+    disk['/A/Gig'] = disk['/A/gig']!;
+    delete present['/A/gig'];
+    delete disk['/A/gig'];
+    pruneGate = gate();
+    let running!: Promise<void>;
+    await act(async () => {
+      running = result.current.rescanFolder();
+    });
+    await act(async () => {
+      result.current.setQualityScore('/A/gig/s1.jpg', 60);
+    });
+    pruneGate.open();
+    await act(async () => {
+      await running;
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(saveCalls).not.toContain('/A/gig');
+    expect(JSON.parse(disk['/A/Gig']!).images['s1.jpg'].qualityScore).toBe(55);
+  });
+
   it('holds the write queue from the very first await, not from the prune', async () => {
     // The gap this closes: `rescanFolder` flushes pending RATING writes before it
     // prunes, and that flush awaits real IPC. A scoring result arriving inside

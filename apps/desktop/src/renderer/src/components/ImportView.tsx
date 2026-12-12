@@ -1374,8 +1374,16 @@ export function ImportView({
     !reading &&
     unnamed.length === 0 &&
     !waiting &&
+    !renaming?.pending &&
     (groups.length > 0 || marked.length > 0);
-  const canCopy = !!check?.ok && !planning && !busy && !reading && unnamed.length === 0 && !waiting;
+  const canCopy =
+    !!check?.ok &&
+    !planning &&
+    !busy &&
+    !reading &&
+    unnamed.length === 0 &&
+    !waiting &&
+    !renaming?.pending;
   const canReread = !busy && !reading && !checking;
   /**
    * *Neu einlesen*: an edit, so the run's report goes — it described the old read. The delete's
@@ -1428,6 +1436,7 @@ export function ImportView({
    */
   const renameBlocked = (column: EventColumn, folder: string): string | null => {
     if (checking || busy) return 'Prüfen oder Kopieren läuft';
+    if (renaming?.pending) return 'ein anderer Ordner wird gerade umbenannt';
     const key = folderNameKey(folder);
     if (column === 'target' && offer?.folders.some((f) => folderNameKey(f) === key)) {
       return 'seine Kopien warten auf „Originale löschen“';
@@ -1494,15 +1503,22 @@ export function ImportView({
               events: prev.events.map((e) => (e.path === folder ? { ...e, ...renamed } : e)),
             },
       );
+      // Every file the run plans into the folder goes with it: those sent to it, and those of a
+      // draft that joined it by its name (Task-9) — left as a draft, that name would now plan a new
+      // folder under the old name beside the renamed one.
+      const joined = computedGroups
+        .filter((g) => g.existing && g.folder === folder)
+        .flatMap((g) => g.files.map((f) => f.path));
       setTargets((prev) => {
-        if (![...prev.values()].includes(`e:${folder}`)) return prev;
-        return new Map([...prev].map(([f, t]) => [f, t === `e:${folder}` ? `e:${to}` : t]));
+        const next = new Map([...prev].map(([f, t]) => [f, t === `e:${folder}` ? `e:${to}` : t]));
+        for (const f of joined) next.set(f, `e:${to}`);
+        return next;
       });
       setEventTotals((prev) => rekey(prev, (t) => ({ ...t, path: to })));
       edited();
-      void window.api.listEvents(at).then((list) => {
-        setListed((prev) => (prev.root === at ? { root: at, events: list } : prev));
-      });
+      // Planned again, and the events read again: a cached plan of a folder path holds what was at
+      // that path before — the old name is vacant now, and the new one held nothing until now.
+      setPlanRevision((n) => n + 1);
     } else {
       const at = shareRoot.trim();
       setShareListed((prev) =>

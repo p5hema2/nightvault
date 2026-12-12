@@ -62,8 +62,12 @@ export async function renameEventFolder(
   const taken = names.find((n) => n !== old && folderNameKey(n) === key);
   if (taken !== undefined) return refuse(`Gibt es schon: ${taken}`);
   const dest = path.join(dir, name);
-  // The listing is a moment old, and a name it spells otherwise (NFD) is one file all the same.
-  if ((await exists(dest)) && !(await isSameFile(src, dest))) {
+  // The listing is a moment old: whatever sits at the destination now must be the folder itself.
+  // Not asked for a change of case (or of NFC/NFD) alone — the listing has just shown no other
+  // entry of that key, and a streamed drive (Google Drive for desktop) may report `ino` 0, which
+  // `isSameFile` must take as "different".
+  const sameKey = folderNameKey(old) === key;
+  if (!sameKey && (await exists(dest)) && !(await isSameFile(src, dest))) {
     return refuse(`Gibt es schon: ${name}`);
   }
 
@@ -73,6 +77,9 @@ export async function renameEventFolder(
   const delays = [0, 150];
   for (let attempt = 0; ; attempt++) {
     if (delays[attempt]! > 0) await new Promise((r) => setTimeout(r, delays[attempt]));
+    // Asked again right before the rename: a check or a copy may have started during the reads.
+    const now = held(src);
+    if (now) return refuse(now);
     try {
       await rename(src, dest);
       return { ok: true, path: dest };

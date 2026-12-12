@@ -660,8 +660,13 @@ export function usePhotoStore(): PhotoStoreAPI {
    */
   const writeFolder = useCallback((folderPath: string) => {
     const current = stateRef.current;
-    const existing = resultsRef.current.get(folderPath) ?? emptyResults(folderPath);
     const folderImages = current.images.filter((img) => img.folder === folderPath);
+    // A folder the session neither loaded nor lists an image in has nothing to write, and an empty
+    // file written there can be another folder's: a score that arrives for an old spelling of a
+    // folder renamed by case alone (Task-19's event rename, with the culler still scoring behind
+    // the import) names the very folder on NTFS and APFS, and `images: {}` would replace its file.
+    if (folderImages.length === 0 && !resultsRef.current.has(folderPath)) return;
+    const existing = resultsRef.current.get(folderPath) ?? emptyResults(folderPath);
     const updated = projectFolderResults(existing, folderPath, folderImages, current);
     resultsRef.current.set(folderPath, updated);
     void saveResults(folderPath, updated);
