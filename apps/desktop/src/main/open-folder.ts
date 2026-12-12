@@ -14,8 +14,11 @@ import type { OpenFolderResult } from '@photo-culler/types';
  * On macOS a directory is not enough: a bundle (`X.app`, a `.prefPane`, a `.workflow`) IS a
  * directory, and `openPath` hands it to LaunchServices, which starts or installs it as a double
  * click would. The share is laid out by hand and `2026-10-31 - Set.app` matches the event pattern,
- * so the real path is asked whether it is one: a `.app` name, or a `Contents/Info.plist` inside,
- * which every bundle LaunchServices launches carries. A link to one resolves to it first.
+ * so there the REAL path is asked whether it is one — by the extensions LaunchServices runs or
+ * installs a bundle by, or a `Contents/Info.plist` inside, which every other launchable bundle
+ * carries — and that real path is what is opened, so a link cannot be turned meanwhile. Only
+ * there: Windows and Linux open any directory as a folder, and Node's `realpath` has a record of
+ * failing on virtual drive letters, where a share box would then read as gone.
  */
 export async function openFolder(
   folderPath: string,
@@ -25,24 +28,28 @@ export async function openFolder(
   if (typeof folderPath !== 'string' || !path.isAbsolute(folderPath)) {
     return { ok: false, missing: false, error: 'kein absoluter Pfad' };
   }
-  let real: string;
+  const mac = platform === 'darwin';
+  let target: string;
   let isDir: boolean;
   try {
-    real = await realpath(folderPath);
-    isDir = (await stat(real)).isDirectory();
+    target = mac ? await realpath(folderPath) : folderPath;
+    isDir = (await stat(target)).isDirectory();
   } catch {
     return { ok: false, missing: true };
   }
   if (!isDir) return { ok: false, missing: false, error: 'kein Ordner' };
-  if (platform === 'darwin' && (await isBundle(real))) {
+  if (mac && (await isBundle(target))) {
     return { ok: false, missing: false, error: 'ein Programmpaket, kein Ordner' };
   }
-  const error = await open(folderPath);
+  const error = await open(target);
   return error ? { ok: false, missing: false, error } : { ok: true };
 }
 
+/** What LaunchServices runs, or offers to install, by the bundle's extension alone. */
+const BUNDLE_EXTENSION = /\.(app|workflow|pkg|mpkg|prefpane|saver|qlgenerator|action)$/i;
+
 async function isBundle(dir: string): Promise<boolean> {
-  if (/\.app$/i.test(dir)) return true;
+  if (BUNDLE_EXTENSION.test(dir)) return true;
   try {
     await stat(path.join(dir, 'Contents', 'Info.plist'));
     return true;

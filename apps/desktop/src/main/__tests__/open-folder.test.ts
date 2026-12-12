@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, afterAll, vi } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openFolder } from '../open-folder';
@@ -62,13 +62,19 @@ describe('openFolder', () => {
     const { dir } = await tree();
     const app = path.join(dir, 'Set.app');
     await mkdir(app);
+    const workflow = path.join(dir, 'Quick.workflow');
+    await mkdir(workflow);
     const plugin = path.join(dir, 'Looks Like A Folder');
     await mkdir(path.join(plugin, 'Contents'), { recursive: true });
     await writeFile(path.join(plugin, 'Contents', 'Info.plist'), '<plist/>');
     const open = vi.fn(async () => '');
-    for (const bundle of [app, plugin]) {
+    for (const bundle of [app, workflow, plugin]) {
       expect(await openFolder(bundle, open, 'darwin')).toMatchObject({ ok: false, missing: false });
     }
+    // A link to a bundle is judged, and would be opened, by where it leads.
+    const link = path.join(dir, 'link');
+    await symlink(app, link);
+    expect(await openFolder(link, open, 'darwin')).toMatchObject({ ok: false, missing: false });
     expect(open).not.toHaveBeenCalled();
     // A plain folder still opens there, and elsewhere a bundle is only a folder.
     expect(await openFolder(dir, open, 'darwin')).toEqual({ ok: true });
