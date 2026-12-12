@@ -11,7 +11,7 @@ import path from 'node:path';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
-const { eventTotals, listShare, parseVolSerial, parseWindowsVolumes } = await import('../import');
+const { eventTotals, listShare, parseWindowsVolumes } = await import('../import');
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -35,20 +35,6 @@ describe('parseWindowsVolumes', () => {
     expect(parseWindowsVolumes('')).toBeNull();
     expect(parseWindowsVolumes('{"Letter":"F"}')).toBeNull();
     expect(parseWindowsVolumes('[{"Letter":"FF"},{"Label":"x"}]')).toEqual([]);
-  });
-});
-
-describe('parseVolSerial (Task-20)', () => {
-  it('takes the serial vol prints last, whatever the language and the label', () => {
-    // German, with a label that looks like a serial itself; made-up serials.
-    const de = ' Datenträger in Laufwerk F: ist AB12-CD34\r\n Volumeseriennummer: 1a2b-3C4D\r\n';
-    expect(parseVolSerial(de)).toBe('1A2B3C4D');
-    expect(parseVolSerial(' Volume Serial Number is 0000-0001\r\n')).toBe('00000001');
-  });
-
-  it('gives null when vol named no serial, as for a drive with no medium', () => {
-    expect(parseVolSerial('')).toBeNull();
-    expect(parseVolSerial('Das Gerät ist nicht bereit.')).toBeNull();
   });
 });
 

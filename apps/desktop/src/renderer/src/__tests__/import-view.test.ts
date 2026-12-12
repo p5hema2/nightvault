@@ -1583,6 +1583,43 @@ describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', (
     }
   });
 
+  it('reads a folder source on a card put back anew, and no failed read keeps old targets', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const drives = vi.fn(async () => [
+        { path: 'F:\\', label: 'LUMIX', readOnly: false, id: 'MOCK0001' },
+      ]);
+      Object.assign(window.api, { listDrives: drives });
+      let size = 1;
+      readCard.mockImplementation(async () => onDrive(size));
+      selectFolder.mockResolvedValueOnce('F:\\DCIM');
+      const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      await addFolder(view);
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      await toNewEvent(view, 0, 'Gig');
+
+      // Pulled: the folder is read again at once, with no card behind it.
+      readCard.mockResolvedValueOnce({ root: 'F:\\DCIM', files: [], skipped: [], error: 'weg' });
+      drives.mockResolvedValue([]);
+      await poll();
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+
+      // Another card, its files at the same paths but not the same files: read anew by itself,
+      // and no target of the first card survives the failed read in between.
+      size = 2;
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'LUMIX', readOnly: false, id: 'MOCK0002' }]);
+      await poll();
+      await waitFor(() => expect(readCard).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      expect(view.getByTestId('import-unassigned').textContent).toBe('3 Sessions ohne Ziel');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reads every source, the target and the share anew, keeping what is unchanged', async () => {
     const listShare = vi.fn(async (root: string) => ({ root, events: [] }));
     const listDrives = vi.fn(async () => []);
@@ -1635,8 +1672,14 @@ describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', (
     expect(view.getByTestId('import-report')).toBeTruthy();
     const button = view.getByTestId('import-reread');
     expect(button.getAttribute('title')).toContain('bleibt angeboten');
+    // While the delete is offered it asks first: one click reads nothing.
+    fireEvent.click(button);
+    expect(button.textContent).toBe('Bericht verwerfen? Nochmal klicken');
+    expect(view.getByTestId('import-report')).toBeTruthy();
+    expect(readCard).toHaveBeenCalledTimes(1);
     await act(async () => fireEvent.click(button));
     await waitFor(() => expect(readCard).toHaveBeenCalledTimes(2));
+    expect(button.textContent).toBe('Neu einlesen');
     expect(view.queryByTestId('import-report')).toBeNull();
     expect(view.getByTestId('import-delete')).toBeTruthy();
     // Main still holds the run: the delete goes by its id.

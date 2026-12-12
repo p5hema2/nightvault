@@ -119,49 +119,46 @@ export function parseWindowsVolumes(json: string): Volume[] | null {
   return drives.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
-function run(file: string, args: string[], timeout: number): Promise<string> {
+function powershell(script: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { timeout, windowsHide: true }, (err, stdout) =>
-      err ? reject(err) : resolve(stdout),
+    // By its full path: a bare name is looked up in the working directory first on Windows, which
+    // for a portable copy is wherever the zip was unpacked.
+    const env = process.env.SystemRoot ?? '';
+    const root = path.isAbsolute(env) ? env : 'C:\\Windows';
+    execFile(
+      path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { timeout: 15_000, windowsHide: true },
+      (err, stdout) => (err ? reject(err) : resolve(stdout)),
     );
   });
 }
 
 /**
- * A program of Windows' own, by its full path: a bare name is looked up in the working directory
- * first on Windows, which for a portable copy is wherever the zip was unpacked.
+ * Which medium is in a drive. Windows: the volume serial, which a format gives each card anew and
+ * Node reports as `dev`. A volume whose serial is 0 — a card formatted so, as FAT32 cards come out
+ * of some cameras, `vol` printing `0000-0000` alike — is told by its size and free space instead:
+ * another card differs in one of them unless both hold exactly as much, and nothing in the import
+ * writes to a source but the delete, after which it is read anew anyway. macOS, Linux: the mount's
+ * `dev` with the size — free space would change under Spotlight's indexing of a fresh mount. Reads
+ * only.
  */
-function system32(...parts: string[]): string {
-  const env = process.env.SystemRoot ?? '';
-  return path.join(path.isAbsolute(env) ? env : 'C:\\Windows', 'System32', ...parts);
-}
-
-function powershell(script: string): Promise<string> {
-  return run(
-    system32('WindowsPowerShell', 'v1.0', 'powershell.exe'),
-    ['-NoProfile', '-NonInteractive', '-Command', script],
-    15_000,
-  );
-}
-
-/** The serial `vol` prints last (the label line before it may hold anything); null without one. */
-export function parseVolSerial(out: string): string | null {
-  const all = [...out.matchAll(/\b([0-9A-F]{4})-([0-9A-F]{4})\b/gi)];
-  const last = all[all.length - 1];
-  return last ? `${last[1]}${last[2]}`.toUpperCase() : null;
-}
-
-/**
- * Which medium is in a letter: its volume serial, which a format gives each card anew. Node's
- * `stat` reports it as `dev` for NTFS and exFAT but 0 for FAT32 — the file system of most cards up
- * to 32 GB —, so a 0 asks `vol` (~30 ms, a FAT32 card's only cost per poll). Reads only.
- */
-async function volumeId(letter: string, dev: number): Promise<string> {
+export function mediumId(
+  dev: number,
+  space: { bsize: number; blocks: number; bfree: number },
+): string {
+  if (process.platform !== 'win32') return `${dev}:${space.bsize * space.blocks}`;
   if (dev !== 0) return (dev >>> 0).toString(16).toUpperCase().padStart(8, '0');
-  const out = await run(system32('cmd.exe'), ['/d', '/c', 'vol', `${letter}:`], 5_000).catch(
-    () => '',
-  );
-  return parseVolSerial(out) ?? '';
+  return `0:${space.bsize * space.blocks}:${space.bsize * space.bfree}`;
+}
+
+/** A drive root's identity, null without a medium in it (an empty reader answers neither call). */
+async function rootId(root: string): Promise<string | null> {
+  const [info, space] = await Promise.all([
+    stat(root).catch(() => null),
+    statfs(root).catch(() => null),
+  ]);
+  return info && space ? mediumId(info.dev, space) : null;
 }
 
 const systemLetter = (): string => (process.env.SystemDrive ?? 'C:').slice(0, 1).toUpperCase();
@@ -169,16 +166,15 @@ const systemLetter = (): string => (process.env.SystemDrive ?? 'C:').slice(0, 1)
 /**
  * The letters with a medium in them, C: to Z:, each with the medium's identity; A: and B: would
  * stall on a floppy controller. A card reader keeps its letter while empty, but no medium answers
- * `stat` there, so an empty slot is no source.
+ * there, so an empty slot is no source.
  */
 async function mountedMedia(): Promise<Map<string, string>> {
   const system = systemLetter();
   const found = await Promise.all(
     [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].map(async (l) => {
-      const info = await stat(`${l}:\\`).catch(() => null);
-      if (!info) return null;
-      // The system drive is never a source: its identity is not asked.
-      return [l, l === system ? '' : await volumeId(l, info.dev)] as const;
+      const id = await rootId(`${l}:\\`);
+      // The system drive's free space moves all the time: it is never a source anyway.
+      return id === null ? null : ([l, l === system ? '' : id] as const);
     }),
   );
   return new Map(found.filter((e): e is readonly [string, string] => e !== null));
@@ -250,7 +246,9 @@ async function posixRemovable(): Promise<ImportDrive[]> {
         () => false,
         (err: NodeJS.ErrnoException) => err.code === 'EROFS',
       );
-      drives.push({ path: root, label: entry.name, readOnly, id: String(info.dev) });
+      const space = await statfs(root).catch(() => null);
+      const id = space ? mediumId(info.dev, space) : String(info.dev);
+      drives.push({ path: root, label: entry.name, readOnly, id });
     }
   }
   return drives;
