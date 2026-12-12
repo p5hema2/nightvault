@@ -448,7 +448,8 @@ database. A `Private` folder anywhere else is an ordinary folder.
   JPEG+RAW folder from 16 ms into 412 s.
 - **The delete's `fromTheRead` accepts a non-media file of the audio owner's take stem** — wider
   than the planner, which forms a take only under the conditions above, but only a copy verified by
-  MD5 is ever deleted. It refuses any companion that is card media itself, and the import's plan
+  MD5 is deleted that way. A file MARKED for deletion has no copy, so its companions take a take's
+  stem only where the read's tracks of it share one start, as `findTakes` asks (`markedFiles`). It refuses any companion that is card media itself, and the import's plan
   drops every medium it was not asked to plan (a file of an unticked session) from
   the source listings, so such a file never travels as a companion into the wrong folder.
 
@@ -479,7 +480,7 @@ culled since the plan is reported, not counted.
 
 **Deleting the originals trusts main's record of the run, never the renderer, and never *already there*.**
 `deleteImported(runId)` in `main/import.ts` removes exactly the files `executeImport` copied and proved by MD5 in the
-LAST run — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
+LAST run, and the files marked for deletion in it (the Task-16 paragraph below) — `lastRun`, module state, cleared by the start of any run (a refused one included), taken by the first delete
 call, gone on restart. The renderer only passes the id it was given; `runId` on `ImportRunResult` is what ties the
 two. The run's entries do come from the renderer, so a copy counts towards the delete only when its `src` is one of the
 media the LAST `readCard` of one of the run's sources found (`lastRead`, kept per root), or a companion the planner carries with one by its
@@ -508,6 +509,8 @@ no medium left unmarked has as long a stem on it, and never a file the run plans
 stays. Right before each `unlink` the file must still have exactly that size and mtime — another card at the mount
 point repeats the paths — and its `._` twin goes with it. A marked path the read never found is reported, never
 deleted, and so is any refusal: a write-protected card reports each file *schreibgeschützt* and fails nothing else.
+A marked file inside a `YYYY-MM-DD - Event` folder refuses the run: that is the archive read as a source by mistake,
+and a run of marks alone has no event folder for the containment checks to test against.
 
 **`packages/mock-card` reaches a main-process test only by a path `tsc` does not follow.** Its
 `.ts`-suffixed relative imports and its place outside `apps/desktop` break the composite `tsc -b` project

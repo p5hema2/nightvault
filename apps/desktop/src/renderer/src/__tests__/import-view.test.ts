@@ -820,6 +820,13 @@ describe('ImportView: marked for deletion (Task-16)', () => {
     try {
       const drives = vi.fn(async () => [{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
       Object.assign(window.api, { listDrives: drives });
+      // The card's files on the drive: a mark goes with the drive its file lies on.
+      const onDrive = (f: CardFile): CardFile => ({
+        ...f,
+        path: f.path.replace('/card/', 'F:\\'),
+        folder: f.folder.replace('/card/', 'F:\\'),
+      });
+      readCard.mockImplementation(async () => ({ ...card, files: card.files.map(onDrive) }));
       const view = render(createElement(ImportView, { open: true, onClose, onOpenFolder }));
       fireEvent.click(await view.findByLabelText('F: LUMIX'));
       await waitFor(() => expect(sessions(view)).toHaveLength(3));
@@ -840,9 +847,57 @@ describe('ImportView: marked for deletion (Task-16)', () => {
       });
       await waitFor(() => expect(sessions(view)).toHaveLength(4));
       expect(view.queryByTestId('import-marked')).toBeNull();
+
+      // Pulled while the view is closed: its read is forgotten as the view opens, the marks still go.
+      markSession(view, 0);
+      // The gap is a minute now: the first session is its photo alone.
+      expect(view.getByTestId('import-marked').textContent).toBe('1 Datei zum Löschen');
+      view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
+      drives.mockResolvedValue([]);
+      // The read the opening starts is still on its way when the drive is found gone.
+      readCard.mockImplementationOnce(() => new Promise(() => {}));
+      view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      drives.mockResolvedValue([{ path: 'F:\\', label: 'LUMIX', readOnly: true }]);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      // Opened again, the view takes the stored gap: the stub's 90 minutes.
+      await waitFor(() => expect(sessions(view)).toHaveLength(3));
+      expect(view.queryByTestId('import-marked')).toBeNull();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('checks no run of marks while a session waits for a target folder', async () => {
+    Object.assign(window.api, {
+      getSession: vi.fn(async () => ({ importRoot: '', importGapMinutes: 90 })),
+    });
+    const view = await openAndRead();
+    markSession(view, 2);
+    await checkable(view);
+    await toNewEvent(view, 0, 'Gig');
+    expect(view.getByTestId('import-check')).toHaveProperty('disabled', true);
+  });
+
+  it('names the companions main found among the marked files it will delete', async () => {
+    executeImport.mockImplementation(async (request: ImportRunRequest) => ({
+      ...ranAll(request),
+      marked: (request.marked?.length ?? 0) + 2,
+    }));
+    const view = await openAndRead();
+    markSession(view, 0);
+    await checkable(view);
+    await act(async () => fireEvent.click(view.getByTestId('import-check')));
+    await act(async () => fireEvent.click(view.getByTestId('import-copy')));
+    const button = view.getByTestId('import-delete');
+    fireEvent.click(button);
+    expect(button.textContent).toContain(
+      '0 kopierte Originale und 4 markierte Dateien ohne Kopie (davon 2 Begleitdateien)',
+    );
   });
 });
 

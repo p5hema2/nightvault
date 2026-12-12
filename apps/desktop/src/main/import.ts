@@ -326,7 +326,12 @@ async function walkCard(root: string, onFound: (count: number) => void): Promise
  */
 const lastRead = new Map<
   string,
-  { media: ReadonlySet<string>; facts: ReadonlyMap<string, FileFacts> }
+  {
+    media: ReadonlySet<string>;
+    facts: ReadonlyMap<string, FileFacts>;
+    /** Each medium's capture-time stem, null without one: the take rule of a marked file. */
+    starts: ReadonlyMap<string, string | null>;
+  }
 >();
 /**
  * Whether a path is one of the media the last read of some source found: the only files the import
@@ -363,15 +368,17 @@ function fromTheRead(entry: ImportPlanEntry, media: ReadonlySet<string>): boolea
 /**
  * The length of the stem by which `file` travels with the medium `owner` under the planner's rule,
  * 0 when it does not: the planner offers a companion to the medium with the longest such stem.
+ * `isTake` says whether an audio owner's tracks really form a take; without it any `<take>_<track>`
+ * name counts, which is wider than the planner and enough where a verified copy stands behind it.
  */
-function companionStem(file: string, owner: string): number {
+function companionStem(file: string, owner: string, isTake?: (owner: string) => boolean): number {
   if (path.dirname(file) !== path.dirname(owner)) return 0;
   const name = path.basename(file);
   // A companion is never media of its own: a clip the read put under Video, named like a take or a
   // photo, is not deleted on the strength of a file beside it — by a crafted request or otherwise.
   if (isCardMedia(name)) return 0;
   const stem = path.parse(owner).name;
-  const take = isAudioFile(owner) ? splitTake(stem)?.take : undefined;
+  const take = isAudioFile(owner) && (!isTake || isTake(owner)) ? splitTake(stem)?.take : undefined;
   const proxy = isVideoFile(owner) ? proxyStem(stem) : null;
   return Math.max(
     0,
@@ -430,6 +437,7 @@ export async function readCard(
       lastRead.set(root, {
         media: new Set(result.files.map((f) => f.path)),
         facts: new Map(walked.map((f) => [f.path, { size: f.size, mtimeMs: f.mtimeMs }])),
+        starts: new Map(result.files.map((f) => [f.path, f.stamp])),
       });
     }
     return result;
@@ -823,13 +831,23 @@ async function preflight(request: ImportRunRequest, platform: NodeJS.Platform): 
     const planned = new Set(events.flatMap((e) => e.entries.map((entry) => entry.src)));
     const both = marked.find((m) => planned.has(m));
     const astray = marked.find((m) => !sources.some((source) => below(m, source)));
+    // Deleting without a copy is for a card's files: a file in an event folder is the archive's,
+    // read as a source by mistake, and a run of marks alone has no event folder to test it against.
+    const archived = marked.find((m) =>
+      path
+        .dirname(m)
+        .split(/[\\/]/)
+        .some((segment) => EVENT_FOLDER.test(segment)),
+    );
     add(
       'Zum Löschen markiert',
       both
         ? `${both} ist markiert und geplant`
         : astray
           ? `${astray} liegt in keiner Quelle (${sources.join(', ')})`
-          : null,
+          : archived
+            ? `${archived} liegt in einem Event-Ordner — gelöscht wird nur auf der Karte`
+            : null,
       `${marked.length} Dateien, nicht kopiert`,
     );
   }
@@ -1073,12 +1091,15 @@ interface MarkedFile {
  * What a run deletes without a copy: each marked medium, and every file the walk saw that travels
  * with one under the planner's rule — its XMP, a THM, a clip's proxy, a take's `.bin` — where no
  * medium left unmarked has as good a claim on it (`companionStem`: the longest stem owns it). A
- * file the run plans is never one of them; it is copied, and only a verified copy deletes it.
+ * take's stem counts only as `findTakes` forms a take, by tracks of one start: a dictaphone's
+ * `Rec_1.wav` and `Rec_2.wav` do not carry a `Rec.idx`. A file the run plans is never one of them;
+ * it is copied, and only a verified copy deletes it.
  */
 function markedFiles(
   marked: readonly string[],
   readMedia: ReadonlySet<string>,
   readFacts: ReadonlyMap<string, FileFacts>,
+  starts: ReadonlyMap<string, string | null>,
   planned: ReadonlySet<string>,
 ): MarkedFile[] {
   const out: MarkedFile[] = [];
@@ -1095,13 +1116,21 @@ function markedFiles(
     const dir = path.dirname(m);
     if (dirs.has(dir)) mediaIn.set(dir, [...(mediaIn.get(dir) ?? []), m]);
   }
+  const takeOf = (m: string): string | undefined =>
+    isAudioFile(m) ? splitTake(path.parse(m).name)?.take : undefined;
+  const isTake = (owner: string): boolean => {
+    const take = takeOf(owner);
+    const tracks = (mediaIn.get(path.dirname(owner)) ?? []).filter((m) => takeOf(m) === take);
+    const start = starts.get(owner) ?? null;
+    return start !== null && tracks.every((t) => starts.get(t) === start);
+  };
   for (const [file, facts] of readFacts) {
     const dir = path.dirname(file);
     if (!dirs.has(dir) || readMedia.has(file) || planned.has(file)) continue;
     let best = 0;
     let owners: string[] = [];
     for (const m of mediaIn.get(dir) ?? []) {
-      const n = companionStem(file, m);
+      const n = companionStem(file, m, isTake);
       if (n > best) [best, owners] = [n, [m]];
       else if (n > 0 && n === best) owners.push(m);
     }
@@ -1179,6 +1208,7 @@ export async function executeImport(
   const reads = request.sources.flatMap((source) => lastRead.get(source) ?? []);
   const readMedia = new Set(reads.flatMap((r) => [...r.media]));
   const readFacts = new Map(reads.flatMap((r) => [...r.facts]));
+  const readStarts = new Map(reads.flatMap((r) => [...r.starts]));
   // The plan names a file by what the read found in it. Another card at the same mount point
   // repeats the paths of a reset counter: its file would be copied under this one's name, into
   // this one's event, and then pass for read. Size and mtime as read tell the two apart.
@@ -1262,6 +1292,7 @@ export async function executeImport(
     request.marked ?? [],
     readMedia,
     readFacts,
+    readStarts,
     new Set(entries.map(({ entry }) => entry.src)),
   );
   lastRun = {

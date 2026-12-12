@@ -117,6 +117,12 @@ const DELETE = 'd';
 /** The lane, arrow and port of the files marked for deletion. */
 const DELETE_COLOR = '#ef4444';
 
+/** A file on a source: below its root, whichever separator the root ends in (`F:\`, `/card`). */
+const isBelow = (file: string, root: string): boolean =>
+  /[\\/]$/.test(root)
+    ? file.startsWith(root)
+    : file.startsWith(`${root}/`) || file.startsWith(`${root}\\`);
+
 /** Wait this long after the last change before planning: the plan reads the target folder. */
 const PLAN_DEBOUNCE_MS = 300;
 
@@ -353,24 +359,22 @@ export function ImportView({
     }
     return list;
   }, [drives, folders]);
-  // A drive pulled out takes its read with it, and its files' marks for deletion: a card put back
-  // is marked anew, not by what was marked on whatever card sat there before.
+  // A drive pulled out takes its read with it, and the marks for deletion of every file on it: a
+  // card put back is marked anew, not by what was marked on whatever card sat there before. By
+  // path, not by the read: the read may be on its way, or forgotten as the view opened.
+  const shownSources = useRef<string[]>([]);
   useEffect(() => {
-    const pulled = [...readsRef.current.keys()].filter((p) => !sources.some((s) => s.path === p));
-    const unmarked = new Set<string>();
-    for (const p of pulled) {
-      const r = readsRef.current.get(p);
-      if (r && !r.reading) for (const f of r.result.files) unmarked.add(f.path);
-    }
-    if (unmarked.size > 0) {
+    const now = sources.map((s) => s.path);
+    const gone = shownSources.current.filter((p) => !now.includes(p));
+    shownSources.current = now;
+    if (gone.length > 0) {
+      const on = (file: string): boolean => gone.some((root) => isBelow(file, root));
       setTargets((prev) => {
-        if (![...unmarked].some((f) => prev.get(f) === DELETE)) return prev;
-        const next = new Map(prev);
-        for (const f of unmarked) if (next.get(f) === DELETE) next.delete(f);
-        return next;
+        if (![...prev].some(([f, t]) => t === DELETE && on(f))) return prev;
+        return new Map([...prev].filter(([f, t]) => t !== DELETE || !on(f)));
       });
     }
-    forget(pulled);
+    forget([...readsRef.current.keys()].filter((p) => !now.includes(p)));
   }, [sources, forget]);
   for (const s of sources) {
     if (!colors.current.has(s.path)) {
@@ -693,9 +697,12 @@ export function ImportView({
 
   const planRef = useRef(plan);
   planRef.current = plan;
+  const markedRef = useRef(markedKey);
+  markedRef.current = markedKey;
 
   const runCheck = useCallback(async () => {
     if (!plan) return;
+    const key = markedKey;
     setSheetOpen(true);
     setChecking(true);
     try {
@@ -704,12 +711,12 @@ export function ImportView({
         events: plan,
         marked: markedPaths,
       });
-      // A check holds only for the plan it checked; a newer plan waits for its own.
-      if (planRef.current === plan) setCheck(result);
+      // A check holds only for the plan and the marks it checked; newer ones wait for their own.
+      if (planRef.current === plan && markedRef.current === key) setCheck(result);
     } finally {
       setChecking(false);
     }
-  }, [plan, runSources, markedPaths]);
+  }, [plan, runSources, markedPaths, markedKey]);
 
   const runCopy = useCallback(async () => {
     if (!plan) return;
@@ -766,6 +773,7 @@ export function ImportView({
         runId: result.runId,
         count: result.copied,
         marked: result.marked ?? 0,
+        markedMedia: markedPaths.length,
         sources: sourcePaths,
         titles: runSources.map((s) => s.title),
         readOnly: runSources.filter((s) => s.readOnly).map((s) => s.title),
@@ -1294,6 +1302,9 @@ export function ImportView({
     },
   ];
 
+  // Sessions sent to events while no target folder is chosen are planned nowhere: a run of the marks
+  // alone would leave them out without a word.
+  const waiting = root.trim() === '' && parts.some((p) => p.target !== DELETE);
   const canCheck =
     !!plan &&
     !planning &&
@@ -1301,6 +1312,7 @@ export function ImportView({
     !busy &&
     !reading &&
     unnamed.length === 0 &&
+    !waiting &&
     (groups.length > 0 || marked.length > 0);
   const canCopy = !!check?.ok && !planning && !busy && !reading && unnamed.length === 0;
 

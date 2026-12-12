@@ -30,6 +30,8 @@ export interface DeleteOffer {
   count: number;
   /** Files marked for deletion, which have no copy: the marked media and their companions. */
   marked: number;
+  /** Of those, the media the view counted as *zum Löschen*: the rest are their companions. */
+  markedMedia: number;
   sources: string[];
   /** Their names, as the view shows them. */
   titles: string[];
@@ -268,9 +270,11 @@ function DeleteOriginals({
   const [armed, setArmed] = useState(false);
   const armedAt = useRef(0);
   // Both counts, apart: a marked file has no copy anywhere.
+  const companions = Math.max(0, offer.marked - offer.markedMedia);
   const what =
     offer.marked > 0
-      ? `${offer.count} kopierte Originale und ${offer.marked} markierte Dateien ohne Kopie`
+      ? `${offer.count} kopierte Originale und ${offer.marked} markierte Dateien ohne Kopie` +
+        (companions > 0 ? ` (davon ${companions} Begleitdateien)` : '')
       : `${offer.count} Originale`;
   useEffect(() => {
     if (!armed) return;

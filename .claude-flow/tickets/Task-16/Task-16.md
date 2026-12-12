@@ -14,7 +14,7 @@ depends: [Task-15]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, packages/types/src/ipc.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/main/ipc-handlers.ts]
 created: '2026-12-12T07:50+01:00'
 statusdate: '2026-12-12T08:47+01:00'
-touched: '2026-12-12T09:00+01:00'
+touched: '2026-12-12T09:13+01:00'
 ---
 
 # Task-16 · Import: mark a session or single files for deletion, so they are never copied and are deleted from the card with the originals
@@ -150,11 +150,38 @@ architecture goal:
   `typecheck`, `test` (mock-card 18, image-utils 584, desktop 546) and `build` green; renderer CSS 49 kB, no WASI.
 - `CLAUDE.md`: the import overview and the delete trap name the marks and their guard.
 
+### 2026-12-12 — reviewed f64a901 (round 1): reviewer 7 findings, security 1; all fixed
+
+No external reviewer is configured (`external-review.mjs --list`: exit 3), so the two internal reviews ran.
+
+- **Security, low:** a run of marks alone had no event folder for the containment checks, so the archive, added as a
+  source by mistake, could lose marked files with no copy. Fixed: the preflight refuses a marked file inside a
+  `YYYY-MM-DD - Event` folder (a card never has one); tested.
+- **Reviewer 1, marks of a pulled drive kept** when the view was closed or the drive's read was under way: the drop
+  looked at finished reads only. Fixed: by path, every mark below a source that is gone; the test reproduces the
+  closed view with a read still on its way, and fails on the old rule.
+- **2, CLAUDE.md** still said only verified copies are deleted, and that `fromTheRead`'s wider take rule is safe because
+  of the MD5: both lines updated.
+- **3, take rule for marked companions** wider than the planner (`Rec_1.wav`/`Rec_2.wav` at two times carried a
+  `Rec.idx`): `lastRead` keeps each medium's capture stamp, and a marked file's companions take a take's stem only where
+  its tracks share one start, as `findTakes`; tested, and the test fails without it.
+- **4, *Prüfen* without a target folder** while sessions wait for events ran the marks alone: now locked while no root
+  is chosen and any session points at an event; tested.
+- **5, footer and confirmation counts** differed by the companions: the confirmation says "(davon K Begleitdateien)";
+  tested.
+- **6, a check landing after a new mark** enabled *Kopieren*: a check holds only for the marks it was asked with.
+- **7, the "every owner marked" branch** untested: a sidecar a marked JPEG shares with its unmarked RAW stays; the test
+  fails with `some` for `every`.
+
+Checks green again: format, lint (no new warning), typecheck, test (desktop 550, image-utils 584, mock-card 18), build.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 56 | 112 | 0 | 264,650 | 11,940,137 | 61,266 | 0 | 0 | 0:10:31.713 | 0:12:26.687 | 2026-12-12 07:47:36 | 2026-12-12 07:59:57 |
-| **Total** |  |  |  |  |  |  |  | 56 | 112 | 0 | 264,650 | 11,940,137 | 61,266 | 0 | 0 | 0:10:31.713 | 0:12:26.687 | 2026-12-12 07:47:36 | 2026-12-12 07:59:57 |
+| 85c4c126-24e3-4485-bb08-b92936ed5a90 | main | Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 82 | 168 | 0 | 305,617 | 20,243,541 | 86,435 | 0 | 0 | 0:15:02.129 | 0:19:32.895 | 2026-12-12 07:47:36 | 2026-12-12 08:12:38 |
+| ab72c4ed350fcb93a | reviewer | Review Task-16 slice | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 31 | 62 | 150,233 | 0 | 3,213,177 | 32,299 | 0 | 0 | 0:06:26.074 | 0:06:34.791 | 2026-12-12 08:00:50 | 2026-12-12 08:07:00 |
+| a9d7a9b5c3cbf2d75 | security | Security review Task-16 | — | claude-opus-5-5 | high | d89259d46c805f58 | — | 17 | 34 | 94,094 | 0 | 1,247,711 | 15,968 | 0 | 0 | 0:03:11.323 | 0:03:15.956 | 2026-12-12 08:00:53 | 2026-12-12 08:03:54 |
+| **Total** |  |  |  |  |  |  |  | 130 | 264 | 244,327 | 305,617 | 24,704,429 | 134,702 | 0 | 0 | 0:24:39.526 | 0:29:23.642 | 2026-12-12 07:47:36 | 2026-12-12 08:12:38 |

@@ -10,6 +10,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   stat,
   symlink,
@@ -556,6 +557,60 @@ describe('deleting the files marked for deletion (Task-16)', () => {
       for (const f of three!) await expect(stat(f.path)).resolves.toBeDefined();
       expect(await readFile(path.join(two![0]!.folder, 'notes.txt'), 'utf8')).toBe('nobody’s');
       expect(await tree(card)).toHaveLength(before.length - (one!.length + two!.length + 2));
+    },
+    SLOW,
+  );
+
+  it(
+    'keeps a sidecar an unmarked photo of its stem could own, and a file of no real take',
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), 'import-delete-'));
+      roots.push(root);
+      const card = path.join(root, 'card');
+      await writeMockCard('lumix-s5d', card, { sessions: [1], limit: 2 });
+      const jpeg = (await readCard(card, () => undefined)).files[0]!;
+      const stem = jpeg.name.slice(0, -4);
+      // Its RAW, left without a target, and the stem's sidecar: the RAW has as good a claim.
+      await copyFile(jpeg.path, path.join(jpeg.folder, `${stem}.RW2`));
+      await writeFile(path.join(jpeg.folder, `${stem}.xmp`), 'both');
+      // A dictaphone's two recordings at two times, and an index of their common prefix.
+      const voice = path.join(card, 'VOICE');
+      await mkdir(voice);
+      for (const [name, day] of [
+        ['Rec_1.wav', 1],
+        ['Rec_2.wav', 2],
+      ] as const) {
+        await writeFile(path.join(voice, name), 'RIFF');
+        await utimes(path.join(voice, name), new Date(2026, 8, day), new Date(2026, 8, day));
+      }
+      await writeFile(path.join(voice, 'Rec.idx'), 'index');
+      const { files } = await readCard(card, () => undefined);
+      const recordings = files.filter((f) => f.folder === voice).map((f) => f.path);
+      expect(recordings).toHaveLength(2);
+
+      const result = await run({ sources: [card], events: [], marked: [jpeg.path, ...recordings] });
+      expect(result.marked).toBe(3);
+      expect((await deleteImported(result.runId!)).marked).toBe(3);
+      expect(await readFile(path.join(jpeg.folder, `${stem}.xmp`), 'utf8')).toBe('both');
+      expect(await readFile(path.join(voice, 'Rec.idx'), 'utf8')).toBe('index');
+      await expect(stat(path.join(jpeg.folder, `${stem}.RW2`))).resolves.toBeDefined();
+    },
+    SLOW,
+  );
+
+  it(
+    'refuses a mark in an event folder: the archive read as a source by mistake',
+    async () => {
+      const { root, card } = await freshCard({ sessions: [1], limit: 2 });
+      const old = path.join(root, '2026-09-27 - Alt', 'card');
+      await mkdir(path.dirname(old));
+      await rename(card, old);
+      const { files } = await readCard(old, () => undefined);
+      const check = await checkImport({ sources: [old], events: [], marked: [files[0]!.path] });
+      expect(check.checks.find((c) => c.name === 'Zum Löschen markiert')).toMatchObject({
+        ok: false,
+        detail: expect.stringMatching(/liegt in einem Event-Ordner/),
+      });
     },
     SLOW,
   );
