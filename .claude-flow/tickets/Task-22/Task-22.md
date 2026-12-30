@@ -3,7 +3,7 @@ id: Task-22
 title: 'Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers'
 scope: [infrastructure]
 type: feature
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 1500000
 depends: [Task-21]
 touches: [releases.yml]
 created: '2026-12-30T22:06+01:00'
-statusdate: '2026-12-30T22:09+01:00'
-touched: '2026-12-30T22:10+01:00'
+statusdate: '2026-12-30T22:12+01:00'
+touched: '2026-12-30T22:12+01:00'
 ---
 
 # Task-22 · Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers
@@ -73,7 +73,7 @@ only feeds) and Task-14 (1.5 M, 1.9 M actual: a narrow change with its checks); 
 
 1. Open https://github.com/p5hema2/nightvault/actions and the run of *Build & Release* this merge started.
 2. When it is green, open https://github.com/p5hema2/nightvault/releases and download
-   `Photo Culler-2.0.0-rc.1-win-x64-setup.exe`; install it on the Windows PC (close a running test copy first; the
+   `Photo.Culler-2.0.0-rc.1-win-x64-setup.exe`; install it on the Windows PC (close a running test copy first; the
    unsigned installer needs *Weitere Informationen* → *Trotzdem ausführen*).
 3. Start it from the Start menu and open *Import* once.
 
@@ -88,11 +88,29 @@ artifact, an installed app that does not start.
 
 ## Work log
 
+### 2026-12-30 — the entry names 2.0.0-rc.1 at 0857aa9, reviews clean
+
+- Lane-1: `releases.yml` holds `version: 2.0.0-rc.1` and `commit: 0857aa9121c8e60b7484de45d65120b986c910cf`, the tip
+  of `origin/main` and Task-21's fix. Nothing else changed. No agent is listed for the area, so the session wrote it.
+- `release-entry.mjs` reads the entry, and `newer` accepts it against `1.8.2` and every `v*` tag; the commit is on
+  `main`; no tag or Release `v2.0.0-rc.1` exists.
+- `pnpm format:check`, `lint`, `typecheck`, `test`, `build`, `validate:builder` and `verify:path-order` green here. The
+  hosted Windows and macOS runners are not reproduced here: the release's own checks are their first run since the
+  import was built, and a red one publishes nothing.
+- Reviews of e97ac74: reviewer and security, nothing that blocks. Corrected from them: the installer's name in the UAT
+  (GitHub writes the space of an asset name as a dot). No external reviewer is configured.
+- Security named three low findings older than this ticket and outside it, left as they are: a real lens serial in
+  `packages/image-utils/src/__tests__/focus.test.ts` (public since `v1.8.0`, not in the app), the operator's own folder
+  as the default `importRoot` in `apps/desktop/src/main/store.ts`, and third-party actions in `build.yml` pinned to
+  tags, not to a sha.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 37a99552-49c6-4d55-a96d-f33d609450db | main | Task-22 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 5 | 10 | 0 | 108,827 | 452,233 | 2,258 | 0 | 0 | 0:00:20.740 | 0:00:32.188 | 2026-12-30 21:09:57 | 2026-12-30 21:10:17 |
-| **Total** |  |  |  |  |  |  |  | 5 | 10 | 0 | 108,827 | 452,233 | 2,258 | 0 | 0 | 0:00:20.740 | 0:00:32.188 | 2026-12-30 21:09:57 | 2026-12-30 21:10:17 |
+| 37a99552-49c6-4d55-a96d-f33d609450db | main | Task-22 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 9 | 20 | 0 | 116,056 | 993,096 | 3,892 | 0 | 0 | 0:00:36.815 | 0:00:49.837 | 2026-12-30 21:09:57 | 2026-12-30 21:12:23 |
+| a5e5848750f45a152 | reviewer | Review Task-22 release entry | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 8 | 16 | 111,837 | 0 | 600,288 | 10,641 | 0 | 0 | 0:01:29.769 | 0:01:43.774 | 2026-12-30 21:10:40 | 2026-12-30 21:12:16 |
+| a3433237e0589f380 | security | Security review Task-22 entry | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 9 | 18 | 106,560 | 0 | 741,366 | 11,107 | 0 | 0 | 0:01:33.225 | 0:01:52.544 | 2026-12-30 21:10:44 | 2026-12-30 21:12:27 |
+| **Total** |  |  |  |  |  |  |  | 26 | 54 | 218,397 | 116,056 | 2,334,750 | 25,640 | 0 | 0 | 0:03:39.809 | 0:04:26.155 | 2026-12-30 21:09:57 | 2026-12-30 21:12:27 |
