@@ -1,17 +1,4 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": [
-    {
-      "id": "Task-21",
-      "lane": "DESKTOP-BFCGO7I/lane-1",
-      "user": "martin-hess",
-      "section": "Import",
-      "since": "2026-12-30T21:05:51.000Z",
-      "branch": "feat/task-21-mock-card-the-mixed-card-test-no-longer",
-      "size": "XS",
-      "status": "wip",
-      "pr": "-",
-      "title": "Mock card: the mixed-card test no longer times out on the Windows runner"
-    }
-  ]
+  "claims": []
 }
