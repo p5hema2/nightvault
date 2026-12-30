@@ -3,7 +3,7 @@ id: Task-22
 title: 'Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers'
 scope: [infrastructure]
 type: feature
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 1500000
 depends: [Task-21]
 touches: [releases.yml]
 created: '2026-12-30T22:06+01:00'
-statusdate: '2026-12-30T22:06+01:00'
-touched: '2026-12-30T22:06+01:00'
+statusdate: '2026-12-30T22:09+01:00'
+touched: '2026-12-30T22:09+01:00'
 ---
 
 # Task-22 · Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers
