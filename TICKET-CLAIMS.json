@@ -1,4 +1,17 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": []
+  "claims": [
+    {
+      "id": "Task-22",
+      "lane": "DESKTOP-BFCGO7I/lane-1",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-30T21:09:38.000Z",
+      "branch": "feat/task-22-release-2-0-0-rc-1-the-first-release",
+      "size": "XS",
+      "status": "wip",
+      "pr": "-",
+      "title": "Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers"
+    }
+  ]
 }
