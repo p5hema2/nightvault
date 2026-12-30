@@ -3,7 +3,7 @@ id: Task-21
 title: 'Mock card: the mixed-card test no longer times out on the Windows runner'
 scope: [quality]
 type: bug
-status: wip
+status: uat
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 1500000
 depends: [Task-1]
 touches: [packages/mock-card/src/__tests__/write.test.ts]
 created: '2026-12-30T22:03+01:00'
-statusdate: '2026-12-30T22:05+01:00'
-touched: '2026-12-30T22:06+01:00'
+statusdate: '2026-12-30T22:07+01:00'
+touched: '2026-12-30T22:07+01:00'
 ---
 
 # Task-21 · Mock card: the mixed-card test no longer times out on the Windows runner
@@ -79,11 +79,22 @@ SOUND` is listed as passed.
 
 ## Work log
 
+### 2026-12-30 — the mixed-card test has 60 s, reviews clean
+
+- Lane-1: `writes the mixed card with only DCIM and SOUND` passes `60_000` as the third argument of `it`, as its
+  siblings do; no assertion and no other test changed. No agent is listed for the area, so the session built it.
+- `pnpm format:check`, `lint`, `typecheck` and `test` green here (mock-card 18 of 18, the mixed-card test in 112 ms).
+  The hosted Windows runner cannot be reproduced on this machine: that it passes there is shown by the release's
+  checks (UAT).
+- Reviews of 8cde553: reviewer and security, no findings. No external reviewer is configured.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 446c82aa-4063-4ea8-ab2f-6507dccd4945 | main | Task-21 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 4 | 8 | 0 | 95,149 | 316,876 | 1,309 | 0 | 0 | 0:00:12.329 | 0:00:23.315 | 2026-12-30 21:06:09 | 2026-12-30 21:06:18 |
-| **Total** |  |  |  |  |  |  |  | 4 | 8 | 0 | 95,149 | 316,876 | 1,309 | 0 | 0 | 0:00:12.329 | 0:00:23.315 | 2026-12-30 21:06:09 | 2026-12-30 21:06:18 |
+| 446c82aa-4063-4ea8-ab2f-6507dccd4945 | main | Task-21 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 8 | 18 | 0 | 101,499 | 793,534 | 3,000 | 0 | 0 | 0:00:28.994 | 0:00:42.252 | 2026-12-30 21:06:09 | 2026-12-30 21:07:00 |
+| a5f664e2f7081a41c | reviewer | Review Task-21 one-line diff | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 3 | 6 | 63,420 | 0 | 111,188 | 1,426 | 0 | 0 | 0:00:13.409 | 0:00:14.301 | 2026-12-30 21:06:47 | 2026-12-30 21:06:59 |
+| a7b9ed6d847a04732 | security | Security review of Task-21 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 3 | 6 | 58,259 | 0 | 111,968 | 1,433 | 0 | 0 | 0:00:14.660 | 0:00:15.599 | 2026-12-30 21:06:50 | 2026-12-30 21:07:02 |
+| **Total** |  |  |  |  |  |  |  | 14 | 30 | 121,679 | 101,499 | 1,016,690 | 5,859 | 0 | 0 | 0:00:57.063 | 0:01:12.152 | 2026-12-30 21:06:09 | 2026-12-30 21:07:02 |
