@@ -1,0 +1,95 @@
+---
+id: Task-22
+title: 'Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers'
+scope: [infrastructure]
+type: feature
+status: todo
+prio: P1
+target_version:
+milestone:
+released_in:
+effort: XS
+estimate: 1500000
+depends: [Task-21]
+touches: [releases.yml]
+created: '2026-12-30T22:06+01:00'
+statusdate: '2026-12-30T22:06+01:00'
+touched: '2026-12-30T22:06+01:00'
+---
+
+# Task-22 · Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers
+
+[Intro](#intro) · [User Story](#user-story) · [Acceptance Criteria](#acceptance-criteria) · [Demarcation](#demarcation) · [Developer Notice](#developer-notice) · [UAT](#uat) · [Needs input](#needs-input) · [Work log](#work-log) · [Agent Breakdown](#agent-breakdown)
+
+## Intro
+
+Martin, 2026-12-30, after a local installer was built under WSL: a build through the existing GitHub pipeline is
+better — he wants the release `2.0.0-rc.1`. It is the first release since `v1.8.2` (2026-08-31) and the first with
+the import (Task-1 to Task-20). The repository is public: the Release and its installers are public, and
+`build.yml` sets no prerelease flag, so `2.0.0-rc.1` may show as *Latest* — Martin was told and chose it.
+
+How a release is asked for: `CLAUDE.md`, "Release process", and `.claude-flow/rules/project/DEPLOY.md` — a pull
+request that changes `version` and `commit` in `releases.yml`, landed like any change; `build.yml` then checks on macOS
+and Windows, packages, tags `v2.0.0-rc.1` and publishes the Release with its six artifacts.
+
+## User Story
+
+As Martin, I want an installer of nightvault built and published by the release pipeline, so that I install a
+version with a number that names the commit it was built from, checked on Windows and macOS.
+
+## Acceptance Criteria
+
+- **The entry:** `releases.yml` holds `version: 2.0.0-rc.1` and `commit:` the full sha of the newest commit on
+  `origin/main` when this ticket is built — it holds Task-21's fix of the Windows test timeout. Nothing else in the
+  file changes but its comments, if at all.
+- **The reader accepts it:** `.github/scripts/release-entry.mjs` reads the entry without an error (version above
+  `1.8.2` and every `v*` tag; commit on `main`).
+- **Nothing else changes:** no version in any `package.json` (`apps/desktop` stays `0.0.0-dev`), no workflow, no tag
+  pushed by hand.
+- After the merge, the run of *Build & Release* is reported in the work log: its URL and how it ended. A run that
+  fails is reported with the failing step, not retried blindly; a failure in the checks is a ticket of its own.
+
+## Demarcation
+
+Touches: `releases.yml` only. Not touched: the workflows, the app's name (`productName` stays *Photo Culler*), signing,
+`package.json` versions.
+
+## Developer Notice
+
+**Model:** the last entry of `releases.yml` (`1.8.2`) and the commit that wrote it; the rules in `CLAUDE.md`,
+"Release process" (two keys, a comment on a line of its own, `commit` 7 to 40 lowercase hex, full sha preferred).
+
+- Task-21 must have landed first (this ticket depends on it): without it the Windows checks may time out in the
+  mock-card test and the release builds nothing.
+- The run starts on the merge of this ticket's pull request; it takes about 15 to 20 minutes. Check it with
+  `gh run list --workflow build.yml` and `gh run view`.
+
+**Estimate:** 1.5 M W at `high`, size XS. Comparables: Task-8 (3 M estimated, 2.5 M actual: it built the pipeline this
+only feeds) and Task-14 (1.5 M, 1.9 M actual: a narrow change with its checks); two lines and a run to watch.
+
+## UAT
+
+**What to do:**
+
+1. Open https://github.com/p5hema2/nightvault/actions and the run of *Build & Release* this merge started.
+2. When it is green, open https://github.com/p5hema2/nightvault/releases and download
+   `Photo Culler-2.0.0-rc.1-win-x64-setup.exe`; install it on the Windows PC (close a running test copy first; the
+   unsigned installer needs *Weitere Informationen* → *Trotzdem ausführen*).
+3. Start it from the Start menu and open *Import* once.
+
+**What is correct:** one run, its first job naming `2.0.0-rc.1` and the commit; the checks pass on macOS and Windows;
+the tag `v2.0.0-rc.1` points to the named commit; the Release carries the six artifacts; the installed app starts,
+shows the Photo Culler icon and the import view with its four columns.
+
+**What would be wrong:** no run, a run that stops in `decide`, a tag without a Release or a Release missing an
+artifact, an installed app that does not start.
+
+## Needs input
+
+## Work log
+
+## Agent Breakdown
+
+_Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
+
+_No agent runs recorded._
