@@ -14,7 +14,7 @@ depends: [Task-1]
 touches: [packages/mock-card/src/__tests__/write.test.ts]
 created: '2026-12-30T22:03+01:00'
 statusdate: '2026-12-30T22:05+01:00'
-touched: '2026-12-30T22:05+01:00'
+touched: '2026-12-30T22:06+01:00'
 ---
 
 # Task-21 · Mock card: the mixed-card test no longer times out on the Windows runner
@@ -83,4 +83,7 @@ SOUND` is listed as passed.
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 446c82aa-4063-4ea8-ab2f-6507dccd4945 | main | Task-21 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 4 | 8 | 0 | 95,149 | 316,876 | 1,309 | 0 | 0 | 0:00:12.329 | 0:00:23.315 | 2026-12-30 21:06:09 | 2026-12-30 21:06:18 |
+| **Total** |  |  |  |  |  |  |  | 4 | 8 | 0 | 95,149 | 316,876 | 1,309 | 0 | 0 | 0:00:12.329 | 0:00:23.315 | 2026-12-30 21:06:09 | 2026-12-30 21:06:18 |

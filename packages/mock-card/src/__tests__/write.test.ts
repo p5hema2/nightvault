@@ -109,7 +109,7 @@ describe('writeMockCard', () => {
     ).toHaveLength(21);
     expect(sound).toHaveLength(21);
     expect((await readdir(join(dir, 'DCIM'))).length).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it('writes the video cameras’ cards, reading back as recorded', async () => {
     const pocket = await buildAndCheck('dji-pocket3', {}, join(root, 'pocket3'));
