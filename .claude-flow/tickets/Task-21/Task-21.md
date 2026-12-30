@@ -3,7 +3,7 @@ id: Task-21
 title: 'Mock card: the mixed-card test no longer times out on the Windows runner'
 scope: [quality]
 type: bug
-status: todo
+status: wip
 prio: P1
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 1500000
 depends: [Task-1]
 touches: [packages/mock-card/src/__tests__/write.test.ts]
 created: '2026-12-30T22:03+01:00'
-statusdate: '2026-12-30T22:03+01:00'
-touched: '2026-12-30T22:03+01:00'
+statusdate: '2026-12-30T22:05+01:00'
+touched: '2026-12-30T22:05+01:00'
 ---
 
 # Task-21 · Mock card: the mixed-card test no longer times out on the Windows runner
