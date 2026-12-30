@@ -14,7 +14,7 @@ depends: [Task-21]
 touches: [releases.yml]
 created: '2026-12-30T22:06+01:00'
 statusdate: '2026-12-30T22:09+01:00'
-touched: '2026-12-30T22:09+01:00'
+touched: '2026-12-30T22:10+01:00'
 ---
 
 # Task-22 · Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers
@@ -92,4 +92,7 @@ artifact, an installed app that does not start.
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 37a99552-49c6-4d55-a96d-f33d609450db | main | Task-22 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 5 | 10 | 0 | 108,827 | 452,233 | 2,258 | 0 | 0 | 0:00:20.740 | 0:00:32.188 | 2026-12-30 21:09:57 | 2026-12-30 21:10:17 |
+| **Total** |  |  |  |  |  |  |  | 5 | 10 | 0 | 108,827 | 452,233 | 2,258 | 0 | 0 | 0:00:20.740 | 0:00:32.188 | 2026-12-30 21:09:57 | 2026-12-30 21:10:17 |
