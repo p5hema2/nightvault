@@ -1,4 +1,17 @@
 {
   "$schema": "./schemas/ticket-claims.schema.json",
-  "claims": []
+  "claims": [
+    {
+      "id": "Task-23",
+      "lane": "DESKTOP-BFCGO7I/lane-1",
+      "user": "martin-hess",
+      "section": "Import",
+      "since": "2026-12-31T00:16:49.000Z",
+      "branch": "feat/task-23-import-the-share-column-is-removed",
+      "size": "S",
+      "status": "wip",
+      "pr": "-",
+      "title": "Import: the share column is removed, because events are imported straight into the share"
+    }
+  ]
 }
