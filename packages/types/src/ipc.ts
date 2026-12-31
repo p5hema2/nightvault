@@ -14,8 +14,6 @@ import type {
   EventTotals,
   ImportDrive,
   ExistingEvent,
-  ShareListing,
-  EventColumn,
   EventRenameResult,
   ImportPlanRequest,
   ImportPlanResult,
@@ -71,11 +69,9 @@ export const IPC_CHANNELS = {
   READ_PREVIEW_THUMB_SOURCE: 'import:preview-thumb-source',
   /** The event folders under the import root, with their capture-time spans. Reads only. */
   LIST_EVENTS: 'import:list-events',
-  /** The event folders of the share folder, by name; an unreadable one says why. Reads only. */
-  LIST_SHARE: 'import:list-share',
   /** What event folders hold, counted and sized by file type. Reads only. */
   EVENT_TOTALS: 'import:event-totals',
-  /** Rename one existing event folder of the target or the share, in place. */
+  /** Rename one existing event folder of the target, in place. */
   RENAME_EVENT_FOLDER: 'import:rename-event-folder',
   /** The plan of an import into one event folder. Writes nothing. */
   PLAN_IMPORT: 'import:plan',
@@ -145,8 +141,6 @@ export interface SessionConfig {
   focusPeakingThreshold: number;
   /** Where event folders are created by an import. */
   importRoot: string;
-  /** The share folder the import view shows beside the target, read only; '' for none. */
-  importShareRoot: string;
   /** Minutes without a capture that start a new session, 1-1440. */
   importGapMinutes: number;
 }
@@ -523,20 +517,14 @@ export interface ElectronAPI {
    * names in its `Photo/`, `Video/`, `Audio/` and their device folders. `readdir` only; an unreadable root gives none.
    */
   listEvents: (root: string) => Promise<ExistingEvent[]>;
-  /** The `YYYY-MM-DD - Event` folders directly under the share folder `root`. `readdir` only. */
-  listShare: (root: string) => Promise<ShareListing>;
   /** What each of `folders` holds, counted and sized by file type. Reads only. */
   eventTotals: (folders: string[]) => Promise<EventTotals[]>;
   /**
-   * Rename the event folder `folder` of the target or the share root, as the settings name it, to
-   * `name` (`YYYY-MM-DD - Event`), in place and as a whole. Never onto another folder; refused while
+   * Rename the event folder `folder` of the target root, as the settings name it, to `name`
+   * (`YYYY-MM-DD - Event`), in place and as a whole. Never onto another folder; refused while
    * a copy runs or the last run's copies in it still wait for their delete.
    */
-  renameEventFolder: (
-    column: EventColumn,
-    folder: string,
-    name: string,
-  ) => Promise<EventRenameResult>;
+  renameEventFolder: (folder: string, name: string) => Promise<EventRenameResult>;
   /** What importing files into an event folder would do. Reads only; nothing is written. */
   planImport: (request: ImportPlanRequest) => Promise<ImportPlanResult>;
   /** The preflight of a copy into every event folder of the run. Writes only probe files it removes. */

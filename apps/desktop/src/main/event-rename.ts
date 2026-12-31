@@ -9,10 +9,10 @@ import {
 import { isSameFile } from './rename';
 
 /**
- * Rename one existing event folder of the import's target or share root, in place and as a whole
- * (Task-19). `root` is the column's root as the settings name it, read by the caller in main; the
- * folder and the name come from the renderer, so they are input: the folder must be a directory
- * directly in `root` named `YYYY-MM-DD - Event`, and the new name pass `eventFolderNameProblem`.
+ * Rename one existing event folder of the import's target root, in place and as a whole
+ * (Task-19). `root` is that root as the settings name it, read by the caller in main; the folder
+ * and the name come from the renderer, so they are input: the folder must be a directory directly
+ * in `root` named `YYYY-MM-DD - Event`, and the new name pass `eventFolderNameProblem`.
  * `held` says why the import's run holds the folder now (`importHolds`).
  *
  * Never onto another folder. `fs.rename` replaces an EMPTY directory silently on POSIX (Windows
@@ -39,7 +39,7 @@ export async function renameEventFolder(
   const src = path.resolve(folder);
   const old = path.basename(src);
   if (path.dirname(src) !== dir || !parseEventFolderName(old)) {
-    return refuse('kein Eventordner dieser Spalte');
+    return refuse('kein Eventordner des Ziels');
   }
   const problem = eventFolderNameProblem(name);
   if (problem) return refuse(problem);

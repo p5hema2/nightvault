@@ -17,10 +17,12 @@ das gebündelte ExifTool `win/` und `mac/` ist per `.gitignore` ausgeschlossen).
 - **Zum Löschen markieren** (Task-16, 2026-12-12): eine ganze Session (Ziel *Löschen*) oder einzelne Dateien in ihrer
   Vorschau werden nie kopiert und mit *Originale löschen* von der Karte gelöscht, mit ihren Begleitdateien, obwohl es
   von ihnen keine Kopie gibt. Wächter ist dann allein Größe und Änderungszeit wie beim Einlesen.
-- **Event-Ordner umbenennen** (Task-19, 2026-12-12): ein vorhandener Event-Ordner des Ziels oder des Shares wird in
+- **Event-Ordner umbenennen** (Task-19, 2026-12-12): ein vorhandener Event-Ordner des Ziels wird in
   seiner Box umbenannt (✎), als Ganzes und an Ort und Stelle, nur auf einen gültigen `YYYY-MM-DD - Event`-Namen und nie
-  auf einen Ordner, den es schon gibt. Das ist das **einzige**, was die App je in den Share schreibt, und nur auf
-  Martins Druck hin; Kopieren in den Share gibt es weiter nicht.
+  auf einen Ordner, den es schon gibt, und nur auf Martins Druck hin.
+- **Import direkt in den Share** (Task-23, 2026-12-30): neue Events werden ab jetzt direkt in den Share importiert, das
+  Ziel ist `G:\Meine Ablage\Aufnahmen` (Google Drive for desktop), nicht mehr `D:\Aufnahmen\Zu Bearbeiten`. Die
+  Share-Spalte des Imports (Task-17) entfällt damit; sie zeigte sonst das Ziel ein zweites Mal.
 - Reihenfolge: **Import** (Lumix → X8 → DJI-Kameras), **danach** die Übersicht.
 - **Der Import ist geräte-agnostisch.** Er weiß vorher nicht, welche Karte steckt, sondern sieht sich **jede Datei**
   an (Dateityp, `Make`/`Model`, `Encoder`, `Originator`, Seriennummer, Begleitdateien) und ordnet sie zu: Foto →
@@ -75,12 +77,11 @@ Ein Golden-Test hält das Ergebnis deckungsgleich mit der Perl-Engine.
 ```
 Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
   → Import: Einlesen → Sessions → Event wählen/benennen → Prüfen → Kopieren (MD5) → Originale löschen
-      Ziel: D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Photo\<Gerät>\   (Fotos)
-            D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Video\<Gerät>\   (Videos, mit LRF/LRV/THM)
-            D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Audio\<Gerät>\   (WAV, mit .bin)
+      Ziel: G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\Photo\<Gerät>\   (Fotos)
+            G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\Video\<Gerät>\   (Videos, mit LRF/LRV/THM)
+            G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\Audio\<Gerät>\   (WAV, mit .bin)
   → öffnet direkt im Culler (Thumbnails werden vorgewärmt) → bewerten → aussortieren
-  → fertig auf G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\
-  → Übersicht: welches Event ist neu / in Arbeit (bewertet?) / fertig auf G: / nur auf G:
+  → Übersicht: welches Event ist neu / in Arbeit (bewertet?) / fertig (siehe offene Fragen, Task-23)
 ```
 
 ## 4. Bauabschnitte
@@ -127,3 +128,6 @@ Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
 
 - Dateinamen für Audio: Vorschlag Startzeit + Spur, z. B. `2026-11-14 20-45-02-952 MIX.wav`.
 - Die DJI-Karte für die Mock-Struktur folgt.
+- **P5 nach Task-23:** Neue Events liegen von Anfang an auf G:. Woran erkennt die Übersicht dann *fertig* (bisher: „auf
+  G:“)? Und der Culler legt beim Öffnen eines importierten Events Thumbnails und Ergebnisdatei (`.photo-culler-*`) neben
+  die Fotos, jetzt also in den Share, während P5 das für G: ausschließt.

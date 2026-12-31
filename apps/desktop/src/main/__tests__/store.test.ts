@@ -71,8 +71,6 @@ describe('store', () => {
         // The import's defaults: Martin's folder for events still to edit, and the
         // 90-minute session gap legacy/rename-by-date used.
         importRoot: 'D:\\Aufnahmen\\Zu Bearbeiten',
-        // No share folder until one is chosen: the column then offers the choice (Task-17).
-        importShareRoot: '',
         importGapMinutes: 90,
       });
     });
@@ -85,6 +83,17 @@ describe('store', () => {
       expect(session.lastFolderPath).toBe('/some/path');
       expect(session.thumbnailSize).toBe('large');
       expect(session.groupingThresholdMs).toBe(5000);
+    });
+  });
+
+  describe('a setting of an older version', () => {
+    it('ignores a stored importShareRoot, the removed share column’s (Task-23)', () => {
+      mockStoreData['importShareRoot'] = 'G:\\Share';
+
+      expect(getSession()).not.toHaveProperty('importShareRoot');
+      updateSession({ importRoot: '/target' });
+      expect(getSession().importRoot).toBe('/target');
+      expect(mockStoreData['importShareRoot']).toBe('G:\\Share');
     });
   });
 
