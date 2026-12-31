@@ -77,12 +77,11 @@ Ein Golden-Test hält das Ergebnis deckungsgleich mit der Perl-Engine.
 ```
 Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
   → Import: Einlesen → Sessions → Event wählen/benennen → Prüfen → Kopieren (MD5) → Originale löschen
-      Ziel: D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Photo\<Gerät>\   (Fotos)
-            D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Video\<Gerät>\   (Videos, mit LRF/LRV/THM)
-            D:\Aufnahmen\Zu Bearbeiten\YYYY-MM-DD - Event\Audio\<Gerät>\   (WAV, mit .bin)
+      Ziel: G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\Photo\<Gerät>\   (Fotos)
+            G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\Video\<Gerät>\   (Videos, mit LRF/LRV/THM)
+            G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\Audio\<Gerät>\   (WAV, mit .bin)
   → öffnet direkt im Culler (Thumbnails werden vorgewärmt) → bewerten → aussortieren
-  → fertig auf G:\Meine Ablage\Aufnahmen\YYYY-MM-DD - Event\
-  → Übersicht: welches Event ist neu / in Arbeit (bewertet?) / fertig auf G: / nur auf G:
+  → Übersicht: welches Event ist neu / in Arbeit (bewertet?) / fertig (siehe offene Fragen, Task-23)
 ```
 
 ## 4. Bauabschnitte
@@ -129,3 +128,6 @@ Karte einstecken (F: Lumix · H: TASCAM · DJI · GoPro)
 
 - Dateinamen für Audio: Vorschlag Startzeit + Spur, z. B. `2026-11-14 20-45-02-952 MIX.wav`.
 - Die DJI-Karte für die Mock-Struktur folgt.
+- **P5 nach Task-23:** Neue Events liegen von Anfang an auf G:. Woran erkennt die Übersicht dann *fertig* (bisher: „auf
+  G:“)? Und der Culler legt beim Öffnen eines importierten Events Thumbnails und Ergebnisdatei (`.photo-culler-*`) neben
+  die Fotos, jetzt also in den Share, während P5 das für G: ausschließt.

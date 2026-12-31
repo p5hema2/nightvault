@@ -14,7 +14,7 @@ depends: [Task-19]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts, packages/types/src/ipc.ts]
 created: '2026-12-30T22:55+01:00'
 statusdate: '2026-12-31T01:16+01:00'
-touched: '2026-12-31T01:21+01:00'
+touched: '2026-12-31T01:23+01:00'
 ---
 
 # Task-23 · Import: the share column is removed, because events are imported straight into the share
@@ -111,11 +111,29 @@ Built by the session itself (no area agent in this project), after Task-17's and
 - **Checks:** `pnpm typecheck`, `pnpm lint` (0 errors), `pnpm format:check` and `pnpm test` green. No external reviewer is
   configured.
 
+### 2026-12-31 — reviewed, one document fixed
+
+The `reviewer` and the `security` agent read `3107deb`; neither found a defect in the code. The security agent also
+loaded a session file with an old `importShareRoot` in the installed `conf`: it loads, and the key stays unread.
+
+- **Fixed:** `docs/nightvault-plan.md`, section 3, still named `D:\Aufnahmen\Zu Bearbeiten` as the target. The overview's
+  (P5) dependence on "finished = on G:" is recorded there under *Offene Fragen*; it blocks nothing here.
+- **Not changed, for Martin:**
+  - The culler writes `.photo-culler-results.json` and `.photo-culler-thumbs/` beside the photos, so opening an imported
+    event now puts them into the share.
+  - *Originale löschen* rests on a copy read back from the local drive; it does not prove that Google Drive has uploaded
+    it.
+  - While a slow Drive is being listed the target says *Noch keine Events in …*, as it does when Drive is offline.
+  - `ARCHITECTURE-GOAL.md` still reserves writing to `G:\Meine Ablage\Aufnahmen` for the operator; this ticket is that
+    decision for the import.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 573d8db5-5e7f-46e3-8115-02edf647664b | main | Task-23 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 13 | 26 | 0 | 235,751 | 2,165,031 | 20,245 | 0 | 0 | 0:02:26.706 | 0:04:05.711 | 2026-12-31 00:17:12 | 2026-12-31 00:21:14 |
-| **Total** |  |  |  |  |  |  |  | 13 | 26 | 0 | 235,751 | 2,165,031 | 20,245 | 0 | 0 | 0:02:26.706 | 0:04:05.711 | 2026-12-31 00:17:12 | 2026-12-31 00:21:14 |
+| 573d8db5-5e7f-46e3-8115-02edf647664b | main | Task-23 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 19 | 42 | 0 | 253,826 | 3,766,608 | 24,017 | 0 | 0 | 0:02:59.535 | 0:04:48.065 | 2026-12-31 00:17:12 | 2026-12-31 00:23:05 |
+| a4267b49a18e4e361 | reviewer | Review Task-23 slice | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 6 | 12 | 147,440 | 0 | 489,870 | 8,420 | 0 | 0 | 0:01:14.575 | 0:01:15.826 | 2026-12-31 00:21:45 | 2026-12-31 00:22:52 |
+| af98377ea9b855792 | security | Security review Task-23 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 5 | 10 | 92,391 | 0 | 298,865 | 5,284 | 0 | 0 | 0:00:43.512 | 0:00:44.504 | 2026-12-31 00:21:49 | 2026-12-31 00:22:27 |
+| **Total** |  |  |  |  |  |  |  | 30 | 64 | 239,831 | 253,826 | 4,555,343 | 37,721 | 0 | 0 | 0:04:57.622 | 0:06:48.395 | 2026-12-31 00:17:12 | 2026-12-31 00:23:05 |
