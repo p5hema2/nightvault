@@ -14,7 +14,7 @@ depends: [Task-21]
 touches: [releases.yml]
 created: '2026-12-30T22:06+01:00'
 statusdate: '2026-12-30T22:12+01:00'
-touched: '2026-12-30T22:12+01:00'
+touched: '2026-12-31T01:15+01:00'
 ---
 
 # Task-22 · Release 2.0.0-rc.1: the first release with the import, as Windows and macOS installers
@@ -103,6 +103,17 @@ artifact, an installed app that does not start.
   `packages/image-utils/src/__tests__/focus.test.ts` (public since `v1.8.0`, not in the app), the operator's own folder
   as the default `importRoot` in `apps/desktop/src/main/store.ts`, and third-party actions in `build.yml` pinned to
   tags, not to a sha.
+
+### 2026-12-31 — v2.0.0-rc.1 is published, on the run's second attempt
+
+- Merged as d929bde. The run of *Build & Release*: https://github.com/p5hema2/nightvault/actions/runs/52841150915.
+- **Attempt 1 failed** in `checks / build (macos-latest)`, before its first step: GitHub had no macOS runner for it for
+  15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts", capacity constraints).
+  The Windows checks passed, Task-21's test among them; packaging and release were skipped, no tag was created.
+- The cause lay with GitHub, not in the code, so the lane re-ran the failed jobs once (`gh run rerun --failed`).
+- **Attempt 2 is green:** the macOS checks, both packagings and `release`. The tag `v2.0.0-rc.1` points to 0857aa9, and
+  https://github.com/p5hema2/nightvault/releases/tag/v2.0.0-rc.1 carries the six artifacts. It shows as *Latest*.
+  The installers were not started here: that is the UAT.
 
 ## Agent Breakdown
 
