@@ -3,7 +3,7 @@ id: Task-23
 title: 'Import: the share column is removed, because events are imported straight into the share'
 scope: [implementation]
 type: feature
-status: wip
+status: uat
 prio: P2
 target_version:
 milestone:
@@ -13,7 +13,7 @@ estimate: 3000000
 depends: [Task-19]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts, packages/types/src/ipc.ts]
 created: '2026-12-30T22:55+01:00'
-statusdate: '2026-12-31T01:16+01:00'
+statusdate: '2026-12-31T01:23+01:00'
 touched: '2026-12-31T01:23+01:00'
 ---
 
@@ -127,13 +127,17 @@ loaded a session file with an old `importShareRoot` in the installed `conf`: it 
   - `ARCHITECTURE-GOAL.md` still reserves writing to `G:\Meine Ablage\Aufnahmen` for the operator; this ticket is that
     decision for the import.
 
+### 2026-12-31 — second review clean, at uat
+
+The `reviewer` read the fix (`3107deb..895b396`): settled, nothing new. The `## UAT` stands as filed.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
 | Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 573d8db5-5e7f-46e3-8115-02edf647664b | main | Task-23 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 19 | 42 | 0 | 253,826 | 3,766,608 | 24,017 | 0 | 0 | 0:02:59.535 | 0:04:48.065 | 2026-12-31 00:17:12 | 2026-12-31 00:23:05 |
-| a4267b49a18e4e361 | reviewer | Review Task-23 slice | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 6 | 12 | 147,440 | 0 | 489,870 | 8,420 | 0 | 0 | 0:01:14.575 | 0:01:15.826 | 2026-12-31 00:21:45 | 2026-12-31 00:22:52 |
+| 573d8db5-5e7f-46e3-8115-02edf647664b | main | Task-23 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 21 | 46 | 0 | 257,229 | 4,322,852 | 25,331 | 0 | 0 | 0:03:10.871 | 0:04:59.533 | 2026-12-31 00:17:12 | 2026-12-31 00:23:18 |
+| a4267b49a18e4e361 | reviewer | Review Task-23 slice | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 8 | 18 | 156,169 | 0 | 787,763 | 9,671 | 0 | 0 | 0:01:26.572 | 0:01:28.033 | 2026-12-31 00:21:45 | 2026-12-31 00:23:29 |
 | af98377ea9b855792 | security | Security review Task-23 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 5 | 10 | 92,391 | 0 | 298,865 | 5,284 | 0 | 0 | 0:00:43.512 | 0:00:44.504 | 2026-12-31 00:21:49 | 2026-12-31 00:22:27 |
-| **Total** |  |  |  |  |  |  |  | 30 | 64 | 239,831 | 253,826 | 4,555,343 | 37,721 | 0 | 0 | 0:04:57.622 | 0:06:48.395 | 2026-12-31 00:17:12 | 2026-12-31 00:23:05 |
+| **Total** |  |  |  |  |  |  |  | 34 | 74 | 248,560 | 257,229 | 5,409,480 | 40,286 | 0 | 0 | 0:05:20.955 | 0:07:12.070 | 2026-12-31 00:17:12 | 2026-12-31 00:23:29 |
