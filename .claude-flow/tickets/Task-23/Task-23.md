@@ -3,7 +3,7 @@ id: Task-23
 title: 'Import: the share column is removed, because events are imported straight into the share'
 scope: [implementation]
 type: feature
-status: todo
+status: wip
 prio: P2
 target_version:
 milestone:
@@ -13,8 +13,8 @@ estimate: 3000000
 depends: [Task-19]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts, packages/types/src/ipc.ts]
 created: '2026-12-30T22:55+01:00'
-statusdate: '2026-12-30T22:55+01:00'
-touched: '2026-12-30T22:56+01:00'
+statusdate: '2026-12-31T01:16+01:00'
+touched: '2026-12-31T01:16+01:00'
 ---
 
 # Task-23 · Import: the share column is removed, because events are imported straight into the share
