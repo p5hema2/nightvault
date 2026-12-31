@@ -13,12 +13,12 @@ import type { OpenFolderResult } from '@photo-culler/types';
  *
  * On macOS a directory is not enough: a bundle (`X.app`, a `.prefPane`, a `.workflow`) IS a
  * directory, and `openPath` hands it to LaunchServices, which starts or installs it as a double
- * click would. The share is laid out by hand and `2026-10-31 - Set.app` matches the event pattern,
- * so there the REAL path is asked whether it is one — by the extensions LaunchServices runs or
- * installs a bundle by, or a `Contents/Info.plist` inside, which every other launchable bundle
- * carries — and that real path is what is opened, so a link cannot be turned meanwhile. Only
- * there: Windows and Linux open any directory as a folder, and Node's `realpath` has a record of
- * failing on virtual drive letters, where a share box would then read as gone.
+ * click would. The target holds folders laid out by hand too, and `2026-10-31 - Set.app` matches
+ * the event pattern, so there the REAL path is asked whether it is one — by the extensions
+ * LaunchServices runs or installs a bundle by, or a `Contents/Info.plist` inside, which every other
+ * launchable bundle carries — and that real path is what is opened, so a link cannot be turned
+ * meanwhile. Only there: Windows and Linux open any directory as a folder, and Node's `realpath`
+ * has a record of failing on virtual drive letters, where an event's box would then read as gone.
  */
 export async function openFolder(
   folderPath: string,

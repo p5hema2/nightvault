@@ -57,8 +57,6 @@ export type {
   ImportDestination,
   ImportDrive,
   ExistingEvent,
-  ShareListing,
-  EventColumn,
   EventRenameResult,
   EventTotals,
   TypeTotal,

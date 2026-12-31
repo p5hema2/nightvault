@@ -45,7 +45,6 @@ import type {
   ImportRunEvent,
   ImportRunRequest,
   ImportRunResult,
-  ShareListing,
 } from '@photo-culler/types';
 import {
   DESTINATIONS,
@@ -552,12 +551,18 @@ async function namesIn(dir: string): Promise<string[]> {
  * unreadable root gives none — the root may be typed half-way.
  */
 export async function listEvents(root: string): Promise<ExistingEvent[]> {
-  let folders;
+  let entries;
   try {
-    folders = await eventFoldersIn(root);
+    entries = await readdir(root, { withFileTypes: true });
   } catch {
     return [];
   }
+  const folders = entries
+    .flatMap((entry) => {
+      const parsed = entry.isDirectory() ? parseEventFolderName(entry.name) : null;
+      return parsed ? [{ path: path.join(root, entry.name), name: entry.name, ...parsed }] : [];
+    })
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return Promise.all(
     folders.map(async (folder): Promise<ExistingEvent> => {
       const names = await Promise.all(DESTINATIONS.map((d) => namesIn(path.join(folder.path, d))));
@@ -565,35 +570,6 @@ export async function listEvents(root: string): Promise<ExistingEvent[]> {
       return { ...folder, first: span?.first ?? null, last: span?.last ?? null };
     }),
   );
-}
-
-/**
- * The `YYYY-MM-DD - Event` folders directly under `root`, by name. Throws when `root` cannot be
- * listed.
- */
-async function eventFoldersIn(root: string): Promise<ShareListing['events']> {
-  const entries = await readdir(root, { withFileTypes: true });
-  return entries
-    .flatMap((entry) => {
-      const parsed = entry.isDirectory() ? parseEventFolderName(entry.name) : null;
-      return parsed ? [{ path: path.join(root, entry.name), name: entry.name, ...parsed }] : [];
-    })
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-}
-
-/**
- * The share folder's events (Task-17), by name alone: the share is laid out by hand — files
- * straight in the event folder, a folder per DJ — so there is no `Photo/` to take a span from, and
- * it is usually Google Drive for desktop, where reading a file's content downloads it. Unlike the
- * target, an unreadable share says why: Drive offline is the common case, and an empty column
- * would read as "nothing shared".
- */
-export async function listShare(root: string): Promise<ShareListing> {
-  try {
-    return { root, events: await eventFoldersIn(root) };
-  } catch (err) {
-    return { root, events: [], error: err instanceof Error ? err.message : String(err) };
-  }
 }
 
 /** The type an existing event's file counts as, by its extension; null for anything else. */

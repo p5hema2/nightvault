@@ -22,9 +22,9 @@ and not played in the culler: the loupe names the file (the import's session pre
 a section header and the whole shoot can be renamed to its capture time, in the exact format
 `legacy/rename-by-date` produces.
 
-**Import** (File → Import…, the toolbar's *Import*) is four columns (`docs/design/import/`, Task-13, Task-17): the SOURCES
+**Import** (File → Import…, the toolbar's *Import*) is three columns (`docs/design/import/`, Task-13): the SOURCES
 on the left — every removable drive plugged in, and any folder added by ☰ —, the SESSIONS formed across every ticked
-source in the middle, the target root's EVENTS right of them, the read-only SHARE last, and SVG arrows between them, computed from the boxes'
+source in the middle, the target root's EVENTS on the right, and SVG arrows between them, computed from the boxes'
 measured positions (`lib/flow-arrows.ts`). A session goes to an event by dragging it there (Pointer Events: a mouse
 after 5 px, a touch after a 320 ms hold; the drop zone is the `[data-drop]` under the pointer) or by its port's
 picker; dropped on *Neues Event* it becomes a draft with a name field. Dropped on *Löschen*, the box at the end of
@@ -56,19 +56,16 @@ its size; Linux's `dev` is the reader's and macOS reuses
 disk numbers, so there two cards of one size and label swapped within one poll are not told apart. A drive is read-only by its
 partition or disk flag, or `access(W_OK)` returning EROFS — nothing is written to find out. What an event already
 holds per type comes from `EVENT_TOTALS`, a `readdir` walk asked only for the events shown.
-The fourth column, the SHARE (`importShareRoot`, a setting of its own, '' until chosen; Martin's is a Google Drive
-for desktop folder the DJs download from), is READ ONLY: no drop, no copy, no write but the rename below. `LIST_SHARE` lists its
-`YYYY-MM-DD - Event` folders by `readdir` alone and, unlike `LIST_EVENTS`, says why it could not — Drive offline is
-the common case, and an empty column would read as "nothing shared". Its boxes count through `EVENT_TOTALS` too
-(by file type, recursively, whatever the folders are called — the share is laid out by hand), names and sizes only,
-because reading a streamed file's content downloads it. A target event and a share event are the same only by an
-IDENTICAL folder name — no case, no `Überschall` folding (Martin, 2026-12-12): a near miss shows *noch nicht im
-Share* on one side and *nur im Share* on the other, and aligning the names is his task, done in the view (Task-19). A pair is tied by a
-thin grey line without a head (`PairLink`): nothing flows there.
-An event box of the target and of the share has a ✎ beside its folder button (`import/EventRename.tsx`): the title
+Martin's target is the SHARE itself, a Google Drive for desktop folder the DJs download from (2026-12-30; the
+read-only share column of Task-17 went with that, Task-23, and an `importShareRoot` left in a `session.json` is
+ignored). So listing and counting the target take names and sizes only, because reading a streamed file's content
+downloads it: `LIST_EVENTS` by `readdir`, `EVENT_TOTALS` by file type, recursively, whatever the folders are called —
+older events there are laid out by hand. Only the plan reads content, the 64 kB of a file already there on a name
+collision (`contentKey`), and the copy its own read-back.
+An event box has a ✎ beside its folder button (`import/EventRename.tsx`): the title
 becomes a field holding the whole folder name, and `RENAME_EVENT_FOLDER` (`main/event-rename.ts`) renames the folder
-in place, as a whole — the only write to the share ever, and only on Martin's press. The renderer names only the
-COLUMN; main reads that root from the settings and refuses anything but a directory directly in it named
+in place, as a whole, and only on Martin's press. The renderer names no
+root; main reads the target's from the settings and refuses anything but a directory directly in it named
 `YYYY-MM-DD - Event`, a new name that `eventFolderNameProblem` refuses (the date must stay, or the folder leaves the
 column), and a name another entry of the root holds case and NFC aside (`folderNameKey`; *Gibt es schon: …*):
 `fs.rename` replaces an EMPTY directory silently on POSIX and Node has no no-replace flag for a directory, so it asks
@@ -78,8 +75,8 @@ on Drive the rename syncs as a rename of the same Drive folder; a change of case
 check, a copy or *Originale löschen* runs (asked again right before the rename) and for a folder the last run's
 verified copies sit in, because the delete checks each copy at its path; `renaming` refuses a check or a copy while a
 rename runs, since `mkdir` would bring the old folder back and split the copy across two names. The view disables
-the ✎, *Prüfen* and *Kopieren* for the same and says why. After a rename the column takes the new name at once; on the
-target every file planned into the folder follows it to the new path — those of a draft that JOINED it by name too,
+the ✎, *Prüfen* and *Kopieren* for the same and says why. After a rename the column takes the new name at once;
+every file planned into the folder follows it to the new path — those of a draft that JOINED it by name too,
 or that name would plan a new folder under the old one —, its totals are moved rather than counted anew, and
 `planRevision` is bumped, because a cached plan of a path describes what was there before. App re-opens or re-walks
 the culler when it shows that folder or the tree around it. Two culler guards came with it: `SAVE_THUMB_CACHE` saves
@@ -120,8 +117,8 @@ The name field offers the existing spellings, all of `Überschall`, `Ueberschall
 A session box's *Vorschau* opens an overlay (`components/import/SessionPreview.tsx`, Task-15) with the session's videos,
 photos and takes, each playable or shown large there, to tell which event it belongs to. It only LOOKS: see the
 preview trap below.
-Every box that stands for a folder has a folder button in its header (Task-18, `import/FolderButton.tsx`): a source,
-an event of the target and one of the share open their folder by `OPEN_FOLDER` (`main/open-folder.ts`), which hands
+Every box that stands for a folder has a folder button in its header (Task-18, `import/FolderButton.tsx`): a source
+and an event of the target open their folder by `OPEN_FOLDER` (`main/open-folder.ts`), which hands
 `shell.openPath` only a path `stat` proves a directory, because `openPath` RUNS a file — and on macOS no bundle
 (`.app`, `.workflow`, `.pkg` …, or a `Contents/Info.plist` inside), a directory LaunchServices starts — asked of its
 `realpath`, there only (Windows and Linux open a directory as a folder); a session box shows its first

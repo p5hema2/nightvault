@@ -14,7 +14,7 @@ depends: [Task-19]
 touches: [apps/desktop/src/renderer/src/components/ImportView.tsx, apps/desktop/src/main/import.ts, apps/desktop/src/renderer/src/lib/flow-arrows.ts, packages/types/src/ipc.ts]
 created: '2026-12-30T22:55+01:00'
 statusdate: '2026-12-31T01:16+01:00'
-touched: '2026-12-31T01:16+01:00'
+touched: '2026-12-31T01:21+01:00'
 ---
 
 # Task-23 · Import: the share column is removed, because events are imported straight into the share
@@ -90,8 +90,32 @@ event that lost its totals, ✎ or folder button.
 
 ## Work log
 
+### 2026-12-31 — the share column is gone, the target's half unchanged
+
+Built by the session itself (no area agent in this project), after Task-17's and Task-19's diffs.
+
+- **View:** column, header menu, hints, totals, pair lines and `importShareRoot` removed from `ImportView`; the layout is
+  Task-13's again (three equal columns, 1200 px), so each column is wider at 1280 px than the target's was. `FlowLayer`
+  and `lib/flow-arrows.ts` lost `PairLink`, `PAIR_COLOR` and the thin stroke. *Neu einlesen* names sources and target.
+- **Main, preload, types:** `LIST_SHARE`, `listShare`, `ShareListing` and `EventColumn` removed;
+  `RENAME_EVENT_FOLDER` takes folder and name, its root always `importRoot` from the settings. A stored
+  `importShareRoot` is neither read nor removed (a test holds it).
+- **Kept from Task-17, now for the target:** `useByValue` and the memoised drafts, so a slow walk on Drive is not
+  restarted by an edit. Tests turned into target tests: totals asked once, an event laid out by hand counted by type,
+  a rename by case alone.
+- **Content read on the target, now a streamed drive:** listing and totals take names and sizes only. The plan's
+  `contentKey` reads 64 kB of a file already there on a name collision, and the copy reads its own copy back; both are
+  the import's need and stay.
+- **Left open, not in this ticket:** `LIST_EVENTS` gives an empty list for an unreadable root, so with Drive offline the
+  target says *Noch keine Events in …*; only the removed share column said why.
+- **Checks:** `pnpm typecheck`, `pnpm lint` (0 errors), `pnpm format:check` and `pnpm test` green. No external reviewer is
+  configured.
+
 ## Agent Breakdown
 
 _Written by the commit hook (`record-agent-tokens.mjs`); never edit by hand. Times in UTC._
 
-_No agent runs recorded._
+| Run | Agent | Description | Workflow | Model | Effort | Account | Pricing | Calls | Input | Cache write 5m | Cache write 1h | Cache read | Output | Web search | Web fetch | API time | Active time | From (UTC) | To (UTC) |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 573d8db5-5e7f-46e3-8115-02edf647664b | main | Task-23 | — | claude-opus-5-6 | high | d89259d46c805f58 | — | 13 | 26 | 0 | 235,751 | 2,165,031 | 20,245 | 0 | 0 | 0:02:26.706 | 0:04:05.711 | 2026-12-31 00:17:12 | 2026-12-31 00:21:14 |
+| **Total** |  |  |  |  |  |  |  | 13 | 26 | 0 | 235,751 | 2,165,031 | 20,245 | 0 | 0 | 0:02:26.706 | 0:04:05.711 | 2026-12-31 00:17:12 | 2026-12-31 00:21:14 |

@@ -54,7 +54,6 @@ import {
   isReadMedia,
   listDrives,
   listEvents,
-  listShare,
   planImport,
   readCard,
   renaming,
@@ -952,31 +951,16 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.LIST_EVENTS, async (_event, root: string) => listEvents(root));
 
-  ipcMain.handle(IPC_CHANNELS.LIST_SHARE, async (_event, root: string) =>
-    listShare(typeof root === 'string' ? root : ''),
-  );
-
   ipcMain.handle(IPC_CHANNELS.EVENT_TOTALS, async (_event, folders: string[]) =>
     eventTotals(Array.isArray(folders) ? folders.filter((f) => typeof f === 'string') : []),
   );
 
   /**
-   * Rename an event folder of the target or the share (Task-19). The root is the one the settings
-   * name for that column, read here: the renderer says only which column, so no path it sends can
-   * widen what may be renamed.
+   * Rename an event folder of the target (Task-19). The root is the one the settings name, read
+   * here, so no path the renderer sends can widen what may be renamed.
    */
-  ipcMain.handle(
-    IPC_CHANNELS.RENAME_EVENT_FOLDER,
-    async (_event, column: unknown, folder: unknown, name: unknown) => {
-      const session = getSession();
-      const root =
-        column === 'target'
-          ? session.importRoot
-          : column === 'share'
-            ? (session.importShareRoot ?? '')
-            : '';
-      return renaming(() => renameEventFolder(root, folder, name, importHolds));
-    },
+  ipcMain.handle(IPC_CHANNELS.RENAME_EVENT_FOLDER, async (_event, folder: unknown, name: unknown) =>
+    renaming(() => renameEventFolder(getSession().importRoot, folder, name, importHolds)),
   );
 
   ipcMain.handle(IPC_CHANNELS.PLAN_IMPORT, async (_event, request: ImportPlanRequest) =>

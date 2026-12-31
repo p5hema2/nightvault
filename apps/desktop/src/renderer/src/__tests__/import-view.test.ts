@@ -11,7 +11,6 @@ import type {
   ImportPlanRequest,
   ImportRunRequest,
   ImportRunResult,
-  ShareListing,
 } from '@photo-culler/types';
 import { DISARM_MS, ImportView, MIN_CONFIRM_MS } from '../components/ImportView';
 import { extractVideoPoster } from '../lib/video-poster';
@@ -931,142 +930,56 @@ describe('ImportView: marked for deletion (Task-16)', () => {
   });
 });
 
-describe('ImportView: the share column (Task-17)', () => {
-  const SHARE = 'G:\\Meine Ablage\\Aufnahmen';
-  const shared = (name: string): ShareListing['events'][number] => ({
-    path: `${SHARE}\\${name}`,
-    name,
-    date: name.slice(0, 10),
-    event: name.slice(13),
-  });
-  let listShare: ReturnType<typeof vi.fn<(root: string) => Promise<ShareListing>>>;
-
+describe('ImportView: three columns, the target being the share (Task-23)', () => {
   beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', () => 0);
     vi.stubGlobal('cancelAnimationFrame', () => undefined);
-    listShare = vi.fn(async (root: string) => ({
-      root,
-      events: [
-        shared('2026-10-31 - Gig'),
-        // Spelled a little differently from the target's: not the same event.
-        shared('2026-11-13 - test'),
-        shared('2025-06-01 - Sommer'),
-      ],
-    }));
-    Object.assign(window.api, {
-      listShare,
-      getSession: vi.fn(async () => ({
-        importRoot: ROOT,
-        importShareRoot: SHARE,
-        importGapMinutes: 90,
-      })),
-    });
     events = [
       existing('2026-10-31 - Gig', 100 * H, 101 * H),
       existing('2026-11-13 - Test', 398 * H, 399 * H + 1800),
-      existing('2025-01-01 - Alt', 0, 1),
     ];
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const hintOf = (el: HTMLElement): string => el.querySelector('.flex-wrap')?.textContent ?? '';
-
-  it('marks each target event shared or not, by the identical folder name alone', async () => {
+  it('shows sources, sessions and the target, and no share, whatever an old session holds', async () => {
+    Object.assign(window.api, {
+      getSession: vi.fn(async () => ({
+        importRoot: ROOT,
+        importShareRoot: 'G:\\Meine Ablage\\Aufnahmen',
+        importGapMinutes: 90,
+      })),
+    });
     const view = await openAndRead();
-    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
-    const [gig, test] = view.getAllByTestId('import-event');
-    expect(hintOf(gig!)).toContain('im Share');
-    expect(hintOf(gig!)).not.toContain('noch nicht');
-    expect(hintOf(test!)).toContain('noch nicht im Share');
-    // The folded target events carry the hint too.
-    fireEvent.click(view.getByTestId('import-more'));
-    expect(hintOf(view.getByLabelText('2025-01-01 - Alt'))).toBe('noch nicht im Share');
-    expect(view.getByTestId('import-head-shr').textContent).toBe('· Aufnahmen');
-  });
-
-  it('lists the share events of the upper list first and folds the rest, each nur im Share', async () => {
-    const view = await openAndRead();
-    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
-    const upper = view.getAllByTestId('import-share-event')[0]!;
-    expect(upper.textContent).toContain('2026-10-31 - Gig');
-    expect(hintOf(upper)).toBe('');
-    // Read only: no drop zone, no number.
-    expect(upper.hasAttribute('data-drop')).toBe(false);
-    await waitFor(() => expect(eventTotals).toHaveBeenCalledWith([`${SHARE}\\2026-10-31 - Gig`]));
-    await waitFor(() => expect(upper.textContent).toContain('12Fotos'));
-
-    expect(view.getByTestId('import-share-more').textContent).toContain('Weitere im Share (2)');
-    fireEvent.click(view.getByTestId('import-share-more'));
-    const folded = view.getAllByTestId('import-share-event').slice(1);
-    // Newest first, as the target folds its own.
-    expect(folded.map((el) => el.getAttribute('aria-label'))).toEqual([
-      '2026-11-13 - test',
-      '2025-06-01 - Sommer',
+    expect(view.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Quellen',
+      'Sessions',
+      'Ziel',
     ]);
-    for (const el of folded) expect(hintOf(el)).toBe('nur im Share');
+    expect(view.getAllByTestId('import-event')).toHaveLength(2);
+    expect(view.getByTestId('import-view').textContent).not.toContain('Share');
+    expect(view.getByTestId('import-reread').getAttribute('title')).not.toContain('Share');
   });
 
-  it('asks for the share totals once, whatever renders while the walk runs', async () => {
-    // A walk of a share event that does not come back: Drive, slow.
-    const local = eventTotals.getMockImplementation() as (f: string[]) => Promise<EventTotals[]>;
-    eventTotals.mockImplementation((folders: string[]) =>
-      folders[0]!.startsWith(SHARE) ? new Promise(() => undefined) : local(folders),
-    );
+  it('asks for the target totals once, whatever renders while the walk runs', async () => {
+    // A walk of an event that does not come back: Drive, slow.
+    eventTotals.mockImplementation(() => new Promise(() => undefined));
     const view = await openAndRead();
-    await waitFor(() => expect(eventTotals).toHaveBeenCalledWith([`${SHARE}\\2026-10-31 - Gig`]));
+    await waitFor(() => expect(eventTotals).toHaveBeenCalled());
+    const shown = eventTotals.mock.calls.at(-1)![0];
+    const asked = eventTotals.mock.calls.length;
     for (let i = 0; i < 3; i++) {
       view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
       await act(async () => undefined);
     }
-    // Nor whatever the user edits that leaves the shown share events as they are.
+    // Nor whatever the user edits that leaves the shown events as they are.
     await toNewEvent(view, 2, 'N');
     for (const name of ['Ne', 'Neu']) {
       await act(async () =>
         fireEvent.change(view.getByTestId('import-draft-name'), { target: { value: name } }),
       );
     }
-    const asked = eventTotals.mock.calls.filter(([f]) => (f as string[])[0]!.startsWith(SHARE));
-    expect(asked).toHaveLength(1);
-  });
-
-  it('shows no hint of the last opening while the share is read again', async () => {
-    const view = await openAndRead();
-    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
-    view.rerender(createElement(ImportView, { open: false, onClose, onOpenFolder }));
-    listShare.mockImplementation(() => new Promise(() => undefined));
-    view.rerender(createElement(ImportView, { open: true, onClose, onOpenFolder }));
-    await waitFor(() => view.getByTestId('import-share-reading'));
-    expect(view.queryAllByTestId('import-share-event')).toHaveLength(0);
-    expect(view.getAllByTestId('import-event').map(hintOf).join('')).not.toContain('Share');
-  });
-
-  it('says when the share cannot be read, and the other columns work on', async () => {
-    listShare.mockResolvedValue({ root: SHARE, events: [], error: 'ENOENT: no such directory' });
-    const view = await openAndRead();
-    await waitFor(() => view.getByTestId('import-share-error'));
-    expect(view.getByTestId('import-share-error').textContent).toContain('nicht lesbar');
-    // No hint rather than a wrong one.
-    expect(view.getAllByTestId('import-event').map(hintOf).join('')).not.toContain('Share');
-    await toNewEvent(view, 2, 'Neu');
-    await checkable(view);
-  });
-
-  it('offers the choice without a share folder, and remembers the one chosen', async () => {
-    Object.assign(window.api, {
-      getSession: vi.fn(async () => ({
-        importRoot: ROOT,
-        importShareRoot: '',
-        importGapMinutes: 90,
-      })),
-    });
-    const view = await openAndRead();
-    expect(listShare).not.toHaveBeenCalled();
-    expect(view.getByTestId('import-head-shr').textContent).toBe('· kein Share-Ordner');
-    selectFolder.mockResolvedValueOnce(SHARE);
-    await act(async () => fireEvent.click(view.getByTestId('import-share-choose')));
-    expect(setSession).toHaveBeenCalledWith({ importShareRoot: SHARE });
-    expect(listShare).toHaveBeenCalledWith(SHARE);
-    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
+    expect(eventTotals.mock.calls.slice(asked)).toEqual([]);
+    expect(shown).toContain(EVENT);
   });
 });
 
@@ -1379,7 +1292,6 @@ describe('the session preview', () => {
 });
 
 describe('ImportView: every box opens its folder (Task-18)', () => {
-  const SHARE = 'G:\\Meine Ablage\\Aufnahmen';
   let openFolder: ReturnType<typeof vi.fn>;
   let revealInFolder: ReturnType<typeof vi.fn>;
 
@@ -1391,17 +1303,6 @@ describe('ImportView: every box opens its folder (Task-18)', () => {
     Object.assign(window.api, {
       openFolder,
       revealInFolder,
-      listShare: vi.fn(async (root: string) => ({
-        root,
-        events: [
-          { path: `${SHARE}\\2026-10-31 - Gig`, name: '2026-10-31 - Gig', date: '2026-10-31' },
-        ],
-      })),
-      getSession: vi.fn(async () => ({
-        importRoot: ROOT,
-        importShareRoot: SHARE,
-        importGapMinutes: 90,
-      })),
     });
     events = [existing('2026-10-31 - Gig', 100 * H, 101 * H)];
   });
@@ -1410,21 +1311,17 @@ describe('ImportView: every box opens its folder (Task-18)', () => {
   const button = (box: HTMLElement): HTMLElement | null =>
     box.querySelector('[data-testid="import-open-folder"]');
 
-  it('opens the folder of a source, an event and a share event, and shows a session’s first file', async () => {
+  it('opens the folder of a source and an event, and shows a session’s first file', async () => {
     const view = await openAndRead();
-    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
-
     fireEvent.click(button(view.getByTestId('import-source'))!);
     await waitFor(() => expect(openFolder).toHaveBeenLastCalledWith('/card'));
     fireEvent.click(button(view.getByTestId('import-event'))!);
     await waitFor(() => expect(openFolder).toHaveBeenLastCalledWith(EVENT));
-    fireEvent.click(button(view.getByTestId('import-share-event'))!);
-    await waitFor(() => expect(openFolder).toHaveBeenLastCalledWith(`${SHARE}\\2026-10-31 - Gig`));
 
     // A session can span several folders: its first file is shown, selected, never run.
     fireEvent.click(button(sessions(view)[0]!)!);
     await waitFor(() => expect(revealInFolder).toHaveBeenCalledWith('/card/DCIM/P1.JPG'));
-    expect(openFolder).toHaveBeenCalledTimes(3);
+    expect(openFolder).toHaveBeenCalledTimes(2);
     expect(view.queryByTestId('import-status')).toBeNull();
   });
 
@@ -1620,17 +1517,10 @@ describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', (
     }
   });
 
-  it('reads every source, the target and the share anew, keeping what is unchanged', async () => {
-    const listShare = vi.fn(async (root: string) => ({ root, events: [] }));
+  it('reads every source and the target anew, keeping what is unchanged', async () => {
     const listDrives = vi.fn(async () => []);
     Object.assign(window.api, {
-      listShare,
       listDrives,
-      getSession: vi.fn(async () => ({
-        importRoot: ROOT,
-        importShareRoot: 'G:\\Share',
-        importGapMinutes: 90,
-      })),
     });
     // An event of the first night: shown, so its totals are counted.
     events = [existing('2026-10-31 - Party', 100 * H, 101 * H)];
@@ -1639,7 +1529,6 @@ describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', (
     await toNewEvent(view, 1, 'Gig');
     await waitFor(() => expect(eventTotals).toHaveBeenCalled());
     const listEvents = window.api.listEvents as ReturnType<typeof vi.fn>;
-    await waitFor(() => expect(listShare).toHaveBeenCalledTimes(1));
     const before = {
       drives: listDrives.mock.calls.length,
       events: listEvents.mock.calls.length,
@@ -1662,7 +1551,6 @@ describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', (
     expect(listDrives.mock.calls.length).toBeGreaterThan(before.drives);
     expect(listEvents.mock.calls.length).toBeGreaterThan(before.events);
     await waitFor(() => expect(eventTotals.mock.calls.length).toBeGreaterThan(before.totals));
-    await waitFor(() => expect(listShare).toHaveBeenCalledTimes(2));
   });
 
   it('takes the run report with it, never the offer to delete the originals', async () => {
@@ -1693,45 +1581,20 @@ describe('ImportView: a card swapped in its slot, and Neu einlesen (Task-20)', (
   });
 });
 
-describe('ImportView: renaming an event folder of the target or the share (Task-19)', () => {
-  const SHARE = 'G:\\Meine Ablage\\Aufnahmen';
-  const shared = (name: string): ShareListing['events'][number] => ({
-    path: `${SHARE}\\${name}`,
-    name,
-    date: name.slice(0, 10),
-    event: name.slice(13),
-  });
-  let share: ShareListing['events'];
-  let listShare: ReturnType<typeof vi.fn>;
+describe('ImportView: renaming an event folder of the target (Task-19)', () => {
   let renameEventFolder: ReturnType<typeof vi.fn>;
   let onFolderRenamed: ReturnType<typeof vi.fn<(from: string, to: string) => void>>;
 
   beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', () => 0);
     vi.stubGlobal('cancelAnimationFrame', () => undefined);
-    share = [shared('2026-10-31 - Gig'), shared('2026-11-13 - test')];
-    listShare = vi.fn(async (root: string) => ({ root, events: [...share] }));
-    // Main renames on disk: the next listing of either column holds the new name.
-    renameEventFolder = vi.fn(async (column: string, folder: string, name: string) => {
-      const base = column === 'share' ? SHARE : ROOT;
-      const to = `${base}\\${name}`;
-      if (column === 'share') {
-        share = share.map((s) => (s.path === folder ? shared(name) : s));
-      } else {
-        events = events.map((e) => (e.path === folder ? existing(name, e.first, e.last) : e));
-      }
-      return { ok: true, path: to };
+    // Main renames on disk: the next listing holds the new name.
+    renameEventFolder = vi.fn(async (folder: string, name: string) => {
+      events = events.map((e) => (e.path === folder ? existing(name, e.first, e.last) : e));
+      return { ok: true, path: `${ROOT}\\${name}` };
     });
     onFolderRenamed = vi.fn<(from: string, to: string) => void>();
-    Object.assign(window.api, {
-      listShare,
-      renameEventFolder,
-      getSession: vi.fn(async () => ({
-        importRoot: ROOT,
-        importShareRoot: SHARE,
-        importGapMinutes: 90,
-      })),
-    });
+    Object.assign(window.api, { renameEventFolder });
     events = [
       existing('2026-10-31 - Gig', 100 * H, 101 * H),
       existing('2026-11-13 - Test', 398 * H, 399 * H + 1800),
@@ -1745,7 +1608,6 @@ describe('ImportView: renaming an event folder of the target or the share (Task-
     );
     await addFolder(view);
     await waitFor(() => expect(view.getAllByTestId('import-session').length).toBeGreaterThan(0));
-    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(1));
     return view;
   }
 
@@ -1753,17 +1615,14 @@ describe('ImportView: renaming an event folder of the target or the share (Task-
     box.querySelector('[data-testid="import-rename"]')!;
   const field = (view: View): HTMLInputElement =>
     view.getByTestId('import-rename-field') as HTMLInputElement;
-  const hintOf = (el: HTMLElement): string => el.querySelector('.flex-wrap')?.textContent ?? '';
-  /** The box of `name` in the target column, or in the share's. */
-  const boxIn =
-    (testId: string) =>
-    (view: View, name: string): HTMLElement => {
-      const box = view.getAllByTestId(testId).find((b) => b.getAttribute('aria-label') === name);
-      if (!box) throw new Error(`no box ${name}`);
-      return box;
-    };
-  const tgt = boxIn('import-event');
-  const shr = boxIn('import-share-event');
+  /** The box of `name` in the target column. */
+  const tgt = (view: View, name: string): HTMLElement => {
+    const box = view
+      .getAllByTestId('import-event')
+      .find((b) => b.getAttribute('aria-label') === name);
+    if (!box) throw new Error(`no box ${name}`);
+    return box;
+  };
 
   /** Press ✎ on `box`, type `name`, press Enter. */
   async function rename(view: View, box: HTMLElement, name: string): Promise<void> {
@@ -1772,34 +1631,23 @@ describe('ImportView: renaming an event folder of the target or the share (Task-
     await act(async () => fireEvent.keyDown(field(view), { key: 'Enter' }));
   }
 
-  it('renames a share folder to the target’s name: both boxes then match', async () => {
+  it('takes a change of case alone as a rename, the whole folder name in the field', async () => {
     const view = await read();
-    const test = tgt(view, '2026-11-13 - Test');
-    expect(hintOf(test)).toContain('noch nicht im Share');
-    fireEvent.click(view.getByTestId('import-share-more'));
-    const box = shr(view, '2026-11-13 - test');
-    fireEvent.click(pencil(box));
+    const listEvents = window.api.listEvents as ReturnType<typeof vi.fn>;
+    const listings = listEvents.mock.calls.length;
+    fireEvent.click(pencil(tgt(view, '2026-11-13 - Test')));
     // The field holds the whole folder name, date included.
-    expect(field(view).value).toBe('2026-11-13 - test');
-    fireEvent.change(field(view), { target: { value: '2026-11-13 - Test' } });
+    expect(field(view).value).toBe('2026-11-13 - Test');
+    fireEvent.change(field(view), { target: { value: '2026-11-13 - TEST' } });
     await act(async () => fireEvent.keyDown(field(view), { key: 'Enter' }));
 
-    // A change of case alone is a real rename.
-    expect(renameEventFolder).toHaveBeenCalledWith(
-      'share',
-      `${SHARE}\\2026-11-13 - test`,
-      '2026-11-13 - Test',
-    );
-    await waitFor(() => expect(view.getAllByTestId('import-share-event')).toHaveLength(2));
-    expect(hintOf(tgt(view, '2026-11-13 - Test'))).toContain('im Share');
-    expect(hintOf(tgt(view, '2026-11-13 - Test'))).not.toContain('noch nicht');
+    const old = `${ROOT}\\2026-11-13 - Test`;
+    expect(renameEventFolder).toHaveBeenCalledWith(old, '2026-11-13 - TEST');
+    expect(tgt(view, '2026-11-13 - TEST')).toBeTruthy();
     expect(view.queryByTestId('import-rename-field')).toBeNull();
     // The column is read again behind the new name.
-    expect(listShare).toHaveBeenCalledTimes(2);
-    expect(onFolderRenamed).toHaveBeenCalledWith(
-      `${SHARE}\\2026-11-13 - test`,
-      `${SHARE}\\2026-11-13 - Test`,
-    );
+    await waitFor(() => expect(listEvents.mock.calls.length).toBeGreaterThan(listings));
+    expect(onFolderRenamed).toHaveBeenCalledWith(old, `${ROOT}\\2026-11-13 - TEST`);
   });
 
   it('refuses a name without the date or of another folder, and Esc keeps the old name', async () => {
@@ -1843,13 +1691,12 @@ describe('ImportView: renaming an event folder of the target or the share (Task-
 
     await rename(view, tgt(view, '2026-10-31 - Gig'), '2026-10-31 - Blacklist');
     const renamed = `${ROOT}\\2026-10-31 - Blacklist`;
-    expect(renameEventFolder).toHaveBeenCalledWith('target', EVENT, '2026-10-31 - Blacklist');
+    expect(renameEventFolder).toHaveBeenCalledWith(EVENT, '2026-10-31 - Blacklist');
     await waitFor(() => expect(planImport).toHaveBeenCalledTimes(2));
     expect(planImport.mock.calls[1]![0].eventFolder).toBe(renamed);
     const box = tgt(view, '2026-10-31 - Blacklist');
-    // Still the session's target: numbered, its photo arriving, and no longer in the share.
+    // Still the session's target: numbered, its photo arriving.
     expect(box.querySelector('[data-row="Photo"]')?.textContent).toContain('+1');
-    expect(hintOf(box)).toContain('noch nicht im Share');
     expect(view.getAllByTestId('import-port')[0]!.getAttribute('data-assigned')).toBe('true');
     // Its totals follow it, the arriving photo added: nothing to count anew.
     expect(box.textContent).toContain('13Fotos');
@@ -1906,9 +1753,8 @@ describe('ImportView: renaming an event folder of the target or the share (Task-
     const gig = pencil(tgt(view, '2026-10-31 - Gig'));
     expect(gig.disabled).toBe(true);
     expect(gig.title).toContain('Originale löschen');
-    // Another folder, and the share, can be renamed meanwhile.
+    // Another folder can be renamed meanwhile.
     expect(pencil(tgt(view, '2026-11-13 - Test')).disabled).toBe(false);
-    expect(pencil(view.getAllByTestId('import-share-event')[0]!).disabled).toBe(false);
   });
 
   it('starts no second rename and no check while main renames', async () => {

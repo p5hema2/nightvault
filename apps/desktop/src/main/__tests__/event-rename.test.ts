@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 /**
- * Task-19: an existing event folder of the target or the share is renamed in place, as a whole,
- * never onto another folder, and only one the column lists.
+ * Task-19: an existing event folder of the target is renamed in place, as a whole, never onto
+ * another folder, and only one the target column lists.
  */
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
@@ -112,7 +112,7 @@ describe('renameEventFolder', () => {
     ).toEqual({ ok: false, error: 'Gibt es schon: 2026-10-31 - GIG' });
   });
 
-  it('renames only an event folder directly in the column root', async () => {
+  it('renames only an event folder directly in the target root', async () => {
     const dir = await root('2026-10-31 - Gig');
     await mkdir(path.join(dir, 'Zu sortieren'));
     await writeFile(path.join(dir, '2026-11-01 - Note'), 'a file');
@@ -129,7 +129,7 @@ describe('renameEventFolder', () => {
     expect(
       await renameEventFolder(dir, path.join(dir, '2026-11-01 - Note'), '2026-11-01 - X'),
     ).toEqual({ ok: false, error: 'kein Ordner' });
-    // Another root than the column's: the settings name the root, not the renderer.
+    // Another root than the target's: the settings name the root, not the renderer.
     const other = await root('2026-10-31 - Gig');
     expect(
       (await renameEventFolder(dir, path.join(other, '2026-10-31 - Gig'), '2026-10-31 - X')).ok,

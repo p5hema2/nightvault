@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * The ✎ in the header of an event box of *Ziel* and *Share* (Task-19), right of the folder button:
+ * The ✎ in the header of an event box (Task-19), right of the folder button:
  * turns the box's title into an `EventNameField`. A `<button>`, so a press starts no drag and its
  * click opens nothing of the box around it. Disabled with the reason as its title while a run could
  * break by a rename.
